@@ -8,8 +8,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'world-geometry': ['./src/data/worldGeo.json'],
-          'supply-reference': ['./src/data/referenceBundle.json'],
+          'supply-reference': ['./src/data/generated/referenceBundle.json'],
         },
       },
     },

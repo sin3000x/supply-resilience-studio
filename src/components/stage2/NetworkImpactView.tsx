@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Box, ChevronDown, CircleDollarSign, Clock, FileText, GitFork, Network, Play, Printer, Route, Settings2, Users, X } from 'lucide-react'
-import { anchors, edges, events, laneLabel, nodes, selectedImpacts, uniqueLanes, warehouses } from '../../data/demoScenario'
+import { anchors, edges, laneLabel, nodes, uniqueLanes, warehouses } from '../../data/demoScenario'
+import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import type { AgentPersona, AppState, SimulationBranch, Stage } from '../../types'
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
@@ -25,12 +26,12 @@ export function NetworkImpactView({state,go,toggleEvent,run,setBranch,updatePers
   const [nodeId,setNodeId]=useState('city:AEDXB')
   const allBranches=state.simulation.flatMap(round=>round.branches)
   const branch=allBranches.find(item=>item.id===state.branchId)??state.simulation[2].branches[0]
-  const impacts=selectedImpacts(state.selectedEventIds)
+  const impacts=deriveSelectedImpacts(state.events,state.selectedEventIds)
   const laneIds=uniqueLanes(impacts)
   const atRisk=warehouses.filter(item=>branch.dos[item.id]<item.safetyStock!)
   const maxDelay=Math.max(0,...allBranches.filter(item=>item.track===branch.track).map(item=>item.delay))
   const node=nodes.find(item=>item.id===nodeId)!
-  const eventStrip=events.filter(event=>state.selectedEventIds.includes(event.id))
+  const eventStrip=state.events.filter(event=>state.selectedEventIds.includes(event.id))
   const takeaways=[
     {key:'turn',text:state.selectedEventIds.length?branch.summary:pair('请选择事件以生成转折点。','Select event inputs to generate a turning point.')},
     {key:'reroute',text:state.selectedEventIds.length?pair(`优先复核 ${laneIds.length} 条暴露线路，针对性预留接驳和补货舱位。`,`Review ${laneIds.length} exposed lanes and reserve relay and replenishment capacity where needed.`):pair('下游线路保持基线。','Downstream lanes remain at baseline.')},

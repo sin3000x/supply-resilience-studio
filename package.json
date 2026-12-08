@@ -4,20 +4,22 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "reference:sync": "node scripts/extract-reference.mjs",
+    "predev": "npm run reference:sync",
     "dev": "vite",
+    "prebuild": "npm run reference:sync",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "pretypecheck": "npm run reference:sync",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit"
   },
   "dependencies": {
-    "d3-geo": "^3.1.1",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.4",
-    "@types/d3-geo": "^3.1.0",
     "@types/node": "^22.15.3",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",

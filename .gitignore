@@ -1,5 +1,8 @@
 node_modules
 dist
+/src/data/generated/
 .DS_Store
 *.local
 .codex-prompt.txt
+
+/public/data/

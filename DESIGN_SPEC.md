@@ -1,7 +1,7 @@
 # ResilFlow · Supply Resilience Studio — Design & Engineering Specification
 
 ## 1. Product Vision
-**ResilFlow (供应链韧性推演中枢)** is a unified, frontend-only interactive demo application that tells a complete end-to-end supply chain resilience story across 3 connected stages, backed by real geographic anchors, lanes, sites, chokepoints, and world GeoJSON from `/Users/jeremy/Developer/supply-network-reference/dist/`:
+**ResilFlow (供应链韧性推演中枢)** is a unified, frontend-only interactive demo application that tells a complete end-to-end supply chain resilience story across 3 connected stages, backed by geographic anchors, lanes, sites, chokepoints, and world GeoJSON from `supply-network-reference`:
 
 1. **Stage 1 · 风险洞察 (Risk Intelligence / X-Signal)**: Extract key supply-chain risk events from the past 7 days (Dec 1 – Dec 8, 2026) across news, maritime/airspace signals, weather, and market predictions — focused on a **Middle East & Red Sea Crisis** (Strait of Hormuz, Bab-el-Mandeb, Suez Canal, Middle East Airspace). Users configure news sources and keyword watchlists, inspect affected lanes on each event card, and check-select events to carry forward.
 2. **Stage 2 · 供应网络影响推演 (Network Impact · MiroFish Architecture)**: Takes the checked events from Stage 1 + internal **Knowledge Graph / Ontology** (warehouses, ports, airports, chokepoints, lanes, safety stock DOS) + editable **Node Agent Personas** to run a 3-round branching multi-agent simulation (Round 1 → Multi-Party Actions → Round 2 → Multi-Party Actions → Round 3) and output an **Impact Assessment Report**.
@@ -11,7 +11,7 @@
 4. **Global Context-Aware Copilot AI**: Persistent collapsible right-hand drawer available on all 3 stages with Decitron-style collapsible "Thinking" trace, stage-specific quick prompts, `@entity` pills, and **real executable action buttons** that modify app state (selecting events, switching stages, re-running simulation, adopting routes/nodes).
 
 ## 2. Visual Design System & Dual Theme (Light + Dark)
-- **Tech Stack**: Vite + React 19 + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`) + `lucide-react` + `d3-geo` (`@types/d3-geo`).
+- **Tech Stack**: Vite + React 19 + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`) + `lucide-react` + HTML5 Canvas.
 - **Fonts**: Inter, Noto Sans SC, JetBrains Mono (with `tabular-nums` for metrics, codes, probabilities).
 - **Theme Support**: Light / Dark / System toggle in top header, persisted in `localStorage`, controlled via `data-theme="dark" | "light"` and `.dark` class on `<html>`.
   - **Dark Mode** (inspired by Decitron X-Signal):
@@ -25,13 +25,11 @@
 - **Language Toggle (`中文` / `EN`)**: Chinese primary by default, preserving standard UN/LOCODE, IATA, anchor IDs, and original English news headlines; top-bar toggle switches all UI chrome, labels, and summaries cleanly between Chinese and English.
 
 ## 3. Real Data Grounding (`supply-network-reference`)
-Create a build-time or static data extraction script (`scripts/extract-reference.mjs`) that reads `/Users/jeremy/Developer/supply-network-reference/dist/` and `/Users/jeremy/Developer/supply-chain-risk-radar/data/news-sources.json` to emit compact, self-contained JSON/TS modules inside `src/data/` so the repo runs standalone anywhere (including after pushing to GitHub):
-- `src/data/worldGeo.json`: simplified `countries.geojson` copied from `/Users/jeremy/Developer/supply-network-reference/dist/geo/countries.geojson`.
-- `src/data/referenceBundle.json`:
-  - Key anchors (all 34 sites' anchors + all chokepoints + Middle East/Europe/Asia ports, airports, rail terminals referenced by verified & Middle East/Red Sea lanes) with exact `id`, `kind`, `name.zh`, `name.en`, `lon`, `lat`, `region`, `codes`.
-  - All 64 lanes affected by Hormuz / Bab-el-Mandeb / Suez / Red Sea / Middle East Airspace (prioritizing all 28 `verified` lanes like `CNSNZ-AEDXB`, `CNSNZ-SARUH`, `CNSNZ-EGCAI`, `CNSNZ-KWKWI`, `CNSNZ-QADOH`, `HKHKG-AEDXB`, `CNGGZ-AEDXB`, `CNSNZ-NLAMS`, `CNSNZ-GBLON`, `CNSNZ-TRIST`, `CNSNZ-PLWAW`) with their `modes`, `paths`, and `anchor_exposure`.
-  - Watchlist exposure stats for key chokepoints & ports.
-  - Default news sources from `supply-chain-risk-radar/data/news-sources.json` + maritime/weather/market prediction feeds.
+`scripts/extract-reference.mjs` reads the Router's compiled graph and precomputed lane snapshot. It runs the Router engine locally during sync to generate per-OD geometry and disruption comparisons.
+- `public/data` contains the country GeoJSON, route snapshots, node catalog, and six individually loadable graph layers.
+- `src/data/generated/referenceBundle.json` contains the verified reference projection used for risk exposure and the Stage 2 business ontology.
+- `src/services/multimodalDataService.ts` exposes the provider interface and Router/reference ID mapping.
+- Studio's news sources are configured in `src/data/newsSources.json` and the news snapshot module.
 
 ## 4. Detailed Feature Requirements
 
@@ -48,8 +46,8 @@ Create a build-time or static data extraction script (`scripts/extract-reference
   - Signal Channel filters (`全部信号`, `地缘与航道`, `气象与港口`, `市场与运价预测`).
   - **My Watchlist (关键词订阅)**: Search box + `+ 添加关键词` inline input + removable/toggleable keyword chips (`Strait of Hormuz`, `Bab-el-Mandeb`, `Red Sea`, `Jebel Ali`, `Suez Canal`, `Middle East Airspace`, `War Risk Surcharge`, `Sandstorm`) with hit count badges. Clicking a chip filters/highlights events!
   - **News & Signal Sources Config** button -> opens a clean modal allowing users to toggle individual RSS/API sources on/off, filter by category (`world`, `regional`, `trade`, `shipping`, `official`, `weather`, `market`), and add a custom source.
-- **Global Situation Interactive Map (d3-geo SVG)**:
-  - Centered nicely on the Eurasia–Middle East–Indian Ocean corridor (`lon 15°E – 125°E, lat 5°S – 58°N`) with zoom (`+`/`-`/reset) and pan, plus a toggle for full World view.
+- **Global Situation Map (Canvas)**:
+  - Centered nicely on the Eurasia–Middle East–Indian Ocean corridor (`lon 15°E – 125°E, lat 5°S – 58°N`) with pointer-anchored zoom, pan, fit, and full screen.
   - Renders `countries.geojson` with crisp theme-aware land/ocean/border styling.
   - Draws key active supply corridors from South China (`CNSNZ`/`HKHKG`/`CNGGZ`) to Middle East & Europe as subtle curved paths; highlights impacted corridors in amber/rose when an event is hovered or selected!
   - Pulsing risk hotspot pins for the 6 synthesized events + chokepoint diamond markers.
@@ -91,10 +89,9 @@ Create a build-time or static data extraction script (`scripts/extract-reference
 ### Stage 3: Decision Simulation (`src/components/stage3/`)
 - Segmented Sub-Nav: `路径推演 (Multimodal Router)` | `节点推演 (Node & Warehouse Planning)` + Adopted Decision Package badge.
 - **3A. 路径推演 (Route Optimization)**:
-  - Left panel: OD Lane selector (pre-selected from Stage 2's top impacted lanes, e.g., `CNSNZ-AEDXB 深圳 → 迪拜`, plus `CNSNZ-SARUH`, `CNSNZ-NLAMS`, `HKHKG-GBLON`, `CNGGZ-TRIST`, `CNSNZ-EGCAI`), interactive **避让咽喉/空域 (Avoid)** toggles (`chokepoint:strait-of-hormuz`, `chokepoint:bab-el-mandeb`, `chokepoint:suez-canal`, `airspace:middle-east`), and objective selector (`均衡推荐` / `时效优先` / `成本优先`).
-  - Interactive Map: Plots Baseline Route (rose dashed, with X marker on blocked chokepoint) vs. Active Alternative Route (cyan/emerald solid with animated dashed flow and labeled intermediate hub dots using exact coordinates from `referenceBundle.json`).
-  - Alternative Route Comparison Cards (3–4 realistic options per lane, dynamically reflecting avoided chokepoints):
-    - Mode badges (`海陆联运`, `海空联运`, `海运绕行`, `全货机绕飞`, `中欧陆铁`), exact leg-by-leg anchor chips (`port:CNYTN → port:AEFJR → city:AEDXB`), Lead Time (`+2.5d`), Cost Multiplier (`1.18x`), Resilience Score (`91/100`), and **"采纳方案 / 已采纳"** button.
+  - Affected OD shortcuts, searchable endpoints and via stops, transport modes, search and filters for avoidance anchors, and the route objective.
+  - Multimodal leg geometry, dashed affected baselines, clipped airspace crossings, and a draggable route card with segment details and adoption.
+  - Collapsible baseline/detour comparison by mode or path, with synchronized map selection and layer controls.
 - **3B. 节点推演 (Node & Warehouse Planning)**:
   - Interactive Resilience Map showing existing hubs (green/amber/rose by DOS) and candidate resilience nodes (dashed rings that turn solid glowing emerald when activated).
   - 4 toggleable **What-If Node Strategies**:
@@ -107,6 +104,10 @@ Create a build-time or static data extraction script (`scripts/extract-reference
     - Warehouse DOS bar chart comparing Baseline vs. With Selected Node Strategies.
     - **"导出综合韧性决策包"** button (downloads JSON summary + opens Executive Decision Brief modal).
 
+### Network Atlas
+- The top-bar tool opens a full-width Canvas with searchable and clustered nodes, gateway filters, and on-demand network layers.
+- Node details show aliases, metrics, connections, and actions for routing endpoints and shared disruption simulation.
+
 ### Global Copilot AI Drawer (`src/components/CopilotPanel.tsx`)
 - Always accessible from top bar; smooth slide/dock layout (`360px` wide) that does not crush main workspace.
 - Context pill at top showing active stage, selected events count, and current OD lane.
@@ -114,7 +115,7 @@ Create a build-time or static data extraction script (`scripts/extract-reference
 - Supports typing freeform questions in Chinese or English with intelligent context-aware responses, collapsible "Thinking complete · 1.8s" trace, `@entity` inline chips, and **clickable action buttons** (e.g., "一键勾选3个核心高危事件", "切换到影响推演", "采纳富查伊拉海陆联运", "开启塞拉莱前置仓推演") that directly execute state updates!
 
 ## 5. Quality & Verification Criteria
-- `npm run build` and `npx tsc --noEmit` must pass with 0 errors.
-- No external network tile dependencies (map uses local `worldGeo.json`).
+- `npm run build` and `npm run typecheck` must pass with 0 errors.
+- The map uses local `countries.geojson` and static graph assets.
 - Works seamlessly in both **Dark Mode** and **Light Mode** with high contrast, crisp typography, no overflowing layouts, and clean responsive desktop sizing (`1280px` – `1920px`).
 - All 3 stages share unified state so checking events in Stage 1 visibly updates Stage 2 simulation inputs/probabilities and Stage 3 avoided chokepoints & impacted lanes.

@@ -1,6 +1,8 @@
-import bundle from './referenceBundle.json'
+import bundle from './generated/referenceBundle.json'
+import { recentNewsEvents, snapshotNewsSources, buildWatchlistFromEvents } from './recentNewsSnapshot'
+import { deriveSelectedImpacts, deriveSignals } from '../services/riskIntelligenceService'
 import { pair } from '../i18n'
-import type { AgentPersona, Anchor, Channel, Exposure, LaneImpact, Mode, NewsSource, NodeStrategy, OntologyEdge, OntologyNode, ReferenceLane, RiskEvent, RouteOption, SimulationRound, WatchlistKeyword } from '../types'
+import type { AgentPersona, Anchor, Channel, Exposure, LaneImpact, NewsSource, NodeStrategy, OntologyEdge, OntologyNode, ReferenceLane, RiskEvent, SimulationRound, WatchlistKeyword } from '../types'
 
 export const anchors: Record<string, Anchor> = bundle.anchors
 export const lanes = bundle.lanes as ReferenceLane[]
@@ -11,78 +13,20 @@ export const avoidanceIds = ['chokepoint:strait-of-hormuz', 'chokepoint:bab-el-m
 export const [hormuz, mandeb, suez, fir] = avoidanceIds
 export const channels: Channel[] = ['maritime', 'policy', 'weather', 'market']
 export const exposureRank: Record<Exposure, number> = {must: 4, main: 3, shared: 2, alt_only: 1}
-const date = (day: number, time: string) => `2026-12-${String(day).padStart(2, '0')}T${time}:00Z`
-export const eventDay = (stamp: string) => Number(stamp.slice(8, 10))
 export const stampLabel = (stamp: string) => stamp.slice(5, 16).replace('T', ' ') + ' UTC'
 export const severity = (score: number) => score >= 85 ? 'critical' : score >= 75 ? 'high' : 'guarded'
 
-function impacts(targets: string[], modes?: Mode[]): LaneImpact[] {
-  return lanes.flatMap(lane => (Object.entries(lane.modes) as [Mode, NonNullable<ReferenceLane['modes'][Mode]>][]).flatMap(([mode, data]) => {
-    if (modes && !modes.includes(mode)) return []
-    const best = targets.map(id => data.anchor_exposure[id]).filter((exposure): exposure is Exposure => Boolean(exposure)).sort((a, b) => exposureRank[b] - exposureRank[a])[0]
-    return best ? [{id: lane.id, mode, exposure: best, verified: lane.basis === 'verified'}] : []
-  })).sort((a, b) => Number(b.verified) - Number(a.verified) || exposureRank[b.exposure] - exposureRank[a.exposure])
-}
+export const events: RiskEvent[] = recentNewsEvents
+export const signals = deriveSignals(events)
+export const newsSources: NewsSource[] = snapshotNewsSources
+export const initialWatchlist: WatchlistKeyword[] = buildWatchlistFromEvents(events)
 
-const eventInputs = [
-  { title: pair('霍尔木兹海峡海运风险升级','Hormuz maritime risk escalates'), summary: pair('波斯湾船舶保险审查趋严，货主开始评估富查伊拉与塞拉莱接驳。','Tighter vessel insurance checks in the Gulf prompt shippers to assess Fujairah and Salalah relays.'), score: 92, channel: 'maritime', day: 8, time: '08:20', anchors: [hormuz,'port:AEJEA','port:SADMM'], avoidance: [hormuz], mode: ['sea'], headlines: [['UKMTO','Gulf transit advisory puts Hormuz crossings under heightened review'],['gCaptain','Gulf-bound carriers review east-coast relay capacity']] },
-  { title: pair('曼德海峡与红海无人机风险上升','Bab-el-Mandeb and Red Sea drone risk rises'), summary: pair('航司调低红海南段班列频率，部分亚欧货量转向好望角。','Carriers trim southern Red Sea sailings and shift some Asia–Europe volumes around the Cape.'), score: 89, channel: 'maritime', day: 7, time: '14:10', anchors: [mandeb,'sea:red-sea'], avoidance: [mandeb], mode: ['sea'], headlines: [['gCaptain','Southern Red Sea alerts trigger a new wave of carrier diversions'],['Shipping & Freight','Asia–Europe shippers reassess Red Sea transit windows']] },
-  { title: pair('中东飞行情报区限制收紧','Middle East FIR restrictions tighten'), summary: pair('区域空域限制压缩全货机可用班次，欧洲方向需重算绕飞时效。','Regional restrictions reduce freighter availability and trigger a review of Europe-bound flight schedules.'), score: 81, channel: 'policy', day: 7, time: '07:40', anchors: [fir], avoidance: [fir], mode: ['air'], headlines: [['Reuters Business','Air cargo operators revise schedules after regional airspace restrictions'],['Al Jazeera','Airspace advisories prompt changes to Gulf transit schedules']] },
-  { title: pair('阿拉伯海沙尘与港口作业放缓','Arabian Sea dust slows Gulf port operations'), summary: pair('能见度下降影响杰贝阿里与吉达作业，船舶等泊和公路提货时间延长。','Lower visibility slows operations at Jebel Ali and Jeddah, extending berth waits and truck collection windows.'), score: 76, channel: 'weather', day: 5, time: '11:15', anchors: ['port:AEJEA','port:SAJED'], avoidance: [], mode: ['sea'], headlines: [['WMO','Dust advisory flags reduced visibility near Gulf approaches'],['Port & Logistics','Jebel Ali and Jeddah report slower yard and gate throughput']] },
-  { title: pair('战争险附加费与 FBX 运价上行','War-risk surcharges and FBX freight rates rise'), summary: pair('情景中亚洲至北欧即期运价周涨 18%，Polymarket 航线中断合约升至 37%。','In this scenario, Asia–North Europe spot rates rise 18% week over week and Polymarket disruption odds reach 37%.'), score: 74, channel: 'market', day: 4, time: '16:30', anchors: ['sea:red-sea',hormuz,suez], avoidance: [], mode: ['sea'], headlines: [['Freightos Baltic Index','Asia–North Europe spot rates climb as war-risk surcharges widen'],['Polymarket','Red Sea disruption contract reprices as diversions persist']] },
-  { title: pair('苏伊士运河北向船队出现瓶颈','Suez northbound convoy bottleneck develops'), summary: pair('北向船队集结时间延长，地中海接驳及欧洲仓补货窗口被压缩。','Longer convoy assembly times compress Mediterranean feeder and European replenishment windows.'), score: 68, channel: 'maritime', day: 2, time: '09:05', anchors: [suez,'port:EGPSD'], avoidance: [suez], mode: ['sea'], headlines: [['Suez Canal Authority','Northbound convoy schedule adjusts amid vessel bunching'],['Trade & Tariffs','Mediterranean connections tighten as northbound waits lengthen']] },
-] satisfies {title: RiskEvent['title']; summary: RiskEvent['summary']; score: number; channel: Channel; day: number; time: string; anchors: string[]; avoidance: string[]; mode: Mode[]; headlines: string[][]}[]
-
-export const events: RiskEvent[] = eventInputs.map((input, index) => {
-  const { anchors: affected, headlines, day, time, mode, ...event } = input
-  const location = anchors[affected[0]]
-  return {...event, id: `EVT-ME-0${index + 1}`, anchors: affected, date: date(day, time), coordinates: [location.lon, location.lat], lanes: impacts(affected, mode),
-    evidence: headlines.map(([source, headline], entry) => ({source, headline, channel: entry === 1 && index === 2 ? 'policy' : input.channel, date: date(day, entry ? '03:45' : time)}))}
-})
-export const signals = events.flatMap(event => event.evidence.map(evidence => ({...evidence, eventId: event.id, score: event.score}))).sort((a,b) => b.date.localeCompare(a.date))
-export const newsSources: NewsSource[] = [
-  ...bundle.newsSources.map(source => ({...source, category: source.category as NewsSource['category'], enabled: true})),
-  {name: 'UKMTO', url: 'https://www.ukmto.org/', category: 'official', enabled: true},
-  {name: 'WMO', url: 'https://wmo.int/', category: 'weather', enabled: true},
-  {name: 'Freightos Baltic Index', url: 'https://www.freightos.com/freight-resources/freightos-baltic-index/', category: 'market', enabled: true},
-  {name: 'Polymarket', url: 'https://polymarket.com/', category: 'market', enabled: true},
-  {name: 'Suez Canal Authority', url: 'https://www.suezcanal.gov.eg/', category: 'official', enabled: true},
-]
-const uniqueLanesForEvents = (numbers: number[]) => new Set(numbers.flatMap(number => events[number - 1].lanes.map(lane => lane.id))).size
-const keyword = (id: string, label: WatchlistKeyword['label'], eventNumbers: number[], anchor?: string): WatchlistKeyword => ({
-  id, label, anchor, enabled: true, eventIds: eventNumbers.map(number => events[number - 1].id),
-  count: bundle.watchlist.find(item => item.anchor_id === anchor)?.lane_count ?? (anchor ? uniqueLanesForEvents(eventNumbers) : eventNumbers.length),
-})
-export const initialWatchlist = [
-  keyword('hormuz',pair('霍尔木兹海峡','Strait of Hormuz'),[1],hormuz),
-  keyword('mandeb',pair('曼德海峡','Bab-el-Mandeb'),[2],mandeb),
-  keyword('redsea',pair('红海','Red Sea'),[2,5],'sea:red-sea'),
-  keyword('jebel',pair('杰贝阿里','Jebel Ali'),[1,4],'port:AEJEA'),
-  keyword('suez',pair('苏伊士运河','Suez Canal'),[6],suez),
-  keyword('fir',pair('中东空域','Middle East Airspace'),[3],fir),
-  keyword('wrs',pair('战争险附加费','War Risk Surcharge'),[5]),
-  keyword('sand',pair('沙尘暴','Sandstorm'),[4]),
-]
-export const regions = [
-  {name:pair('波斯湾','Persian Gulf'), eventIds:[1,4,5]},
-  {name:pair('红海与亚丁湾','Red Sea & Gulf of Aden'), eventIds:[2,5]},
-  {name:pair('中东飞行情报区','Middle East FIRs'), eventIds:[3]},
-  {name:pair('苏伊士与东地中海','Suez & Eastern Mediterranean'), eventIds:[6]},
-]
 export const topLanes = ['CNSNZ-AEDXB','CNSNZ-SARUH','CNSNZ-NLAMS','HKHKG-GBLON','CNGGZ-TRIST','CNSNZ-EGCAI']
 export const laneLabel = (id: string, lang: 'zh' | 'en') => {
   const lane = laneById[id]
   return lane ? [lane.origin,lane.destination].map(site => anchors[sites[site]]?.name[lang] ?? site.split(':')[1]).join(' → ') : id
 }
-export const selectedImpacts = (ids: string[]) => {
-  const unique = new Map<string, LaneImpact>()
-  events.filter(event => ids.includes(event.id)).flatMap(event => event.lanes).forEach(impact => {
-    const key = impact.id + ':' + impact.mode
-    const existing = unique.get(key)
-    if (!existing || exposureRank[existing.exposure] < exposureRank[impact.exposure]) unique.set(key, impact)
-  })
-  return [...unique.values()].sort((a,b) => Number(b.verified) - Number(a.verified) || exposureRank[b.exposure] - exposureRank[a.exposure])
-}
+export const selectedImpacts = (ids: string[], activeEvents: RiskEvent[] = events) => deriveSelectedImpacts(activeEvents, ids)
 export const uniqueLanes = (items: LaneImpact[]) => [...new Set(items.map(item => item.id))]
 const warehouseData = [
   ['city:AEDXB', 12, 9, 1240, 91], ['city:SARUH', 15, 10, 880, 82],
@@ -121,8 +65,8 @@ const partyActions = [
   pair('协调备选班次','Coordinate alternate flights'),pair('优先安排清关','Prioritize customs clearance'),pair('重新核定附加费','Reprice surcharges'),
 ]
 const roundTo = (value: number, places = 1) => Number(value.toFixed(places))
-export function computeSimulation(selectedEventIds: string[], personas: AgentPersona[]): SimulationRound[] {
-  const chosen = events.filter(event => selectedEventIds.includes(event.id))
+export function computeSimulation(selectedEventIds: string[], personas: AgentPersona[], activeEvents: RiskEvent[] = events): SimulationRound[] {
+  const chosen = activeEvents.filter(event => selectedEventIds.includes(event.id))
   const active = personas.filter(persona => persona.enabled)
   const weight = active.reduce((sum,p) => sum + p.priority,0)
   const appetite = weight ? active.reduce((sum,p) => sum + p.riskAppetite*p.priority,0)/weight : 18
@@ -143,83 +87,6 @@ export function computeSimulation(selectedEventIds: string[], personas: AgentPer
         payoffs:active.map(persona => ({personaId:persona.id,action:partyActions[initialPersonas.findIndex(p=>p.id===persona.id)],payoff:Math.round((persona.priority/100)*(track===1 ? 14+persona.riskAppetite*0.19 : 9)-delay*(1.1+(100-persona.riskAppetite)/100))}))}
     })}
   })
-}
-
-const sourcePorts: Record<string,string> = {CNSNZ:'port:CNYTN',HKHKG:'port:CNSHK',CNGGZ:'port:CNNSA',CNDGG:'port:CNYTN'}
-const sourceAir: Record<string,string> = {CNSNZ:'airport:SZX',HKHKG:'airport:HKG',CNGGZ:'airport:CAN',CNDGG:'airport:SZX'}
-type RouteTemplate = [string, ReturnType<typeof pair>, Mode, string[], number, number, number]
-export function getRouteOptions(laneId: string, avoidedAnchors: string[]): RouteOption[] {
-  const lane = laneById[laneId]
-  if (!lane) return []
-  const [from,to] = lane.id.split('-')
-  const start = sites[lane.origin]
-  const end = sites[lane.destination]
-  const port = sourcePorts[from]
-  const air = sourceAir[from]
-  const sea = [port,'chokepoint:singapore-strait','chokepoint:strait-of-malacca']
-  const cape = [...sea,'chokepoint:cape-of-good-hope']
-  const baselineMode = (lane.modes.sea ? 'sea' : lane.modes.air ? 'air' : Object.keys(lane.modes)[0]) as Mode
-  const main = lane.modes[baselineMode]?.paths.find(path => path.role === 'primary') ?? lane.modes[baselineMode]?.paths[0]
-  const result = (template: RouteTemplate, baseline = false, modeled = true): RouteOption => {
-    const [id,title,mode,chain,deltaDays,costMultiplier,resilience] = template
-    const points = [start,...chain,end].filter((anchor,index,array) => anchors[anchor] && anchor !== array[index-1])
-    const blocked = avoidedAnchors.filter(anchor => points.includes(anchor))
-    return {id,title,mode,anchors:points,deltaDays,costMultiplier,resilience:Math.max(10,resilience-blocked.length*24),blocked,baseline,modeled}
-  }
-  const baseline = result(['baseline',pair('基准线路','Baseline route'),baselineMode,main?.anchors ?? [],0,1,56],true,false)
-  const gulf = ['AEDXB','SARUH'].includes(to)
-  const europeanPort = ({NLAMS:'port:NLRTM',GBLON:'port:GBFXT',TRIST:'port:TRAMR',EGCAI:'port:EGALY'} as Record<string,string>)[to]
-  const destinationAir = ({AEDXB:'airport:DXB',SARUH:'airport:RUH',NLAMS:'airport:AMS',GBLON:'airport:LHR',TRIST:'airport:IST',EGCAI:'airport:CAI'} as Record<string,string>)[to]
-  let alternatives: RouteTemplate[] = []
-  if (gulf) {
-    alternatives = [
-      ['fujairah',pair('富查伊拉东岸接驳','Fujairah east-coast relay'),'sea-land',[...sea,'port:AEFJR'],to==='AEDXB'?2.5:3.5,1.18,91],
-      ['salalah',pair('塞拉莱前置海陆中转','Salalah sea–land relay'),'sea-land',[...sea,'port:OMSLL'],5,1.26,88],
-      ['sea-air',pair('豪尔费坎海空联运','Khor Fakkan sea–air transfer'),'sea-air',[...sea,'port:AEKLF','airport:DXB',destinationAir],-8,2.42,77],
-      ['freighter',pair('中东全货机备选','Gulf freighter alternative'),'air',[air,fir,destinationAir],-14,4.15,69],
-    ]
-  } else if (europeanPort) {
-    const onward = to==='TRIST' || to==='EGCAI' ? ['chokepoint:strait-of-gibraltar','sea:mediterranean-sea'] : []
-    alternatives = [
-      ['cape',pair('好望角海运绕行','Cape of Good Hope ocean diversion'),'sea',[...cape,...onward,europeanPort],to==='EGCAI'?13:9.5,1.27,94],
-      ['relay',pair('富查伊拉海空联运','Fujairah sea–air transfer'),'sea-air',[...sea,'port:AEFJR','airport:DXB',fir,destinationAir],-10,2.66,81],
-      ['air-detour',pair('非洲转接全货机','Freighter via East Africa'),'air',[air,'airport:ADD',destinationAir],-17,4.35,86],
-      to==='TRIST' || to==='EGCAI'
-        ? ['mersin',pair('梅尔辛多式联运','Mersin multimodal relay'),'sea-land',to==='TRIST' ? [...cape,...onward,'port:TRMER'] : [...cape,...onward,'port:TRMER','port:EGALY'],11,1.36,89]
-        : ['rail',pair('中欧陆铁联运','China–Europe rail'),'rail',['rail-terminal:CNGGZ','border-crossing:CNAKL','country:KZ','country:RU','country:BY','border-crossing:PLMAA','rail-terminal:DEDUI'],-5,1.82,82],
-    ]
-  } else {
-    const paths = Object.entries(lane.modes).flatMap(([mode,data]) => data.paths.map(path => ({path,mode:mode as Mode}))).filter(({path})=>path.id!==main?.id)
-    const ranked = [...paths].sort((a,b) => a.path.anchors.filter(id=>avoidedAnchors.includes(id)).length-b.path.anchors.filter(id=>avoidedAnchors.includes(id)).length)
-    alternatives = ranked.slice(0,4).map(({mode,path},index) => [path.id,pair(`参考路径 ${path.id.split('.').at(-1)}`,`Reference path ${path.id.split('.').at(-1)}`),mode,path.anchors,mode==='air'?-12+index:3+index*2,mode==='air'?3.7+index*.12:1.17+index*.12,86-index*3])
-    const modeled: RouteTemplate[] = []
-    const gulfAirports: Record<string,string> = {AEDXB:'airport:DXB',SARUH:'airport:RUH',QADOH:'airport:DOH'}
-    if (['AEDXB','SARUH','KWKWI','QADOH','BHAMH','OMMCT'].includes(to) && port) {
-      modeled.push(
-        ['fallback-salalah',pair('塞拉莱海陆接驳','Salalah sea–land relay'),'sea-land',[...sea,'port:OMSLL'],5.5,1.27,88],
-        ['fallback-fujairah',pair('富查伊拉东岸接驳','Fujairah east-coast relay'),'sea-land',[...sea,'port:AEFJR'],4,1.21,91],
-        ['fallback-dubai-air',pair('迪拜航空接驳','Dubai air relay'),'air',[air,fir,'airport:DXB',...(gulfAirports[to] ? [gulfAirports[to]] : [])],-9,3.45,73],
-      )
-    }
-    if (to==='EGCAI' && air && port) {
-      modeled.push(
-        ['fallback-cape-egypt',pair('好望角至亚历山大港','Cape diversion to Alexandria'),'sea',[...cape,'chokepoint:strait-of-gibraltar','port:EGALY'],11,1.24,88],
-        ['fallback-egypt-air',pair('亚的斯亚贝巴至开罗空运','Air cargo via Addis Ababa'),'air',[air,'airport:ADD','airport:CAI'],-12,3.57,84],
-        ['fallback-egypt-road',pair('梅尔辛至亚历山大海陆联运','Mersin to Alexandria relay'),'sea-land',['rail-terminal:CNDGG','port:TRMER','sea:mediterranean-sea','port:EGALY'],3.5,1.17,86],
-      )
-    }
-    if (to==='JOAMM' && air && port) {
-      modeled.push(
-        ['fallback-amman-air',pair('开罗至安曼空运','Air cargo via Cairo'),'air',[air,'airport:ADD','airport:CAI','airport:AMM'],-11,3.66,86],
-        ['fallback-amman-salalah',pair('塞拉莱海陆联运','Salalah sea–land relay'),'sea-land',[...sea,'port:OMSLL','port:AEFJR','city:SARUH'],7,1.42,88],
-      )
-    }
-    if (to==='ETADD' && air && port) {
-      modeled.push(['fallback-addis-air',pair('亚的斯亚贝巴全货机备选','Addis Ababa freighter alternative'),'air',[air,'airport:CPT','airport:ADD'],-10,3.65,81])
-    }
-    alternatives = [...alternatives,...modeled].slice(0,4)
-  }
-  return [baseline,...alternatives.map(template=>result(template,false,!template[0].startsWith(laneId+'.')))]
 }
 
 export const strategies: NodeStrategy[] = [

@@ -1,25 +1,36 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { TopBar } from './components/TopBar'
 import { RiskIntelligenceView } from './components/stage1/RiskIntelligenceView'
 import { NetworkImpactView } from './components/stage2/NetworkImpactView'
 import { DecisionLabView } from './components/stage3/DecisionLabView'
 import { buildCopilotReply, CopilotPanel } from './components/CopilotPanel'
-import { computeSimulation, events, getRouteOptions, initialPersonas, initialWatchlist, newsSources, selectedImpacts, topLanes, uniqueLanes } from './data/demoScenario'
+import { computeSimulation, initialPersonas, topLanes, uniqueLanes } from './data/demoScenario'
+import { deriveAvoidanceAnchors, deriveSelectedImpacts, riskIntelligenceService } from './services/riskIntelligenceService'
+import { multimodalDataService } from './services/multimodalDataService'
+import { buildCompareModel } from './map/compare-model'
+import { decisionSignature, planKey } from './services/routeDecisions'
+import { routingModes, type CompareRoute, type RouteQuery } from './map/types'
 import { translator } from './i18n'
 import type { AgentPersona, AppState, CopilotAction, Stage, Theme } from './types'
 
-const initialEvents=events.slice(0,2).map(event=>event.id)
-const inferredAvoid=(ids:string[])=>[...new Set(events.filter(event=>ids.includes(event.id)).flatMap(event=>event.avoidance))]
+const NetworkAtlasView = lazy(() => import('./components/atlas/NetworkAtlasView').then(module => ({ default:module.NetworkAtlasView })))
 const readPreference=(key:string)=>localStorage.getItem('resilflow:'+key)
 function initialState():AppState{
   const savedTheme=readPreference('theme')
+  const feed=riskIntelligenceService.getSnapshot()
+  const initialEvents=feed.events.slice(0,2).map(event=>event.id)
   return {stage:1,language:readPreference('language')==='en'?'en':'zh',theme:savedTheme==='light'||savedTheme==='system'?savedTheme:'dark',
-    copilotOpen:false,selectedEventIds:initialEvents,personas:initialPersonas,sources:newsSources,watchlist:initialWatchlist,
-    simulation:computeSimulation(initialEvents,initialPersonas),branchId:'r3-b0',runProgress:null,personasDirty:false,
-    decisionView:'routes',laneId:topLanes[0],avoidedAnchors:inferredAvoid(initialEvents),adoptedRoutes:{},strategies:[],messages:[]}
+    copilotOpen:false,events:feed.events,feedWindow:feed.window,feedSourceMode:feed.sourceMode,
+    selectedEventIds:initialEvents,personas:initialPersonas,sources:feed.sources,watchlist:feed.watchlist,
+    simulation:computeSimulation(initialEvents,initialPersonas,feed.events),branchId:'r3-b0',runProgress:null,personasDirty:false,
+    decisionView:'routes',routeSelection:{modes:routingModes,via:[]},laneId:topLanes[0],avoidedAnchors:deriveAvoidanceAnchors(feed.events,initialEvents),adoptedRoutes:{},strategies:[],messages:[]}
 }
 export default function App() {
   const [state,setState]=useState(initialState)
+  const [atlasOpen,setAtlasOpen]=useState(false)
+  const [atlasVisited,setAtlasVisited]=useState(false)
+  const latest=useRef(state)
+  latest.current=state
   const appliedPersonas=useRef(initialPersonas)
   const main=useRef<HTMLElement>(null)
   const t=translator(state.language)
@@ -42,7 +53,7 @@ export default function App() {
     document.title=`ResilFlow · ${translator(state.language)('studio')}`
     localStorage.setItem('resilflow:language',state.language)
   },[state.language])
-  useEffect(()=>{main.current?.scrollTo({top:0});window.scrollTo(0,0)},[state.stage])
+  useEffect(()=>{main.current?.scrollTo({top:0});window.scrollTo(0,0)},[state.stage,atlasOpen])
   useEffect(()=>{
     if(state.runProgress===null) return
     const timer=window.setTimeout(()=>{
@@ -51,52 +62,83 @@ export default function App() {
         return
       }
       appliedPersonas.current=state.personas
-      patch({simulation:computeSimulation(state.selectedEventIds,state.personas),personasDirty:false,runProgress:null})
+      patch({simulation:computeSimulation(state.selectedEventIds,state.personas,state.events),personasDirty:false,runProgress:null})
     },state.runProgress===3?240:410)
     return ()=>window.clearTimeout(timer)
-  },[state.runProgress,state.personas,state.selectedEventIds])
+  },[state.runProgress,state.personas,state.selectedEventIds,state.events])
   const setEventIds=(ids:string[])=>{
-    const before=inferredAvoid(state.selectedEventIds)
-    const after=inferredAvoid(ids)
+    const before=deriveAvoidanceAnchors(state.events,state.selectedEventIds)
+    const after=deriveAvoidanceAnchors(state.events,ids)
     const avoidedAnchors=[...new Set([...state.avoidedAnchors.filter(id=>!before.includes(id)||after.includes(id)),...after.filter(id=>!before.includes(id))])]
-    const affected=uniqueLanes(selectedImpacts(ids))
+    const affected=uniqueLanes(deriveSelectedImpacts(state.events,ids))
     const laneId=affected.length&&!affected.includes(state.laneId)?topLanes.find(id=>affected.includes(id))??affected[0]:state.laneId
-    patch({selectedEventIds:ids,avoidedAnchors,laneId,simulation:computeSimulation(ids,appliedPersonas.current)})
+    patch({selectedEventIds:ids,avoidedAnchors,laneId,...(laneId!==state.laneId&&{routeSelection:{modes:state.routeSelection.modes,via:[]}}),simulation:computeSimulation(ids,appliedPersonas.current,state.events)})
   }
   const toggleEvent=(id:string)=>setEventIds(state.selectedEventIds.includes(id)?state.selectedEventIds.filter(item=>item!==id):[...state.selectedEventIds,id])
-  const go=(stage:Stage)=>{setVisited(current=>current.includes(stage)?current:[...current,stage]);patch({stage})}
+  const go=(stage:Stage)=>{setAtlasOpen(false);setVisited(current=>current.includes(stage)?current:[...current,stage]);patch({stage})}
   const setTheme=(theme:Theme)=>patch({theme})
   const run=()=>{if(state.selectedEventIds.length&&state.runProgress===null)patch({runProgress:0})}
   const updatePersona=(id:string,changes:Partial<AgentPersona>)=>patch({personas:state.personas.map(persona=>persona.id===id?{...persona,...changes}:persona),personasDirty:true})
-  const adopt=(lane:string,option:string,force=false)=>{
-    const chosen=getRouteOptions(lane,state.avoidedAnchors).find(item=>item.id===option&&!item.baseline)
-    if(!chosen) return false
-    const adoptedRoutes={...state.adoptedRoutes}
-    if(adoptedRoutes[lane]===option&&!force) delete adoptedRoutes[lane]
-    else {
-      if(chosen.blocked.length) return false
-      adoptedRoutes[lane]=option
-    }
-    patch({adoptedRoutes,laneId:lane})
-    return true
+  const toggleAtlas=()=>{
+    setAtlasVisited(true)
+    setAtlasOpen(open=>!open)
+  }
+  const openAtlas=()=>{setAtlasVisited(true);setAtlasOpen(true)}
+  const setLane=(laneId:string)=>patch({laneId,routeSelection:{modes:state.routeSelection.modes,via:[]}})
+  const toggleAvoid=(id:string)=>setState(current=>({...current,avoidedAnchors:current.avoidedAnchors.includes(id)
+    ? current.avoidedAnchors.filter(item=>item!==id) : [...current.avoidedAnchors,id]}))
+  const setRouteSelection=(changes:Partial<AppState['routeSelection']>)=>setState(current=>({...current,routeSelection:{...current.routeSelection,...changes}}))
+  const adopt=(query:RouteQuery,option:CompareRoute,force=false)=>{
+    if(option.compareGroup!=='disrupted')return
+    const lane=planKey(query)
+    setState(current=>{
+      const adoptedRoutes={...current.adoptedRoutes}
+      if(!force&&adoptedRoutes[lane]&&decisionSignature(adoptedRoutes[lane].option)===decisionSignature(option))delete adoptedRoutes[lane]
+      else adoptedRoutes[lane]={query,option}
+      return {...current,adoptedRoutes}
+    })
   }
   const toggleStrategy=(id:string)=>patch({strategies:state.strategies.includes(id)?state.strategies.filter(item=>item!==id):[...state.strategies,id]})
-  const send=(question:string,intent?:string)=>setState(current=>({...current,messages:[...current.messages,{id:crypto.randomUUID(),role:'user',text:question},buildCopilotReply(current,question,intent)]}))
-  const execute=(action:CopilotAction):boolean=>{
+  const send=(question:string,intent?:string)=>{
+    const userId=crypto.randomUUID()
+    const replyId=crypto.randomUUID()
+    setState(current=>({...current,messages:[...current.messages,{id:userId,role:'user',text:question},{id:replyId,role:'assistant',text:state.language==='zh'?'正在查询…':'Looking up…'}]}))
+    void buildCopilotReply(state,question,intent).catch(()=>({
+      role:'assistant' as const,text:state.language==='zh'?'路线数据加载失败，请重试。':'Route data could not load. Please try again.',
+    })).then(reply=>setState(current=>({...current,messages:current.messages.map(message=>message.id===replyId?{...reply,id:replyId}:message)})))
+  }
+  const execute=async(action:CopilotAction):Promise<boolean>=>{
     switch(action.type){
       case 'events':setEventIds([...new Set([...state.selectedEventIds,...action.ids])]);return true
       case 'stage':go(action.stage);return true
       case 'run':if(!state.selectedEventIds.length||state.runProgress!==null)return false;run();return true
-      case 'route':if(!adopt(action.lane,action.option,true))return false;go(3);patch({decisionView:'routes'});return true
+      case 'route': {
+        const avoid=latest.current.avoidedAnchors
+        const query={...action.query,avoid}
+        const comparison=await multimodalDataService.compare(query)
+        const option=buildCompareModel(comparison).disruptedRoutes.find(route=>decisionSignature(route)===action.option)
+        if(!option||latest.current.avoidedAnchors!==avoid)return false
+        adopt(query,option,true)
+        go(3)
+        patch({decisionView:'routes',routeSelection:{from:query.from,to:query.to,modes:query.modes,via:query.via}})
+        return true
+      }
       case 'node':if(!state.strategies.includes(action.id))toggleStrategy(action.id);go(3);patch({decisionView:'nodes'});return true
     }
   }
   return <div className={`app ${state.copilotOpen?'copilot-open':''}`}>
-    <TopBar state={state} go={go} setTheme={setTheme} toggleLanguage={()=>patch({language:state.language==='zh'?'en':'zh'})} toggleCopilot={()=>patch({copilotOpen:!state.copilotOpen})}/>
+    <TopBar state={state} atlasOpen={atlasOpen} toggleAtlas={toggleAtlas} go={go} setTheme={setTheme} toggleLanguage={()=>patch({language:state.language==='zh'?'en':'zh'})} toggleCopilot={()=>patch({copilotOpen:!state.copilotOpen})}/>
     <main ref={main} className="workspace" aria-label={t('studio')}>
-      <div hidden={state.stage!==1}><RiskIntelligenceView state={state} toggleEvent={toggleEvent} goNext={()=>go(2)} setSources={sources=>patch({sources})} setWatchlist={watchlist=>patch({watchlist})}/></div>
-      {visited.includes(2)&&<div hidden={state.stage!==2}><NetworkImpactView state={state} go={go} toggleEvent={toggleEvent} run={run} setBranch={branchId=>patch({branchId})} updatePersona={updatePersona}/></div>}
-      {visited.includes(3)&&<div hidden={state.stage!==3}><DecisionLabView state={state} setView={decisionView=>patch({decisionView})} setLane={laneId=>patch({laneId})} toggleAvoid={id=>patch({avoidedAnchors:state.avoidedAnchors.includes(id)?state.avoidedAnchors.filter(item=>item!==id):[...state.avoidedAnchors,id]})} adopt={adopt} toggleStrategy={toggleStrategy}/></div>}
+      <div hidden={state.stage!==1||atlasOpen}><RiskIntelligenceView state={state} toggleEvent={toggleEvent} openAtlas={openAtlas} goNext={()=>go(2)} setSources={sources=>patch({sources})} setWatchlist={watchlist=>patch({watchlist})}/></div>
+      {visited.includes(2)&&<div hidden={state.stage!==2||atlasOpen}><NetworkImpactView state={state} go={go} toggleEvent={toggleEvent} run={run} setBranch={branchId=>patch({branchId})} updatePersona={updatePersona}/></div>}
+      {visited.includes(3)&&<div hidden={state.stage!==3||atlasOpen}><DecisionLabView state={state} setView={decisionView=>patch({decisionView})} setLane={setLane} setRouteSelection={setRouteSelection} toggleAvoid={toggleAvoid} adopt={adopt} toggleStrategy={toggleStrategy}/></div>}
+      {atlasVisited&&<div hidden={!atlasOpen}><Suspense fallback={<p role="status">{state.language==='zh'?'正在加载全球航网…':'Loading Network Atlas…'}</p>}>
+        <NetworkAtlasView language={state.language} avoidedAnchors={state.avoidedAnchors} toggleAvoid={toggleAvoid} setEndpoint={(end,id)=>{
+          go(3)
+          setRouteSelection({[end]:id})
+          patch({decisionView:'routes'})
+        }}/>
+      </Suspense></div>}
     </main>
     <CopilotPanel state={state} close={()=>patch({copilotOpen:false})} send={send} execute={execute}/>
   </div>
