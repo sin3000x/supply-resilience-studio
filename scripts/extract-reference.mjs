@@ -15,7 +15,7 @@ const graphFile = join(compiled, 'graph.json');
 const snapshotFile = join(compiled, 'precomputed.json');
 const scenarioFile = join(routerRoot, 'data/curated/precompute-scenarios.json');
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const referenceVersion = '1.5.1';
+const referenceVersion = '1.5.2';
 const referenceCandidates = process.env.SUPPLY_REF_DIR ? [resolve(process.env.SUPPLY_REF_DIR)] : [
   join(routerRoot, 'data/supply-network-reference'),
   join(routerRoot, '..', 'supply-network-reference', 'dist'),
