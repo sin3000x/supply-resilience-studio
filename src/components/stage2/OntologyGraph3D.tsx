@@ -1,0 +1,987 @@
+import { useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
+import type { AgentPersona, EntityType, Language, OntologyGraph, OntologyNode, RelationType } from '../../types'
+
+export type GraphViewMode = 'layered' | 'sphere' | 'topdown'
+
+export interface OntologyGraph3DProps {
+  graph: OntologyGraph
+  personas: AgentPersona[]
+  exposure: { direct: Set<string>; affected: Set<string> }
+  lang: Language
+  mode: GraphViewMode
+  selectedId: string | null
+  onSelect: (id: string | null) => void
+  filterType: EntityType | ''
+  activeRelation: RelationType | null
+  riskChainOnly: boolean
+  resetNonce: number
+  zoomAction: { dir: 1 | -1; nonce: number } | null
+}
+
+type ThemePalette = {
+  bg: number
+  gridMajor: number
+  gridMinor: number
+  shell: number
+  dropLine: number
+  entity: Record<EntityType, number>
+  relation: Record<RelationType, number>
+  direct: number
+  downstream: number
+  agent: number
+  agentOff: number
+  select: number
+}
+
+const LIGHT_PALETTE: ThemePalette = {
+  bg: 0xf4f7fb,
+  gridMajor: 0xcbd5e1,
+  gridMinor: 0xe2e8f0,
+  shell: 0x94a3b8,
+  dropLine: 0x94a3b8,
+  entity: {
+    supply: 0x059669,
+    delivery: 0x0d9488,
+    warehouse: 0xd97706,
+    carrier: 0x4f46e5,
+    clearance: 0x7c3aed,
+    hub: 0x2563eb,
+    bottleneck: 0xe11d48,
+  },
+  relation: {
+    REPLENISHES: 0x2563eb,
+    TRANSFERS_TO: 0x059669,
+    OPERATES_ON: 0x64748b,
+    CLEARS_AT: 0x6366f1,
+    FALLBACK_FOR: 0xd97706,
+    EXPOSED_TO: 0xe11d48,
+  },
+  direct: 0xe11d48,
+  downstream: 0xd97706,
+  agent: 0x6366f1,
+  agentOff: 0x94a3b8,
+  select: 0x1d4ed8,
+}
+
+const DARK_PALETTE: ThemePalette = {
+  bg: 0x080c14,
+  gridMajor: 0x24344d,
+  gridMinor: 0x152033,
+  shell: 0x3b5278,
+  dropLine: 0x475569,
+  entity: {
+    supply: 0x34d399,
+    delivery: 0x2dd4bf,
+    warehouse: 0xfbbf24,
+    carrier: 0x818cf8,
+    clearance: 0xa78bfa,
+    hub: 0x38bdf8,
+    bottleneck: 0xfb7185,
+  },
+  relation: {
+    REPLENISHES: 0x60a5fa,
+    TRANSFERS_TO: 0x34d399,
+    OPERATES_ON: 0x94a3b8,
+    CLEARS_AT: 0xa5b4fc,
+    FALLBACK_FOR: 0xfbbf24,
+    EXPOSED_TO: 0xfb7185,
+  },
+  direct: 0xfb7185,
+  downstream: 0xfbbf24,
+  agent: 0xa5b4fc,
+  agentOff: 0x64748b,
+  select: 0x7dd3fc,
+}
+
+const EDGE_DASH: Partial<Record<RelationType, { dashSize: number; gapSize: number }>> = {
+  TRANSFERS_TO: { dashSize: 1.15, gapSize: 0.55 },
+  OPERATES_ON: { dashSize: 0.28, gapSize: 0.52 },
+  CLEARS_AT: { dashSize: 0.85, gapSize: 0.45 },
+  FALLBACK_FOR: { dashSize: 1.6, gapSize: 0.75 },
+  EXPOSED_TO: { dashSize: 0.48, gapSize: 0.42 },
+}
+
+const LAYER_Y: Record<EntityType, number> = {
+  bottleneck: 4.8,
+  hub: 1.35,
+  supply: 0.65,
+  delivery: 0.65,
+  warehouse: 0.15,
+  carrier: -1.1,
+  clearance: -1.75,
+}
+
+const GROUND_Y = -3.1
+const CURVE_SEGMENTS = 28
+
+function isDarkTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'dark'
+}
+
+function computeLayouts(graph: OntologyGraph, agentNodeIds: Set<string>) {
+  const raw = graph.nodes.map((node, index) => {
+    const pos = node.position ?? [110 + (index % 7) * 202, 56 + Math.floor(index / 7) * 102]
+    return { node, x: pos[0], y: pos[1] }
+  })
+  const xs = raw.map(item => item.x)
+  const ys = raw.map(item => item.y)
+  const minX = Math.min(...xs), maxX = Math.max(...xs)
+  const minY = Math.min(...ys), maxY = Math.max(...ys)
+  const spanX = Math.max(1, maxX - minX)
+  const spanY = Math.max(1, maxY - minY)
+
+  const layered = new Map<string, THREE.Vector3>()
+  const sphere = new Map<string, THREE.Vector3>()
+
+  raw.forEach(({ node, x, y }, idx) => {
+    const u = (x - minX) / spanX
+    const v = (y - minY) / spanY
+    const lx = (u - 0.5) * 48
+    const lz = (v - 0.5) * 28
+    const ly = LAYER_Y[node.type]
+    layered.set(node.id, new THREE.Vector3(lx, ly, lz))
+
+    const theta = (u - 0.5) * Math.PI * 1.72 + ((idx % 3) - 1) * 0.1
+    const phi = (0.5 - v) * Math.PI * 0.62 + (node.type === 'bottleneck' ? 0.1 : 0)
+    const radius = node.type === 'bottleneck' || agentNodeIds.has(node.id) ? 14.8 : 13.6
+    const cosPhi = Math.cos(phi)
+    sphere.set(
+      node.id,
+      new THREE.Vector3(
+        radius * cosPhi * Math.sin(theta),
+        radius * Math.sin(phi),
+        radius * cosPhi * Math.cos(theta),
+      ),
+    )
+  })
+
+  return { layered, sphere }
+}
+
+function createNodeGeometry(type: EntityType): THREE.BufferGeometry {
+  switch (type) {
+    case 'bottleneck':
+      return new THREE.OctahedronGeometry(0.95, 0)
+    case 'hub':
+      return new THREE.CylinderGeometry(0.84, 0.84, 0.42, 24)
+    case 'supply':
+    case 'delivery':
+      return new THREE.CylinderGeometry(0.82, 0.82, 0.44, 6)
+    case 'warehouse':
+      return new THREE.BoxGeometry(1.18, 0.56, 1.18)
+    case 'carrier':
+      return new THREE.SphereGeometry(0.72, 20, 16)
+    case 'clearance':
+      return new THREE.CylinderGeometry(0.76, 0.76, 0.34, 4)
+  }
+}
+
+function writeCurvePoints(
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  isSphere: boolean,
+  offsetSign: number,
+  out: Float32Array,
+) {
+  const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5)
+  const dist = from.distanceTo(to)
+
+  if (isSphere) {
+    const len = mid.length()
+    if (len > 0.001) {
+      const targetLen = Math.max(from.length(), to.length()) + Math.min(4.2, dist * 0.16)
+      mid.multiplyScalar(targetLen / len)
+    }
+  } else {
+    const lift = Math.min(6.4, 0.9 + dist * 0.16)
+    mid.y = Math.max(from.y, to.y) + lift
+    if (offsetSign !== 0) {
+      const dx = to.x - from.x
+      const dz = to.z - from.z
+      const horiz = Math.hypot(dx, dz) || 1
+      mid.x += (-dz / horiz) * offsetSign * 0.85
+      mid.z += (dx / horiz) * offsetSign * 0.85
+    }
+  }
+
+  const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
+  for (let i = 0; i <= CURVE_SEGMENTS; i++) {
+    const pt = curve.getPoint(i / CURVE_SEGMENTS)
+    out[i * 3] = pt.x
+    out[i * 3 + 1] = pt.y
+    out[i * 3 + 2] = pt.z
+  }
+}
+
+type NodeRecord = {
+  node: OntologyNode
+  group: THREE.Group
+  mesh: THREE.Mesh
+  mat: THREE.MeshStandardMaterial
+  statusRing?: THREE.Mesh
+  statusRingMat?: THREE.MeshBasicMaterial
+  dropLine?: THREE.Line
+  dropMat?: THREE.LineBasicMaterial
+  labelObj: CSS2DObject
+  labelEl: HTMLButtonElement
+  currentPos: THREE.Vector3
+  baseScale: number
+  hasAgent: boolean
+  agentEnabled: boolean
+}
+
+type EdgeRecord = {
+  source: string
+  target: string
+  type: RelationType
+  line: THREE.Line
+  mat: THREE.LineBasicMaterial | THREE.LineDashedMaterial
+  positions: Float32Array
+  offsetSign: number
+}
+
+export function OntologyGraph3D(props: OntologyGraph3DProps) {
+  const {
+    graph, personas, exposure, lang, mode, selectedId, onSelect,
+    filterType, activeRelation, riskChainOnly, resetNonce, zoomAction,
+  } = props
+
+  const mountRef = useRef<HTMLDivElement>(null)
+  const onSelectRef = useRef(onSelect)
+  onSelectRef.current = onSelect
+
+  const stateRef = useRef({
+    mode,
+    selectedId,
+    filterType,
+    activeRelation,
+    riskChainOnly,
+    lang,
+    exposure,
+    personas,
+  })
+  stateRef.current = {
+    mode,
+    selectedId,
+    filterType,
+    activeRelation,
+    riskChainOnly,
+    lang,
+    exposure,
+    personas,
+  }
+
+  const agentNodeIds = useMemo(() => new Set(personas.map(p => p.entityId)), [personas])
+  const layouts = useMemo(() => computeLayouts(graph, agentNodeIds), [graph, agentNodeIds])
+  const layoutsRef = useRef(layouts)
+  layoutsRef.current = layouts
+
+  const apiRef = useRef<{
+    applyVisualState: () => void
+    applyTheme: () => void
+    transitionToMode: (m: GraphViewMode) => void
+    moveCameraToMode: (m: GraphViewMode) => void
+    focusNode: (id: string) => void
+    zoomBy: (dir: 1 | -1) => void
+  } | null>(null)
+
+  useEffect(() => {
+    const container = mountRef.current
+    if (!container) return
+
+    let dark = isDarkTheme()
+    let palette = dark ? DARK_PALETTE : LIGHT_PALETTE
+
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color(palette.bg)
+
+    const width = container.clientWidth || 960
+    const height = container.clientHeight || 560
+
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 240)
+    camera.position.set(0, 27, 44)
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setSize(width, height)
+    renderer.domElement.className = 'ontology-3d-canvas'
+    container.appendChild(renderer.domElement)
+
+    const labelRenderer = new CSS2DRenderer()
+    labelRenderer.setSize(width, height)
+    labelRenderer.domElement.className = 'ontology-3d-labels'
+    container.appendChild(labelRenderer.domElement)
+
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = false
+    controls.minDistance = 14
+    controls.maxDistance = 88
+    controls.maxPolarAngle = Math.PI * 0.88
+
+    const ambient = new THREE.AmbientLight(0xffffff, dark ? 0.85 : 1.05)
+    scene.add(ambient)
+    const keyLight = new THREE.DirectionalLight(0xffffff, dark ? 1.15 : 0.95)
+    keyLight.position.set(18, 34, 24)
+    scene.add(keyLight)
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, dark ? 0.55 : 0.35)
+    rimLight.position.set(-24, 14, -22)
+    scene.add(rimLight)
+
+    // Ground architectural grid (for layered / topdown)
+    const gridGroup = new THREE.Group()
+    const gridHelper = new THREE.GridHelper(56, 28, palette.gridMajor, palette.gridMinor)
+    gridHelper.position.y = GROUND_Y
+    const gridMats = Array.isArray(gridHelper.material) ? gridHelper.material : [gridHelper.material]
+    gridMats.forEach(m => {
+      m.transparent = true
+      m.opacity = 0.45
+    })
+    gridGroup.add(gridHelper)
+    scene.add(gridGroup)
+
+    // Static wireframe shell (for sphere mode)
+    const shellGroup = new THREE.Group()
+    const icoGeo = new THREE.IcosahedronGeometry(13.0, 2)
+    const shellWireGeo = new THREE.EdgesGeometry(icoGeo)
+    icoGeo.dispose()
+    const shellMat = new THREE.LineBasicMaterial({
+      color: palette.shell,
+      transparent: true,
+      opacity: dark ? 0.15 : 0.14,
+      depthWrite: false,
+    })
+    shellGroup.add(new THREE.LineSegments(shellWireGeo, shellMat))
+
+    const eqGeo = new THREE.RingGeometry(13.85, 13.92, 96)
+    const eqMat = new THREE.MeshBasicMaterial({
+      color: palette.shell,
+      transparent: true,
+      opacity: dark ? 0.21 : 0.2,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+    const eqRing = new THREE.Mesh(eqGeo, eqMat)
+    eqRing.rotation.x = Math.PI / 2
+    shellGroup.add(eqRing)
+    shellGroup.visible = stateRef.current.mode === 'sphere'
+    gridGroup.visible = stateRef.current.mode !== 'sphere'
+    scene.add(shellGroup)
+
+    const degree = new Map<string, number>()
+    for (const edge of graph.edges) {
+      degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
+      degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
+    }
+
+    const nodeRecords = new Map<string, NodeRecord>()
+    const pickables: THREE.Object3D[] = []
+    const sharedGeos = new Map<EntityType, THREE.BufferGeometry>()
+    const statusRingGeo = new THREE.RingGeometry(1.12, 1.28, 32)
+
+    for (const item of graph.nodes) {
+      let geo = sharedGeos.get(item.type)
+      if (!geo) {
+        geo = createNodeGeometry(item.type)
+        sharedGeos.set(item.type, geo)
+      }
+
+      const initPos = (stateRef.current.mode === 'sphere'
+        ? layoutsRef.current.sphere.get(item.id)
+        : layoutsRef.current.layered.get(item.id))!.clone()
+
+      const deg = degree.get(item.id) ?? 1
+      const baseScale = Math.min(1.22, 0.86 + deg * 0.045)
+
+      const group = new THREE.Group()
+      group.position.copy(initPos)
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: palette.entity[item.type],
+        roughness: 0.35,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 1,
+      })
+
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.scale.setScalar(baseScale)
+      if (item.type === 'clearance') mesh.rotation.y = Math.PI / 4
+      mesh.userData.entityId = item.id
+      group.add(mesh)
+      pickables.push(mesh)
+
+      // Single subtle accent ring (at most 1 per node: selection or risk exposure)
+      const statusRingMat = new THREE.MeshBasicMaterial({
+        color: palette.direct,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+      const statusRing = new THREE.Mesh(statusRingGeo, statusRingMat)
+      statusRing.rotation.x = Math.PI / 2
+      statusRing.scale.setScalar(baseScale)
+      statusRing.visible = false
+      group.add(statusRing)
+
+      const nodePersonas = personas.filter(p => p.entityId === item.id)
+      const hasAgent = nodePersonas.length > 0
+      const agentEnabled = nodePersonas.some(p => p.enabled)
+
+      let dropLine: THREE.Line | undefined
+      let dropMat: THREE.LineBasicMaterial | undefined
+      if (item.type === 'bottleneck') {
+        const dropGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, -0.9, 0),
+          new THREE.Vector3(0, GROUND_Y - initPos.y, 0),
+        ])
+        dropMat = new THREE.LineBasicMaterial({
+          color: palette.dropLine,
+          transparent: true,
+          opacity: 0.32,
+        })
+        dropLine = new THREE.Line(dropGeo, dropMat)
+        group.add(dropLine)
+      }
+
+      const labelEl = document.createElement('button')
+      labelEl.type = 'button'
+      labelEl.className = 'ontology-3d-label'
+      labelEl.dataset.entity = item.id
+      labelEl.dataset.kind = item.type
+      labelEl.addEventListener('click', ev => {
+        ev.stopPropagation()
+        onSelectRef.current(stateRef.current.selectedId === item.id ? null : item.id)
+      })
+      const labelObj = new CSS2DObject(labelEl)
+      labelObj.position.set(0, -1.32 * baseScale, 0)
+      group.add(labelObj)
+
+      scene.add(group)
+      nodeRecords.set(item.id, {
+        node: item,
+        group,
+        mesh,
+        mat,
+        statusRing,
+        statusRingMat,
+        dropLine,
+        dropMat,
+        labelObj,
+        labelEl,
+        currentPos: initPos,
+        baseScale,
+        hasAgent,
+        agentEnabled,
+      })
+    }
+
+    const edgeRecords: EdgeRecord[] = []
+    const pairCount = new Map<string, number>()
+    for (const edge of graph.edges) {
+      const fromRec = nodeRecords.get(edge.source)
+      const toRec = nodeRecords.get(edge.target)
+      if (!fromRec || !toRec) continue
+
+      const pairKey = [edge.source, edge.target].sort().join(':')
+      const seen = pairCount.get(pairKey) ?? 0
+      pairCount.set(pairKey, seen + 1)
+      const offsetSign = seen === 0 ? 0 : seen % 2 === 1 ? 1 : -1
+
+      const positions = new Float32Array((CURVE_SEGMENTS + 1) * 3)
+      writeCurvePoints(
+        fromRec.currentPos,
+        toRec.currentPos,
+        stateRef.current.mode === 'sphere',
+        offsetSign,
+        positions,
+      )
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+
+      const dash = EDGE_DASH[edge.type]
+      const mat = dash
+        ? new THREE.LineDashedMaterial({
+            color: palette.relation[edge.type],
+            dashSize: dash.dashSize,
+            gapSize: dash.gapSize,
+            transparent: true,
+            opacity: 0.5,
+            depthWrite: false,
+          })
+        : new THREE.LineBasicMaterial({
+            color: palette.relation[edge.type],
+            transparent: true,
+            opacity: 0.5,
+            depthWrite: false,
+          })
+      const line = new THREE.Line(geo, mat)
+      if (dash) line.computeLineDistances()
+      scene.add(line)
+      edgeRecords.push({
+        source: edge.source,
+        target: edge.target,
+        type: edge.type,
+        line,
+        mat,
+        positions,
+        offsetSign,
+      })
+    }
+
+    let hoveredId: string | null = null
+    let animRaf = 0
+    const camDir = new THREE.Vector3()
+    const nodeDir = new THREE.Vector3()
+
+    function cancelTransition() {
+      if (animRaf) {
+        cancelAnimationFrame(animRaf)
+        animRaf = 0
+      }
+    }
+
+    function modeCameraPose(m: GraphViewMode): { pos: THREE.Vector3; target: THREE.Vector3 } {
+      if (m === 'layered') {
+        return { pos: new THREE.Vector3(0, 27, 44), target: new THREE.Vector3(0, 0.5, 1.2) }
+      }
+      if (m === 'sphere') {
+        return { pos: new THREE.Vector3(0, 5, 45), target: new THREE.Vector3(0, 0, 0) }
+      }
+      return { pos: new THREE.Vector3(0, 52, 0.02), target: new THREE.Vector3(0, 0, 0) }
+    }
+
+    function renderFrame() {
+      const isSphere = stateRef.current.mode === 'sphere'
+      camDir.copy(camera.position).normalize()
+      for (const rec of nodeRecords.values()) {
+        if (isSphere) {
+          nodeDir.copy(rec.currentPos).normalize()
+          rec.labelEl.dataset.back = String(nodeDir.dot(camDir) < -0.08)
+        } else if (rec.labelEl.dataset.back === 'true') {
+          rec.labelEl.dataset.back = 'false'
+        }
+      }
+      renderer.render(scene, camera)
+      labelRenderer.render(scene, camera)
+    }
+
+    function transitionToMode(m: GraphViewMode) {
+      cancelTransition()
+      const toSphere = m === 'sphere'
+      const targetMap = toSphere ? layoutsRef.current.sphere : layoutsRef.current.layered
+      const startNodes = new Map<string, THREE.Vector3>()
+      for (const rec of nodeRecords.values()) {
+        startNodes.set(rec.node.id, rec.currentPos.clone())
+      }
+      const startCam = camera.position.clone()
+      const startTarget = controls.target.clone()
+      const { pos: endCam, target: endTarget } = modeCameraPose(m)
+
+      const shellTarget = toSphere ? (dark ? 0.15 : 0.14) : 0
+      const gridTarget = toSphere ? 0 : 0.45
+      const shellStart = shellGroup.visible ? shellMat.opacity : 0
+      const gridStart = gridGroup.visible ? gridMats[0].opacity : 0
+
+      shellGroup.visible = true
+      gridGroup.visible = true
+
+      const startTime = performance.now()
+      const duration = 520
+
+      const step = (now: number) => {
+        const rawT = Math.min(1, (now - startTime) / duration)
+        const ease = 1 - Math.pow(1 - rawT, 3)
+
+        camera.position.lerpVectors(startCam, endCam, ease)
+        controls.target.lerpVectors(startTarget, endTarget, ease)
+        controls.update()
+
+        for (const rec of nodeRecords.values()) {
+          const from = startNodes.get(rec.node.id)!
+          const to = targetMap.get(rec.node.id)!
+          rec.currentPos.lerpVectors(from, to, ease)
+          rec.group.position.copy(rec.currentPos)
+          if (rec.dropLine) {
+            const posAttr = rec.dropLine.geometry.getAttribute('position') as THREE.BufferAttribute
+            posAttr.setXYZ(1, 0, GROUND_Y - rec.currentPos.y, 0)
+            posAttr.needsUpdate = true
+          }
+        }
+
+        for (const edge of edgeRecords) {
+          const from = nodeRecords.get(edge.source)!.currentPos
+          const to = nodeRecords.get(edge.target)!.currentPos
+          writeCurvePoints(from, to, toSphere, edge.offsetSign, edge.positions)
+          ;(edge.line.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+          if (EDGE_DASH[edge.type]) edge.line.computeLineDistances()
+        }
+
+        const shellOp = THREE.MathUtils.lerp(shellStart, shellTarget, ease)
+        shellMat.opacity = shellOp
+        eqMat.opacity = shellOp * 1.4
+        const gridOp = THREE.MathUtils.lerp(gridStart, gridTarget, ease)
+        gridMats.forEach(mat => { mat.opacity = gridOp })
+
+        renderFrame()
+
+        if (rawT < 1) {
+          animRaf = requestAnimationFrame(step)
+        } else {
+          animRaf = 0
+          shellGroup.visible = toSphere
+          gridGroup.visible = !toSphere
+          renderFrame()
+        }
+      }
+
+      animRaf = requestAnimationFrame(step)
+    }
+
+    function moveCameraToMode(m: GraphViewMode) {
+      cancelTransition()
+      const { pos, target } = modeCameraPose(m)
+      camera.position.copy(pos)
+      controls.target.copy(target)
+      controls.update()
+      renderFrame()
+    }
+
+    function focusNode(id: string) {
+      const rec = nodeRecords.get(id)
+      if (!rec) return
+      const target = rec.currentPos.clone()
+      if (stateRef.current.mode === 'sphere') {
+        const dir = target.clone().normalize()
+        camera.position.copy(target).addScaledVector(dir, 18)
+        controls.target.copy(target).multiplyScalar(0.35)
+      } else if (stateRef.current.mode === 'topdown') {
+        camera.position.set(target.x, 26, target.z + 0.02)
+        controls.target.copy(target)
+      } else {
+        camera.position.set(target.x * 0.75, target.y + 11.5, target.z + 19)
+        controls.target.copy(target)
+      }
+      controls.update()
+      renderFrame()
+    }
+
+    function computeHighlightSets() {
+      const { selectedId: sel, filterType: fType, activeRelation: aRel, riskChainOnly: rOnly, exposure: exp } = stateRef.current
+      const focusId = sel ?? hoveredId
+
+      const riskNodes = new Set<string>([...exp.direct, ...exp.affected])
+      if (rOnly) {
+        for (const e of edgeRecords) {
+          if (e.type === 'FALLBACK_FOR' && (riskNodes.has(e.target) || riskNodes.has(e.source))) {
+            riskNodes.add(e.source)
+            riskNodes.add(e.target)
+          }
+        }
+      }
+
+      const typeMatched = new Set(
+        graph.nodes.filter(n => !fType || n.type === fType).map(n => n.id),
+      )
+
+      const hop1Nodes = new Set<string>()
+      const hop2Nodes = new Set<string>()
+      const hop1Edges = new Set<EdgeRecord>()
+      const hop2Edges = new Set<EdgeRecord>()
+
+      if (focusId) {
+        hop1Nodes.add(focusId)
+        for (const e of edgeRecords) {
+          if (e.source === focusId || e.target === focusId) {
+            hop1Edges.add(e)
+            hop1Nodes.add(e.source)
+            hop1Nodes.add(e.target)
+          }
+        }
+        for (const e of edgeRecords) {
+          if (hop1Edges.has(e)) continue
+          if (hop1Nodes.has(e.source) || hop1Nodes.has(e.target)) {
+            hop2Edges.add(e)
+            hop2Nodes.add(e.source)
+            hop2Nodes.add(e.target)
+          }
+        }
+      }
+
+      const relNodes = new Set<string>()
+      if (aRel) {
+        for (const e of edgeRecords) {
+          if (e.type === aRel) {
+            relNodes.add(e.source)
+            relNodes.add(e.target)
+          }
+        }
+      }
+
+      return { focusId, riskNodes, typeMatched, hop1Nodes, hop2Nodes, hop1Edges, hop2Edges, relNodes }
+    }
+
+    function applyVisualState() {
+      const { selectedId: sel, filterType: fType, activeRelation: aRel, riskChainOnly: rOnly, lang: curLang, exposure: exp, personas: curPersonas } = stateRef.current
+      const { focusId, riskNodes, typeMatched, hop1Nodes, hop2Nodes, hop1Edges, hop2Edges, relNodes } = computeHighlightSets()
+
+      for (const rec of nodeRecords.values()) {
+        const id = rec.node.id
+        const isDirect = exp.direct.has(id)
+        const isDownstream = !isDirect && exp.affected.has(id)
+        const nodePersonas = curPersonas.filter(p => p.entityId === id)
+        rec.agentEnabled = nodePersonas.some(p => p.enabled)
+
+        let opacity = 1
+        if (rOnly && !riskNodes.has(id)) opacity = 0.1
+        else if (fType && !typeMatched.has(id)) opacity = 0.16
+        else if (aRel && !relNodes.has(id)) opacity = 0.14
+        else if (focusId) {
+          if (id === focusId || hop1Nodes.has(id)) opacity = 1
+          else if (hop2Nodes.has(id)) opacity = 0.48
+          else opacity = 0.12
+        }
+
+        const isSelected = sel === id
+        const isHovered = hoveredId === id
+        rec.mat.opacity = opacity
+        rec.mat.emissive.setHex(
+          isSelected || isHovered ? palette.entity[rec.node.type] : isDirect ? palette.direct : 0x000000,
+        )
+        rec.mat.emissiveIntensity = isSelected ? 0.22 : isHovered ? 0.14 : isDirect ? 0.18 : 0
+
+        const scaleBoost = isSelected ? 1.2 : isHovered ? 1.1 : 1
+        rec.mesh.scale.setScalar(rec.baseScale * scaleBoost)
+
+        if (rec.dropMat) {
+          rec.dropMat.opacity = stateRef.current.mode === 'sphere' ? 0 : opacity * 0.32
+        }
+        if (rec.statusRing && rec.statusRingMat) {
+          const showRing = (isDirect || isSelected) && opacity > 0.3
+          rec.statusRing.visible = showRing
+          rec.statusRingMat.color.setHex(isSelected ? palette.select : palette.direct)
+          rec.statusRingMat.opacity = showRing ? (isSelected ? 0.78 : 0.62) : 0
+        }
+
+        const statusKey = isDirect ? 'direct' : isDownstream ? 'downstream' : 'clear'
+        rec.labelEl.dataset.exposure = statusKey
+        rec.labelEl.dataset.selected = String(isSelected)
+        rec.labelEl.dataset.dim = String(opacity < 0.3)
+        rec.labelEl.dataset.secondary = String(opacity >= 0.3 && opacity < 0.7)
+        rec.labelEl.innerHTML = `${isDirect || isDownstream ? `<i class="label-dot ${statusKey}"></i>` : ''}<span>${rec.node.name[curLang]}</span>${rec.hasAgent ? `<em class="label-ai${rec.agentEnabled ? '' : ' off'}">AI</em>` : ''}`
+      }
+
+      for (const edge of edgeRecords) {
+        const inRisk = riskNodes.has(edge.source) && riskNodes.has(edge.target)
+        const inType = !fType || typeMatched.has(edge.source) || typeMatched.has(edge.target)
+        const matchesRel = !aRel || edge.type === aRel
+        const isHop1 = hop1Edges.has(edge)
+        const isHop2 = hop2Edges.has(edge)
+
+        let opacity = dark ? 0.44 : 0.48
+        if (rOnly && !inRisk) {
+          opacity = 0.04
+        } else if (!inType || !matchesRel) {
+          opacity = 0.045
+        } else if (focusId) {
+          if (isHop1) opacity = 1
+          else if (isHop2) opacity = 0.4
+          else opacity = 0.05
+        } else {
+          if (aRel === edge.type) opacity = 1
+          else if (edge.type === 'EXPOSED_TO' && (exp.direct.has(edge.target) || exp.direct.has(edge.source))) opacity = 0.95
+          else if (rOnly && inRisk) opacity = 0.85
+        }
+
+        edge.mat.color.setHex(palette.relation[edge.type])
+        edge.mat.opacity = opacity
+      }
+
+      renderFrame()
+    }
+
+    function applyTheme() {
+      dark = isDarkTheme()
+      palette = dark ? DARK_PALETTE : LIGHT_PALETTE
+      scene.background = new THREE.Color(palette.bg)
+      ambient.intensity = dark ? 0.85 : 1.05
+      keyLight.intensity = dark ? 1.15 : 0.95
+      rimLight.intensity = dark ? 0.55 : 0.35
+
+      const gridColors = gridHelper.geometry.getAttribute('color')
+      if (gridColors) {
+        const major = new THREE.Color(palette.gridMajor)
+        const minor = new THREE.Color(palette.gridMinor)
+        for (let i = 0; i < gridColors.count; i++) {
+          const c = i < 8 ? major : minor
+          gridColors.setXYZ(i, c.r, c.g, c.b)
+        }
+        gridColors.needsUpdate = true
+      }
+
+      shellMat.color.setHex(palette.shell)
+      shellMat.opacity = dark ? 0.15 : 0.14
+      eqMat.color.setHex(palette.shell)
+      eqMat.opacity = dark ? 0.21 : 0.2
+      for (const rec of nodeRecords.values()) {
+        rec.mat.color.setHex(palette.entity[rec.node.type])
+        if (rec.dropMat) rec.dropMat.color.setHex(palette.dropLine)
+      }
+      applyVisualState()
+    }
+
+    function zoomBy(dir: 1 | -1) {
+      const offset = camera.position.clone().sub(controls.target)
+      const factor = dir > 0 ? 0.78 : 1.28
+      const nextLen = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance)
+      offset.setLength(nextLen)
+      camera.position.copy(controls.target).add(offset)
+      controls.update()
+      renderFrame()
+    }
+
+    apiRef.current = {
+      applyVisualState,
+      applyTheme,
+      transitionToMode,
+      moveCameraToMode,
+      focusNode,
+      zoomBy,
+    }
+
+    // Re-render strictly on demand when user orbits/pans/zooms
+    controls.addEventListener('change', renderFrame)
+
+    const raycaster = new THREE.Raycaster()
+    const pointer = new THREE.Vector2()
+    let downPt: [number, number] | null = null
+
+    function pickEntity(clientX: number, clientY: number): string | null {
+      const rect = renderer.domElement.getBoundingClientRect()
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1
+      raycaster.setFromCamera(pointer, camera)
+      const hits = raycaster.intersectObjects(pickables, false)
+      return (hits[0]?.object.userData.entityId as string | undefined) ?? null
+    }
+
+    const onPointerDown = (ev: PointerEvent) => {
+      if (ev.button !== 0) return
+      cancelTransition()
+      downPt = [ev.clientX, ev.clientY]
+    }
+    const onPointerMove = (ev: PointerEvent) => {
+      if (downPt) return
+      const hit = pickEntity(ev.clientX, ev.clientY)
+      if (hit !== hoveredId) {
+        hoveredId = hit
+        renderer.domElement.style.cursor = hit ? 'pointer' : 'grab'
+        applyVisualState()
+      }
+    }
+    const onPointerUp = (ev: PointerEvent) => {
+      if (!downPt) return
+      const moved = Math.hypot(ev.clientX - downPt[0], ev.clientY - downPt[1])
+      downPt = null
+      if (moved < 5) {
+        const hit = pickEntity(ev.clientX, ev.clientY)
+        if (hit) {
+          onSelectRef.current(stateRef.current.selectedId === hit ? null : hit)
+        } else if (stateRef.current.selectedId) {
+          onSelectRef.current(null)
+        }
+      }
+    }
+    const onPointerLeave = () => {
+      downPt = null
+      if (hoveredId) {
+        hoveredId = null
+        applyVisualState()
+      }
+    }
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown)
+    renderer.domElement.addEventListener('pointermove', onPointerMove)
+    renderer.domElement.addEventListener('pointerup', onPointerUp)
+    renderer.domElement.addEventListener('pointerleave', onPointerLeave)
+
+    const resizeObs = new ResizeObserver(([entry]) => {
+      const w = entry.contentRect.width
+      const h = entry.contentRect.height
+      if (!w || !h) return
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+      renderer.setSize(w, h)
+      labelRenderer.setSize(w, h)
+      renderFrame()
+    })
+    resizeObs.observe(container)
+
+    const themeObs = new MutationObserver(() => applyTheme())
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+
+    applyVisualState()
+
+    return () => {
+      cancelTransition()
+      resizeObs.disconnect()
+      themeObs.disconnect()
+      controls.removeEventListener('change', renderFrame)
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+      renderer.domElement.removeEventListener('pointermove', onPointerMove)
+      renderer.domElement.removeEventListener('pointerup', onPointerUp)
+      renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
+      controls.dispose()
+      sharedGeos.forEach(g => g.dispose())
+      statusRingGeo.dispose()
+      shellWireGeo.dispose()
+      eqGeo.dispose()
+      shellMat.dispose()
+      eqMat.dispose()
+      for (const rec of nodeRecords.values()) {
+        rec.mat.dispose()
+        rec.statusRingMat?.dispose()
+        rec.dropLine?.geometry.dispose()
+        rec.dropMat?.dispose()
+      }
+      for (const edge of edgeRecords) {
+        edge.line.geometry.dispose()
+        edge.mat.dispose()
+      }
+      renderer.dispose()
+      renderer.domElement.remove()
+      labelRenderer.domElement.remove()
+      apiRef.current = null
+    }
+  }, [graph])
+
+  useEffect(() => {
+    apiRef.current?.applyVisualState()
+  }, [selectedId, filterType, activeRelation, riskChainOnly, lang, exposure, personas])
+
+  const prevModeRef = useRef<GraphViewMode>(mode)
+  useEffect(() => {
+    if (prevModeRef.current !== mode) {
+      prevModeRef.current = mode
+      apiRef.current?.transitionToMode(mode)
+      apiRef.current?.applyVisualState()
+    }
+  }, [mode])
+
+  useEffect(() => {
+    if (selectedId) apiRef.current?.focusNode(selectedId)
+  }, [selectedId])
+
+  useEffect(() => {
+    if (resetNonce > 0) apiRef.current?.moveCameraToMode(mode)
+  }, [resetNonce, mode])
+
+  useEffect(() => {
+    if (zoomAction) apiRef.current?.zoomBy(zoomAction.dir)
+  }, [zoomAction])
+
+  return <div ref={mountRef} className="ontology-3d-stage" />
+}

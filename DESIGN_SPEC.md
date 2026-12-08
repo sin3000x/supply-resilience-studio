@@ -64,27 +64,11 @@
   - **Sticky Bottom Selection Dock**: Displays selected events as removable chips, total impacted verified lanes, and primary CTA button **"进入仓网影响推演 (MiroFish) →"**.
 
 ### Stage 2: Network Impact Simulation (`src/components/stage2/`)
-- **Top Control Strip**:
-  - Active Event Input chips (carried from Stage 1, removable or click `+ 返回修改事件`).
-  - Simulation status pill: `2026-12-08 (Round 0) · Completed 3/3 rounds · 6 Agents`.
-  - Sub-view tabs: `推演画布 (Simulation)` | `知识图谱与本体 (Ontology)` | `节点人设 (Personas)`.
-  - **"重新推演 (Run Simulation)"** button with realistic animated 3-round execution progress bar.
-- **Sub-view A: MiroFish Multi-Round Branching Canvas**:
-  - Directly inspired by Decitron Simulation: horizontal 3-round flow (`Round 1: T+48h 首轮冲击` → `Multi-Party Actions` → `Round 2: T+7d 级联传导` → `Multi-Party Actions` → `Round 3: T+14d 终局演化`).
-  - 3 branching tracks with SVG dashed connectors and path labels (`最可能路径 62%`, `战略转向路径 26%`, `极端断链尾部 12%`) — probabilities dynamically recalculate based on which Stage 1 events are selected and the risk-appetite settings of the Personas!
-  - Cards have soft top status tints (emerald / amber / rose), date range, probability pill, narrative summary, bulleted party impacts, and expandable **"查看各方博弈收益 (View payoffs by party)"**.
-  - Clicking any card selects that scenario branch and syncs the right-hand Impact Report!
-- **Sub-view B: Knowledge Graph & Ontology Explorer**:
-  - Interactive SVG layered network graph mapping `Origin Hubs` → `Departure Ports/Airports` → `Chokepoints & Airspace` → `Destination Hubs / Overseas Warehouses` with color-coded impact heat.
-  - Clicking any node opens an Ontology Detail Card (Entity Type, Standard Code, Current Inventory DOS, Safety Stock Threshold, Daily Outbound Volume, Affected Lanes).
-- **Sub-view C: Node Agent Personas (MiroFish Roles)**:
-  - 6 rich interactive persona cards representing internal & ecosystem nodes (华南总仓计划总监, 迪拜中东区仓运营官, 欧线海运订舱代理, 中东空域全货机调度官, 欧洲阿姆斯特丹仓清关官, 供应链财务风控官).
-  - Each card has editable **风险偏好滑块 (Conservative ↔ Aggressive)**, **核心目标权重**, and **启用开关**; edits show an "人设已变更，点击重新推演生效" banner.
-- **Right Docked Panel (340px) — Impact Assessment Report**:
-  - Tabs: `推演摘要` | `受影响线路` | `仓网水位`
-  - Key metrics grid (Impacted Lanes, Max Delay Days, At-Risk Warehouses, Est. Extra Cost).
-  - Structured takeaways (`01 关键转折点`, `02 替代路径窗口`, `03 残余风险`).
-  - Buttons: `查看完整报告` (opens clean printable report modal) and primary CTA **`携带高危线路进入决策推演 →`**.
+- Removable Stage 1 event inputs, run status, and asynchronous progress across three rounds.
+- **Simulation** shows baseline evolution, proactive response and compound shock at T+48h, T+7d and T+14d. Cards show qualitative likelihood, lead-time ranges and cost pressure. Expanded cards show agent actions, red lines, operational constraints and negotiated outcomes.
+- **Ontology** shows supply and delivery centers, warehouse types, carriers, clearance resources, hubs and bottlenecks as a freely movable SVG network. Use drag, pan, zoom, fit, reset, entity filtering and relationship highlighting. The selected entity exposes its one-hop connections, country, operating capabilities, constraints, related lanes, exposure and attached agents.
+- **Agent personas** have bilingual historical basis, red lines, constraints and action spaces. Edit the conservative, balanced or aggressive stance and participation before running a what-if.
+- **Impact assessment** follows the selected branch and includes the lead-time basis, cost pressure, exposed lanes, inventory levels and an expanded printable report. Stage 3 Node Planning maps inventory levels and delay ranges onto documented planning assumptions.
 
 ### Stage 3: Decision Simulation (`src/components/stage3/`)
 - Segmented Sub-Nav: `路径推演 (Multimodal Router)` | `节点推演 (Node & Warehouse Planning)` + Adopted Decision Package badge.

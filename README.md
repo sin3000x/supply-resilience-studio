@@ -11,9 +11,9 @@ An interactive end-to-end supply chain resilience workbench demo that unifies **
    - Synthesized key event cards displaying real affected lanes & exposure levels (`must / main / shared`), with business multi-select checkboxes to carry selected events into Stage 2.
 
 2. **02 仓网影响推演 (Network Impact · MiroFish)**
-   - Consumes checked events from Stage 1 alongside an interactive **Internal Knowledge Graph / Ontology** (Origin Hubs → Departure Ports/Airports → Chokepoints & Airspace → Overseas Warehouses with Inventory DOS & Safety Stock) and **6 editable Node Agent Personas**.
-   - Runs a 3-round branching multi-agent simulation (`T+48h` → `T+7d` → `T+14d`) across Most Likely, Strategic Pivoting, and Tail-Risk Disruption paths with expandable party payoffs.
-   - Generates a live **Impact Assessment Report** (affected lanes, max delay, at-risk warehouses, estimated extra cost, printable full report) that hands off high-risk lanes to Stage 3.
+   - Connects selected events to a draggable business ontology of supply and delivery centers, warehouses, carriers, clearance resources, hubs and bottlenecks. Attached agents have bilingual histories, red lines, constraints and action spaces.
+   - Runs baseline, proactive and compound scenarios over T+48h, T+7d and T+14d. Compare qualitative likelihood, lead-time ranges, cost pressure, warehouse inventory levels and negotiated actions. Change an agent's stance or participation and rerun.
+   - The printable impact assessment and Copilot read the selected scenario. Node Planning converts lead-time ranges and inventory levels to explicit planning assumptions for its numeric comparison.
 
 3. **03 决策推演 (Decision Lab · Route & Node Optimization)**
    - **路径推演 (Multimodal Route Planning)**: Start with an affected OD pair or search for endpoints and via stops. Select transport modes and avoidance anchors, compare baseline and detour routes by mode or leg, and adopt a route into the decision package.
@@ -51,8 +51,24 @@ npm run build
 
 `npm run reference:sync` reads the Router's compiled graph and precomputed lane snapshot. The snapshot contains route sequences and totals. During sync, the Router's local engine generates segment geometry and baseline/detour comparisons for its OD cohort and the Studio disruption scenarios. The generator uses the Router's country GeoJSON when available and the shared reference topology as a fallback. The browser loads the resulting static files from `public/data`, one OD or graph layer at a time.
 
-Studio uses the verified `supply-network-reference` v1.5.1 data for risk exposure and Stage 2's business ontology. Both `src/data/generated` and `public/data` are generated and Git-ignored. Dev, typecheck, and build run the sync automatically.
+Studio uses the verified `supply-network-reference` v1.5.2 data for risk exposure and Stage 2's business ontology. Both `src/data/generated` and `public/data` are generated and Git-ignored. Dev, typecheck, and build run the sync automatically.
 
-Set `MULTIMODAL_ROUTER_DIR` to override the Router checkout, `MULTIMODAL_COMPILED_DIR` to use another matching graph and snapshot pair, or `SUPPLY_REF_DIR` to point to an installed v1.5.1 reference pack.
+Set `MULTIMODAL_ROUTER_DIR` to override the Router checkout, `MULTIMODAL_COMPILED_DIR` to use another matching graph and snapshot pair, or `SUPPLY_REF_DIR` to point to an installed v1.5.2 reference pack.
 
 `src/services/multimodalDataService.ts` defines the data provider and ID mapping. For unlisted disruptions, the static provider filters saved route candidates. For unlisted OD pairs and via combinations, it displays estimates and identifies the geometry as such. The built application can be served as a static site.
+
+### MiroFish simulation provider
+
+The default provider is offline and uses demo personas, supplied event anchors, ontology relationships, and commitments from preceding rounds. Persona histories describe the demo's assumptions. Set `VITE_MIROFISH_BASE_URL` in Vite to point to a MiroFish gateway implementing the DTOs in `src/services/mirofishSimulationService.ts` and `src/types.ts`. The base URL can be a same-origin API prefix, such as `/api/mirofish`.
+
+| Method | Gateway path | Contract |
+| --- | --- | --- |
+| GET | `/ontology` | `OntologyGraph` with stable entity IDs |
+| GET | `/personas` | `AgentPersona[]` referencing those IDs |
+| POST | `/simulations` | `SimulationRequest` → `SimulationJobCreated` |
+| GET | `/simulations/{sessionId}` | `SimulationJobStatus` with completed rounds and the normalized result on completion |
+| POST | `/simulations/{sessionId}/agents/{agentId}/interview` | `AgentInterviewRequest` → `AgentInterview` |
+
+The gateway is responsible for calling upstream MiroFish project/graph, simulation preparation, start, status and interview APIs, and normalizing their outputs into three rounds and three tracks. The frontend polls for progress and aborts superseded requests locally. Configure CORS on the gateway if it runs on a separate origin.
+
+The Cape diversion range uses the [OECD/ITF transit estimate](https://www.oecd.org/en/publications/risks-and-resilience-in-global-trade_1c66c439-en/full-report/component-6.html) as a reference. Compounded delays and other corridors use demo assumptions for waiting, transshipment and clearance. See the [upstream MiroFish simulation API](https://github.com/666ghj/MiroFish/blob/main/backend/app/api/simulation.py) for the endpoints the gateway wraps.

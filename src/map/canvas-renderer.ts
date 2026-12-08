@@ -206,7 +206,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       if (center && (!isFir || view.zoom >= 4)) {
         const point = project(nearestCopyMx(center[0],view.centerMx),center[1])
         const title = nodeName(item,language)
-        ctx.font = '600 11px system-ui, sans-serif'
+        ctx.font = '600 13px system-ui, sans-serif'
         ctx.textAlign = 'center'
         ctx.fillStyle = state === 'avoided' ? tokens.baseline : tokens.mapLabel
         ctx.fillText(title,...point)
@@ -344,7 +344,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       ctx.stroke()
     }
     if (count) {
-      ctx.font = '700 11px system-ui, sans-serif'
+      ctx.font = '700 13px system-ui, sans-serif'
       ctx.fillStyle = tokens.ocean
       ctx.textBaseline = 'middle'
       ctx.textAlign = 'center'
@@ -376,13 +376,13 @@ function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene)
     (marker.kind !== 'node' || marker.selected || marker.id === scene.hovered || scene.view.zoom >= 3 && marker.node?.featured || scene.view.zoom >= 10))
   const placed:Box[] = []
   const markerBoxes = markers.map(({pointPx:[x,y],radius}) => ({x:x-radius,y:y-radius,w:radius*2,h:radius*2}))
-  ctx.font = '600 11px system-ui, sans-serif'
+  ctx.font = '600 13px system-ui, sans-serif'
   ctx.textAlign = 'left'
   for (const marker of ordered.slice(0,110)) {
     const [x,y] = marker.pointPx
     const label = marker.short ?? marker.label
     const text = label.length > 38 ? label.slice(0,36)+'…' : label
-    const box = placeGraphLabel(marker,ctx.measureText(text).width+8,17,scene,placed,markerBoxes)
+    const box = placeGraphLabel(marker,ctx.measureText(text).width+10,19,scene,placed,markerBoxes)
     if (!box) continue
     placed.push(box)
     const target = [Math.max(box.x,Math.min(x,box.x+box.w)),Math.max(box.y,Math.min(y,box.y+box.h))] as Coordinates
@@ -398,7 +398,7 @@ function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene)
     ctx.fillStyle = scene.tokens.glass
     ctx.fillRect(box.x,box.y,box.w,box.h)
     ctx.fillStyle = scene.tokens.label
-    ctx.fillText(text,box.x+4,box.y+12)
+    ctx.fillText(text,box.x+5,box.y+14)
   }
 }
 

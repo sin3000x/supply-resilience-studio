@@ -37,7 +37,7 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
   const context=useMapResource(loadContextRoutes)
   const timelineDates=deriveTimelineDates(feedWindow)
   const [channel,setChannel]=useState<'all'|Channel>('all')
-  const [tab,setTab]=useState<'events'|'signals'|'ranking'>('events')
+  const [signalsOpen,setSignalsOpen]=useState(false)
   const [period,setPeriod]=useState<typeof periods[number]['id']>('7d')
   const [dayIndex,setDayIndex]=useState(Math.max(0,timelineDates.length-1))
   const [sourceOpen,setSourceOpen]=useState(false)
@@ -58,6 +58,7 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
     return eventDate<=selectedDate&&eventDate>=startDate&&(channel==='all'||event.channel===channel||channel==='maritime'&&event.channel==='policy')&&(!keyword||keyword.eventIds.includes(event.id))
   })
   const currentIds=filtered.map(event=>event.id)
+  const regionRankings=deriveRegionRankings(events,currentIds)
   const enabledSources=new Set(sources.filter(source=>source.enabled).map(source=>source.name))
   const visibleSignals=deriveSignals(events).filter(signal=>currentIds.includes(signal.eventId)&&enabledSources.has(signal.source))
   const selectedVerified=uniqueLanes(deriveSelectedImpacts(events,selectedEventIds).filter(item=>item.verified))
@@ -158,16 +159,24 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
           <div className="timeline"><div className="timeline-label"><CalendarDays size={14}/><span>{t('timeline')}</span><strong className="tnum">{selectedDate.slice(5).replace('-',' / ')}</strong></div>
             <div className="timeline-control"><input type="range" min={0} max={Math.max(0,timelineDates.length-1)} value={clampedDayIndex} aria-label={t('timeline')} onChange={event=>setDayIndex(Number(event.target.value))}/><div className="timeline-dates">{timelineDates.map((date,index)=><button key={date} onClick={()=>setDayIndex(index)} className={clampedDayIndex===index?'active':''} aria-pressed={clampedDayIndex===index}>{date.slice(5).replace('-','/')}</button>)}</div></div>
           </div>
+          {regionRankings.length>0&&<div className="region-strip">
+            <div className="region-strip-label"><ChartNoAxesCombined size={14}/><span>{t('ranking')}</span></div>
+            <div className="region-strip-list">{regionRankings.map((region,index)=><div key={region.id} className="region-chip"><span className="tnum region-rank">{String(index+1).padStart(2,'0')}</span><b>{region.name[language]}</b><div className="meter"><span className={`tone-${severity(region.score)}`} style={{width:region.score+'%'}}/></div><strong className="tnum">{region.score||'–'}</strong><small>{region.laneCount} {t('laneImpact')}</small></div>)}</div>
+          </div>}
         </section>
         <section className="event-section" id="scenario-events">
-          <div className="event-tabs"><Tabs value={tab} onChange={setTab} items={[{id:'events',label:<><ListFilter size={15}/>{t('eventTab')} <span>{filtered.length}</span></>},{id:'signals',label:<><Radio size={15}/>{t('signalTab')}</>},{id:'ranking',label:<><ChartNoAxesCombined size={15}/>{t('ranking')}</>}]}/><span className="model-note"><CircleDot size={12}/> {t('estimated')}</span></div>
-          {tab==='events'&&(filtered.length?<div className="event-grid">{filtered.map(event=><EventCard key={event.id} event={event} language={language} checked={selectedEventIds.includes(event.id)} toggle={()=>toggleEvent(event.id)} expanded={expanded.includes(event.id)} expand={()=>toggleExpanded(event.id)} onHover={setHovered}/>)}</div>:<div className="surface empty">{t('noEvents')}</div>)}
-          {tab==='signals'&&<div className="signal-grid">{channels.map(id=>{const Icon=iconByChannel[id];const items=visibleSignals.filter(signal=>signal.channel===id);return <article key={id} className="surface signal-column"><h3><Icon size={16}/>{t(id)} <Badge>{items.length}</Badge></h3>{items.length?items.map(signal=><div key={signal.headline} className="signal-item"><small>{signal.source} · {stampLabel(signal.date)}</small><p>{signal.headline}</p><button className="text-button" onClick={()=>{setExpanded([signal.eventId]);setTab('events')}}>{signal.eventId} <ArrowRight size={12}/></button></div>):<p className="muted">{t('noSignals')}</p>}</article>})}</div>}
-          {tab==='ranking'&&<div className="surface rankings">{deriveRegionRankings(events,currentIds).map((region,index)=><div key={region.id} className="ranking-row"><span className="tnum">{String(index+1).padStart(2,'0')}</span><b>{region.name[language]}</b><div className="meter"><span className={`tone-${severity(region.score)}`} style={{width:region.score+'%'}}/></div><strong className="tnum">{region.score||'–'}</strong><small>{region.laneCount} {t('laneImpact')}</small></div>)}</div>}
+          <div className="event-header">
+            <div className="event-header-title"><ListFilter size={16}/><h2>{t('eventTab')}</h2><span className="event-count tnum">{filtered.length}</span></div>
+            <div className="event-header-actions"><button type="button" className="text-button" onClick={()=>setSignalsOpen(true)}><Radio size={14}/>{t('rawSignals')} <span className="tnum">({visibleSignals.length})</span></button><span className="model-note"><CircleDot size={12}/> {t('estimated')}</span></div>
+          </div>
+          {filtered.length?<div className="event-grid">{filtered.map(event=><EventCard key={event.id} event={event} language={language} checked={selectedEventIds.includes(event.id)} toggle={()=>toggleEvent(event.id)} expanded={expanded.includes(event.id)} expand={()=>toggleExpanded(event.id)} onHover={setHovered}/>)}</div>:<div className="surface empty">{t('noEvents')}</div>}
         </section>
       </div>
     </div>
     <footer className="selection-dock surface"><div className="selection-label"><span className="section-icon"><SlidersHorizontal size={16}/></span><div><strong>{selectedEventIds.length} {t('eventsSelected')}</strong><small>{selectedVerified.length} {t('verifiedLanes')}</small></div></div><div className="chip-row selection-chips">{selectedEventIds.map(id=><button key={id} className="chip code" onClick={()=>toggleEvent(id)} aria-label={`${t('remove')} ${id}`}>{id}<X size={12}/></button>)}</div><button className="button primary" onClick={goNext} disabled={!selectedEventIds.length}>{t('enterSimulation')} <span className="cta-extra">· MiroFish</span><ArrowRight size={16}/></button></footer>
+    {signalsOpen&&<Modal title={`${t('signalTab')} (${visibleSignals.length})`} close={()=>setSignalsOpen(false)} t={t}>
+      <div className="signal-grid signal-grid-modal">{channels.map(id=>{const Icon=iconByChannel[id];const items=visibleSignals.filter(signal=>signal.channel===id);return <article key={id} className="surface signal-column"><h3><Icon size={16}/>{t(id)} <Badge>{items.length}</Badge></h3>{items.length?items.map(signal=><div key={signal.headline} className="signal-item"><small>{signal.source} · {stampLabel(signal.date)}</small><p>{signal.headline}</p><button type="button" className="text-button" onClick={()=>{setExpanded(list=>list.includes(signal.eventId)?list:[...list,signal.eventId]);setSignalsOpen(false)}}>{signal.eventId} <ArrowRight size={12}/></button></div>):<p className="muted">{t('noSignals')}</p>}</article>})}</div>
+    </Modal>}
     {sourceOpen&&<Modal title={t('sources')} close={()=>setSourceOpen(false)} t={t}>
       <p className="muted">{t('sourcesHelp')}</p><Tabs className="wrap-tabs" value={sourceCategory} onChange={setSourceCategory} items={(['all',...categories] as const).map(id=>({id,label:t(id)}))}/>
       <div className="source-list">{sources.filter(source=>sourceCategory==='all'||source.category===sourceCategory).map(source=><div key={source.name} className="source-row"><div><strong>{source.name}</strong><small>{source.url}</small></div><Badge>{t(source.category)}</Badge><Toggle label={source.name} checked={source.enabled} onChange={()=>setSources(sources.map(item=>item.name===source.name?{...item,enabled:!item.enabled}:item))}/></div>)}</div>

@@ -3,6 +3,8 @@ import { ArrowDownToLine, Box, Check, CircleDollarSign, Clock, MapPin, Network, 
 import { anchors, computeResilience, strategies, warehouses } from '../../data/demoScenario'
 import { formatWindowLabel } from '../../services/riskIntelligenceService'
 import { multimodalDataService, nodeIdMap, routeBlocked, useMapResource } from '../../services/multimodalDataService'
+import { activeBranch } from '../../services/simulationContext'
+import { nodeScenarioBaseline } from '../../services/nodeScenarioBaseline'
 import { routeTitle } from '../../services/routeDecisions'
 import { pair, translator } from '../../i18n'
 import { formatKm } from '../../map/compare-model'
@@ -30,8 +32,12 @@ export function DecisionLabView({state,setView,setLane,setRouteSelection,toggleA
   const t=translator(lang)
   const view=state.decisionView
   const [briefOpen,setBriefOpen]=useState(false)
-  const branch=state.simulation.flatMap(round=>round.branches).find(item=>item.id===state.branchId)??state.simulation[2].branches[0]
-  const result=computeResilience(state.strategies,branch.dos,branch.delay)
+  const branch=activeBranch(state.simulation,state.branchId)
+  const planningBaseline=nodeScenarioBaseline(branch)
+  const result=computeResilience(state.strategies,planningBaseline.dos,planningBaseline.delay)
+  const planningBasis=branch
+    ? pair('试算取延误区间中点。仓网水位按常态库存、预警（安全线 +2 天）和红线（安全线）映射为 DOS。','Planning uses the midpoint of the delay range. Days of stock use baseline stock, safety stock +2 days for warnings, and safety stock for redlines.')
+    : pair('当前使用常态库存与时效基线。','Planning uses normal stock and no disruption delay.')
   const entries=Object.entries(state.adoptedRoutes)
   const catalog=useMapResource(entries.length?multimodalDataService.nodes:undefined)
   const spaces=useMapResource(entries.length?fetchSpaces:undefined)
@@ -42,7 +48,7 @@ export function DecisionLabView({state,setView,setLane,setRouteSelection,toggleA
   }))
   const counts=allAdopted.length+state.strategies.length
   const exportPackage=()=>{
-    const payload={scenario:t('scenario'),asOf:state.feedWindow.end,units:{currency:'USD'},selectedEvents:state.selectedEventIds,branch,avoidedAnchors:state.avoidedAnchors,routes:allAdopted,strategies:strategies.filter(strategy=>state.strategies.includes(strategy.id)),resilience:result}
+    const payload={scenario:t('scenario'),asOf:state.feedWindow.end,units:{currency:'USD'},selectedEvents:state.selectedEventIds,branch,planningBaseline,avoidedAnchors:state.avoidedAnchors,routes:allAdopted,strategies:strategies.filter(strategy=>state.strategies.includes(strategy.id)),resilience:result}
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}))
     const link=document.createElement('a')
     link.href=url
@@ -57,7 +63,7 @@ export function DecisionLabView({state,setView,setLane,setRouteSelection,toggleA
       corridor:strategy.title[lang],
     }))),[state.strategies,lang])
   const nodeMarkers:MapOverlay[]=[
-    ...warehouses.map((w):MapOverlay=>({id:w.id,point:point(w.anchor),offset:w.anchor==='city:AEDXB'?[-16,-12]:undefined,label:anchors[w.anchor].name[lang],short:w.id.split(':')[1],kind:'warehouse',tone:result.after[w.id]<w.safetyStock!?'critical':result.after[w.id]<w.safetyStock!+4?'high':'good',content:<><p>{t('inventory')} <strong className="code">{result.before[w.id]} → {result.after[w.id]} DOS</strong></p><p>{t('safety')} {w.safetyStock} DOS · {t('exposure')} {w.exposure}%</p></>})),
+    ...warehouses.map((w):MapOverlay=>({id:w.id,point:point(w.anchor),offset:w.anchor==='city:AEDXB'?[-16,-12]:undefined,label:anchors[w.anchor].name[lang],short:w.id.split(':')[1],kind:'warehouse',tone:result.after[w.id]<=w.safetyStock?'critical':result.after[w.id]<w.safetyStock+4?'high':'good',content:<><p>{t('inventory')} <strong className="code">{result.before[w.id]} → {result.after[w.id]} DOS</strong></p><p>{t('safety')} {w.safetyStock} DOS · {t('exposure')} {w.exposure}%</p></>})),
     ...strategies.map((strategy):MapOverlay=>({id:strategy.id,point:point(strategy.anchor),label:strategy.title[lang],kind:'candidate',tone:'good',selected:state.strategies.includes(strategy.id),content:<><p>{strategy.description[lang]}</p><button className="button" onClick={()=>toggleStrategy(strategy.id)}>{t(state.strategies.includes(strategy.id)?'deselect':'select')}</button></>})),
   ]
   const resilienceMetrics=<div className="resilience-metrics">
@@ -77,13 +83,13 @@ export function DecisionLabView({state,setView,setLane,setRouteSelection,toggleA
         <div className="surface map-card"><div className="section-head"><div className="section-title"><span className="section-icon"><MapPin size={17}/></span><div><h2>{t('resilienceMap')}</h2><small>{t('currentWarehouses')} · {t('candidate')}</small></div></div><Badge tone="good">{state.strategies.length} / {strategies.length}</Badge></div>
           <MultimodalMapCanvas language={lang} markers={nodeMarkers} links={{land:coverageLinks}} height={343}><div className="map-legend"><span><i className="legend-dot good"/>{t('currentWarehouses')}</span><span><i className="legend-diamond"/>{t('candidate')}</span></div></MultimodalMapCanvas></div>
         <section className="surface dos-card"><div className="section-head"><h2>{t('warehouseWater')}</h2><div className="chip-row"><Badge>{t('baseline')}</Badge><Badge tone="good">{t('whatIf')}</Badge></div></div>
-          <div className="dos-chart">{warehouses.map(w=><div className="dos-row" key={w.id}><strong>{anchors[w.anchor].name[lang]}</strong><div className="dos-bars"><i style={{width:`${result.before[w.id]/36*100}%`}}/><i style={{width:`${Math.min(100,result.after[w.id]/36*100)}%`}}/></div><span className="code">{result.before[w.id]} → {result.after[w.id]} <small>DOS</small></span></div>)}</div></section>
+          <p className="planning-basis muted">{planningBasis[lang]}</p><div className="dos-chart">{warehouses.map(w=><div className="dos-row" key={w.id}><strong>{anchors[w.anchor].name[lang]}</strong><div className="dos-bars"><i style={{width:`${result.before[w.id]/36*100}%`}}/><i style={{width:`${Math.min(100,result.after[w.id]/36*100)}%`}}/></div><span className="code">{result.before[w.id]} → {result.after[w.id]} <small>DOS</small></span></div>)}</div></section>
       </div>
       <aside className="node-work">
         <section className="surface"><div className="section-head"><h2>{t('whatIf')}</h2><Badge tone="good">{state.strategies.length} {t('active')}</Badge></div><div className="strategy-list">{strategies.map(strategy=><article key={strategy.id} className={state.strategies.includes(strategy.id)?'selected':''}><div><strong>{strategy.title[lang]}</strong><Toggle label={strategy.title[lang]} checked={state.strategies.includes(strategy.id)} onChange={()=>toggleStrategy(strategy.id)}/></div><small className="code">{strategy.anchor} · {compactMoney.format(strategy.quarterlyCost)} / Q</small><p>{strategy.description[lang]}</p></article>)}</div></section>
         <section className="surface resilience-card"><div className="section-head"><h2>{t('beforeAfter')}</h2></div>{resilienceMetrics}<button className="button primary" onClick={exportPackage}><ArrowDownToLine size={16}/>{t('export')}</button></section>
       </aside>
     </div>}
-    {briefOpen&&<Modal title={t('brief')} t={t} close={()=>setBriefOpen(false)}><div className="printable"><p className="muted">{t('scenario')} · {formatWindowLabel(state.feedWindow)}</p>{resilienceMetrics}{counts===0&&<p>{t('noDecisions')}</p>}<h3>{t('routes')}</h3><div className="report-list">{allAdopted.map(({lane,option,blocked})=><div key={lane}><div><strong className="code">{lane}</strong><small>{routeTitle(option)[lang]}</small></div>{blocked.length?<Badge tone="critical">{t('blocked')}</Badge>:<Badge tone="good">{formatKm(option.metrics.distanceKm)}</Badge>}</div>)}</div><h3>{t('whatIf')}</h3><div className="report-list">{strategies.filter(strategy=>state.strategies.includes(strategy.id)).map(strategy=><div key={strategy.id}><div><strong>{strategy.title[lang]}</strong><small>{strategy.description[lang]}</small></div><Badge tone="good">+{strategy.resilience}</Badge></div>)}</div><p>{t('roi')} · <strong className="code">{money.format(result.quarterlyNet)} / Q</strong></p></div>{view==='routes'&&<button className="button primary" onClick={exportPackage}><ArrowDownToLine size={16}/>{t('export')}</button>}</Modal>}
+    {briefOpen&&<Modal title={t('brief')} t={t} close={()=>setBriefOpen(false)}><div className="printable"><p className="muted">{t('scenario')} · {formatWindowLabel(state.feedWindow)}</p><p className="muted">{planningBasis[lang]}</p>{resilienceMetrics}{counts===0&&<p>{t('noDecisions')}</p>}<h3>{t('routes')}</h3><div className="report-list">{allAdopted.map(({lane,option,blocked})=><div key={lane}><div><strong className="code">{lane}</strong><small>{routeTitle(option)[lang]}</small></div>{blocked.length?<Badge tone="critical">{t('blocked')}</Badge>:<Badge tone="good">{formatKm(option.metrics.distanceKm)}</Badge>}</div>)}</div><h3>{t('whatIf')}</h3><div className="report-list">{strategies.filter(strategy=>state.strategies.includes(strategy.id)).map(strategy=><div key={strategy.id}><div><strong>{strategy.title[lang]}</strong><small>{strategy.description[lang]}</small></div><Badge tone="good">+{strategy.resilience}</Badge></div>)}</div><p>{t('roi')} · <strong className="code">{money.format(result.quarterlyNet)} / Q</strong></p></div>{view==='routes'&&<button className="button primary" onClick={exportPackage}><ArrowDownToLine size={16}/>{t('export')}</button>}</Modal>}
   </div>
 }

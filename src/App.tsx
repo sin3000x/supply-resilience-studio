@@ -4,8 +4,9 @@ import { RiskIntelligenceView } from './components/stage1/RiskIntelligenceView'
 import { NetworkImpactView } from './components/stage2/NetworkImpactView'
 import { DecisionLabView } from './components/stage3/DecisionLabView'
 import { buildCopilotReply, CopilotPanel } from './components/CopilotPanel'
-import { computeSimulation, initialPersonas, topLanes, uniqueLanes } from './data/demoScenario'
+import { topLanes, uniqueLanes } from './data/demoScenario'
 import { deriveAvoidanceAnchors, deriveSelectedImpacts, riskIntelligenceService } from './services/riskIntelligenceService'
+import { mirofishSimulationService } from './services/mirofishSimulationService'
 import { multimodalDataService } from './services/multimodalDataService'
 import { buildCompareModel } from './map/compare-model'
 import { decisionSignature, planKey } from './services/routeDecisions'
@@ -21,8 +22,8 @@ function initialState():AppState{
   const initialEvents=feed.events.slice(0,2).map(event=>event.id)
   return {stage:1,language:readPreference('language')==='en'?'en':'zh',theme:savedTheme==='light'||savedTheme==='system'?savedTheme:'dark',
     copilotOpen:false,events:feed.events,feedWindow:feed.window,feedSourceMode:feed.sourceMode,
-    selectedEventIds:initialEvents,personas:initialPersonas,sources:feed.sources,watchlist:feed.watchlist,
-    simulation:computeSimulation(initialEvents,initialPersonas,feed.events),branchId:'r3-b0',runProgress:null,personasDirty:false,
+    selectedEventIds:initialEvents,ontology:null,personas:[],sources:feed.sources,watchlist:feed.watchlist,
+    simulation:null,branchId:'r3-baseline',runProgress:null,personasDirty:false,simulationStatus:'loading',simulationError:null,
     decisionView:'routes',routeSelection:{modes:routingModes,via:[]},laneId:topLanes[0],avoidedAnchors:deriveAvoidanceAnchors(feed.events,initialEvents),adoptedRoutes:{},strategies:[],messages:[]}
 }
 export default function App() {
@@ -31,7 +32,10 @@ export default function App() {
   const [atlasVisited,setAtlasVisited]=useState(false)
   const latest=useRef(state)
   latest.current=state
-  const appliedPersonas=useRef(initialPersonas)
+  const appliedPersonas=useRef<AgentPersona[]>([])
+  const [catalogRetry,setCatalogRetry]=useState(0)
+  const [manualRun,setManualRun]=useState<{ personas: AgentPersona[] } | null>(null)
+  const consumedRun=useRef<typeof manualRun>(null)
   const main=useRef<HTMLElement>(null)
   const t=translator(state.language)
   const [visited,setVisited]=useState<Stage[]>([1])
@@ -55,30 +59,66 @@ export default function App() {
   },[state.language])
   useEffect(()=>{main.current?.scrollTo({top:0});window.scrollTo(0,0)},[state.stage,atlasOpen])
   useEffect(()=>{
-    if(state.runProgress===null) return
-    const timer=window.setTimeout(()=>{
-      if(state.runProgress!==null&&state.runProgress<3){
-        patch({runProgress:state.runProgress+1})
-        return
-      }
-      appliedPersonas.current=state.personas
-      patch({simulation:computeSimulation(state.selectedEventIds,state.personas,state.events),personasDirty:false,runProgress:null})
-    },state.runProgress===3?240:410)
-    return ()=>window.clearTimeout(timer)
-  },[state.runProgress,state.personas,state.selectedEventIds,state.events])
+    const controller = new AbortController()
+    Promise.all([
+      mirofishSimulationService.getOntologyGraph(controller.signal),
+      mirofishSimulationService.getAgentPersonas(controller.signal),
+    ]).then(([ontology,personas])=>{
+      if(controller.signal.aborted)return
+      appliedPersonas.current=personas
+      patch({ontology,personas})
+    }).catch(error=>{
+      if(!controller.signal.aborted)patch({simulationStatus:'error',simulationError:String(error)})
+    })
+    return ()=>controller.abort()
+  },[catalogRetry])
+
+  useEffect(()=>{
+    if(!state.ontology)return
+    const controller = new AbortController()
+    const input = manualRun && manualRun!==consumedRun.current ? manualRun.personas : appliedPersonas.current
+    const selected = new Set(state.selectedEventIds)
+    const events=state.events.filter(event=>selected.has(event.id))
+    patch({runProgress:0,simulationStatus:'loading',simulationError:null})
+    void mirofishSimulationService.runSimulation({events,personas:input},{
+      signal:controller.signal,
+      onProgress:runProgress=>{if(!controller.signal.aborted)patch({runProgress})},
+    }).then(simulation=>{
+      if(controller.signal.aborted)return
+      consumedRun.current=manualRun
+      appliedPersonas.current=input
+      setState(current=>({...current,simulation,runProgress:null,simulationStatus:'ready',personasDirty:current.personas!==input}))
+    }).catch(error=>{
+      if(controller.signal.aborted)return
+      consumedRun.current=manualRun
+      patch({runProgress:null,simulationStatus:'error',simulationError:String(error)})
+    })
+    return ()=>controller.abort()
+  },[state.ontology,state.selectedEventIds,state.events,manualRun])
+
   const setEventIds=(ids:string[])=>{
     const before=deriveAvoidanceAnchors(state.events,state.selectedEventIds)
     const after=deriveAvoidanceAnchors(state.events,ids)
     const avoidedAnchors=[...new Set([...state.avoidedAnchors.filter(id=>!before.includes(id)||after.includes(id)),...after.filter(id=>!before.includes(id))])]
     const affected=uniqueLanes(deriveSelectedImpacts(state.events,ids))
     const laneId=affected.length&&!affected.includes(state.laneId)?topLanes.find(id=>affected.includes(id))??affected[0]:state.laneId
-    patch({selectedEventIds:ids,avoidedAnchors,laneId,...(laneId!==state.laneId&&{routeSelection:{modes:state.routeSelection.modes,via:[]}}),simulation:computeSimulation(ids,appliedPersonas.current,state.events)})
+    patch({selectedEventIds:ids,avoidedAnchors,laneId,...(laneId!==state.laneId&&{routeSelection:{modes:state.routeSelection.modes,via:[]}}),simulation:null,simulationError:null,simulationStatus:state.ontology?'loading':state.simulationStatus})
   }
   const toggleEvent=(id:string)=>setEventIds(state.selectedEventIds.includes(id)?state.selectedEventIds.filter(item=>item!==id):[...state.selectedEventIds,id])
   const go=(stage:Stage)=>{setAtlasOpen(false);setVisited(current=>current.includes(stage)?current:[...current,stage]);patch({stage})}
   const setTheme=(theme:Theme)=>patch({theme})
-  const run=()=>{if(state.selectedEventIds.length&&state.runProgress===null)patch({runProgress:0})}
-  const updatePersona=(id:string,changes:Partial<AgentPersona>)=>patch({personas:state.personas.map(persona=>persona.id===id?{...persona,...changes}:persona),personasDirty:true})
+  const run=()=>{
+    if(state.runProgress!==null || state.simulationStatus==='loading')return false
+    if(!state.ontology){
+      patch({simulationStatus:'loading',simulationError:null})
+      setCatalogRetry(count=>count+1)
+      return true
+    }
+    setManualRun({personas:state.personas})
+    patch({runProgress:0,simulationStatus:'loading'})
+    return true
+  }
+  const updatePersona=(id:string,changes:Partial<Pick<AgentPersona,'stance'|'enabled'>>)=>patch({personas:state.personas.map(persona=>persona.id===id?{...persona,...changes}:persona),personasDirty:true})
   const toggleAtlas=()=>{
     setAtlasVisited(true)
     setAtlasOpen(open=>!open)
@@ -111,7 +151,7 @@ export default function App() {
     switch(action.type){
       case 'events':setEventIds([...new Set([...state.selectedEventIds,...action.ids])]);return true
       case 'stage':go(action.stage);return true
-      case 'run':if(!state.selectedEventIds.length||state.runProgress!==null)return false;run();return true
+      case 'run':return run()
       case 'route': {
         const avoid=latest.current.avoidedAnchors
         const query={...action.query,avoid}

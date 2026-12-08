@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownRight, ArrowRight, AtSign, BrainCircuit, ChevronDown, Send, Sparkles, X } from 'lucide-react'
-import { anchors, computeResilience, laneById, strategies, uniqueLanes, warehouses } from '../data/demoScenario'
+import { computeResilience, laneById, strategies, uniqueLanes } from '../data/demoScenario'
 import { multimodalDataService } from '../services/multimodalDataService'
 import { currentRouteQuery, decisionSignature, planLabel, routeTitle } from '../services/routeDecisions'
 import { buildCompareModel, formatCostMultiplier, formatDeltaDays } from '../map/compare-model'
 import { deriveSelectedImpacts } from '../services/riskIntelligenceService'
+import { activeBranch, formatDelay, inventoryLabels, likelihoodLabels, pressureLabels, simulationTracks } from '../services/simulationContext'
+import { nodeScenarioBaseline } from '../services/nodeScenarioBaseline'
 import { pair, translator } from '../i18n'
 import type { AppState, CopilotAction, CopilotMessage, Localized, Stage } from '../types'
 import { Badge } from './ui'
@@ -19,12 +21,11 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
   const t=translator(lang)
   const selected=state.events.filter(event=>state.selectedEventIds.includes(event.id))
   const impacted=uniqueLanes(deriveSelectedImpacts(state.events,state.selectedEventIds))
-  const branch=state.simulation.flatMap(round=>round.branches).find(item=>item.id===state.branchId)??state.simulation[2].branches[0]
+  const branch=activeBranch(state.simulation,state.branchId)
   const mentioned=question.match(/@([\w:-]+)/g)?.map(match=>match.slice(1))??[]
   const mentionedLane=mentioned.find(id=>id in laneById)
   const mentionedEvent=state.events.find(event=>mentioned.includes(event.id))
   const lane=mentionedLane??state.laneId
-  const track=t((['mostLikely','strategic','tail'] as const)[branch.track])
   const action=(id:string,label:Localized,act:CopilotAction)=>({id,label:label[lang],action:act})
   const next=(stage:Stage)=>action('stage'+stage,pair(stage===2?'打开影响推演':'打开决策推演',stage===2?'Open impact simulation':'Open Decision Lab'),{type:'stage',stage})
   const run=action('run',pair('重新推演','Run simulation'),{type:'run'})
@@ -49,11 +50,15 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
   const best=candidates.filter(route=>!query.via.length||route.compareRole==='via').sort((a,b)=>a.metrics.transitDays-b.metrics.transitDays)[0]
   const title=best?routeTitle(best):undefined
   const adopt=best&&title&&action('adopt',pair(`采纳 ${title.zh}`,`Adopt ${title.en}`),{type:'route',query,option:decisionSignature(best)})
-  const atRisk=warehouses.filter(w=>branch.dos[w.id]<w.safetyStock!)
+  const atRisk=branch?.warehouses.filter(w=>w.level!=='healthy') ?? []
+  const {dos,delay}=nodeScenarioBaseline(branch)
   const context=pair(`当前已选 ${selected.length} 个事件，涉及 ${impacted.length} 条线路。`,`You have ${selected.length} selected events covering ${impacted.length} lanes.`)
-  const evaluated=computeResilience([...new Set([...state.strategies,mentionedStrategy.id])],branch.dos,branch.delay)
-  const result=computeResilience(state.strategies,branch.dos,branch.delay)
-  const branchSummary=pair(`「${track}」概率 ${branch.probability}%，预计延误 ${branch.delay} 天，增加成本 USD ${branch.cost.toLocaleString('en-US')}。`,`The ${track.toLowerCase()} branch has a ${branch.probability}% probability, ${branch.delay} days of delay, and US$${branch.cost.toLocaleString('en-US')} in extra cost.`)
+  const evaluated=computeResilience([...new Set([...state.strategies,mentionedStrategy.id])],dos,delay)
+  const result=computeResilience(state.strategies,dos,delay)
+  const branchSummary=branch ? pair(
+    `${simulationTracks[branch.track].zh}的可能性为${likelihoodLabels[branch.likelihood].zh}，时效影响 ${formatDelay(branch.delayDays,'zh')}，成本压力${pressureLabels[branch.costPressure].zh}。${branch.summary.zh} ${branch.assessment?.zh ?? ''}`,
+    `${simulationTracks[branch.track].en} has ${likelihoodLabels[branch.likelihood].en.toLowerCase()} likelihood. Lead-time impact is ${formatDelay(branch.delayDays,'en')} and cost pressure is ${pressureLabels[branch.costPressure].en.toLowerCase()}. ${branch.summary.en} ${branch.assessment?.en ?? ''}`,
+  ) : pair('当前没有可用的推演结果。','No simulation result is available yet.')
   const highest=selected[0]??state.events[0]
   const topThree=state.events.slice(0,3)
   const outcomes={
@@ -61,8 +66,11 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
     select:{answer:pair(`三项核心事件覆盖${topThree.map(e=>e.shortLabel?.zh??e.title.zh).join('、')}。可以将它们一起带入推演。`,`The three core events cover ${topThree.map(e=>e.shortLabel?.en??e.title.en).join(', ')}. You can simulate them together.`),actions:[select,next(2)],entities:topThree.map(event=>event.id)},
     lanes:{answer:pair(`${context.zh} ${impacted.length?'优先核对 '+impacted.slice(0,3).join('、')+'。':''}`,`${context.en} ${impacted.length?'Review '+impacted.slice(0,3).join(', ')+' first.':''}`),actions:[next(2),next(3)],entities:impacted.slice(0,3)},
     branch:{answer:branchSummary,actions:[run,next(3)],entities:selected.slice(0,3).map(event=>event.id)},
-    run:{answer:pair(`引擎将依据 ${selected.length} 个事件和 ${state.personas.filter(p=>p.enabled).length} 个启用的人设重算三轮概率、库存和收益。`,`The engine will recalculate three rounds of probabilities, inventory and payoffs using ${selected.length} events and ${state.personas.filter(p=>p.enabled).length} enabled personas.`),actions:[run],entities:[]},
-    inventory:{answer:pair(atRisk.length?`该分支低于安全库存的仓库：${atRisk.map(w=>`${anchors[w.id].name.zh} ${branch.dos[w.id]} DOS`).join('、')}。`:'该分支下所有仓库均达到安全库存。',atRisk.length?`Warehouses below safety stock: ${atRisk.map(w=>`${anchors[w.id].name.en} (${branch.dos[w.id]} DOS)`).join(', ')}.`:'Every warehouse meets its safety-stock threshold in this branch.'),actions:[next(3)],entities:atRisk.map(w=>w.id)},
+    run:{answer:pair(`引擎将使用 ${selected.length} 个事件和 ${state.personas.filter(p=>p.enabled).length} 个启用人设，推演三轮行动、可能性与库存水位。`,`The engine will model three rounds of actions, likelihood and inventory levels using ${selected.length} events and ${state.personas.filter(p=>p.enabled).length} enabled personas.`),actions:[run],entities:[]},
+    inventory:{answer:!branch?branchSummary:pair(
+      atRisk.length?`需要关注的仓库：${atRisk.map(w=>`${w.warehouse.zh}（${inventoryLabels[w.level].zh}）`).join('、')}。`:'该分支下各仓库存水位健康。',
+      atRisk.length?`Warehouses to watch: ${atRisk.map(w=>`${w.warehouse.en} (${inventoryLabels[w.level].en})`).join(', ')}.`:'Every warehouse has a healthy inventory level in this branch.',
+    ),actions:[next(3)],entities:atRisk.flatMap(w=>w.inventoryAnchor?[w.inventoryAnchor]:[])},
     routes:{answer:best&&title?pair(
       `${planLabel(query,'zh')} 当前最快的可用方案是 ${title.zh}，预计 ${best.metrics.transitDays.toFixed(1)} 天，时效变化 ${formatDeltaDays(best.deltaDays,'zh')}，成本比 ${formatCostMultiplier(best.costMultiplier)}。${best.modeled?'此线路为估算。':''}`,
       `The fastest available option for ${planLabel(query,'en')} is ${title.en} at ${best.metrics.transitDays.toFixed(1)} days. Lead-time change ${formatDeltaDays(best.deltaDays,'en')}, cost ratio ${formatCostMultiplier(best.costMultiplier)}.${best.modeled?' This route is estimated.':''}`,
@@ -105,7 +113,7 @@ export function CopilotPanel({state,close,send,execute}:{
         {message.trace&&<details className="thinking-trace"><summary><BrainCircuit size={14}/>{t('thinking')}<ChevronDown size={13}/></summary><p>{message.trace}</p></details>}
         <p>{message.text}</p>
         {message.entities?.length?<div className="chip-row">{message.entities.map(entity=><button key={entity} className="chip entity" onClick={()=>insert(entity)}>@{entity}</button>)}</div>:null}
-        {message.actions?.map(item=>{const key=message.id+item.id;const done=completed.includes(key);const blocked=item.action.type==='run'&&(!state.selectedEventIds.length||state.runProgress!==null);return <button key={key} className="button chat-action" disabled={done||blocked||pending.includes(key)} onClick={async()=>{
+        {message.actions?.map(item=>{const key=message.id+item.id;const done=completed.includes(key);const blocked=item.action.type==='run'&&state.simulationStatus==='loading';return <button key={key} className="button chat-action" disabled={done||blocked||pending.includes(key)} onClick={async()=>{
           setPending(keys=>[...keys,key])
           setFailed(keys=>keys.filter(id=>id!==key))
           const success=await execute(item.action).catch(()=>false)

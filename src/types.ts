@@ -36,15 +36,69 @@ export interface RiskFeedSnapshot {
 }
 export interface NewsSource { name: string; url: string; category: SourceCategory; enabled: boolean }
 export interface WatchlistKeyword { id: string; label: Localized; enabled: boolean; anchor?: string; eventIds: string[]; count: number }
-export interface OntologyNode { id: string; anchor: string; layer: 0 | 1 | 2 | 3; dos?: number; safetyStock?: number; dailyOutbound?: number; exposure: number }
-export interface OntologyEdge { source: string; target: string; lanes: string[] }
-export interface AgentPersona { id: string; role: Localized; mandate: Localized; riskAppetite: number; priority: number; enabled: boolean }
-export interface PartyPayoff { personaId: string; action: Localized; payoff: number }
+export type EntityType = 'supply' | 'delivery' | 'warehouse' | 'carrier' | 'clearance' | 'hub' | 'bottleneck'
+export type RelationType = 'REPLENISHES' | 'TRANSFERS_TO' | 'OPERATES_ON' | 'CLEARS_AT' | 'FALLBACK_FOR' | 'EXPOSED_TO'
+export interface OntologyNode {
+  id: string
+  type: EntityType
+  name: Localized
+  country: Localized
+  capability: Localized
+  constraint: Localized
+  anchors: string[]
+  position?: Coordinates
+  inventoryAnchor?: string
+}
+export interface OntologyEdge { source: string; target: string; type: RelationType; lanes: string[] }
+export interface OntologyGraph { nodes: OntologyNode[]; edges: OntologyEdge[] }
+export type AgentStance = 'conservative' | 'balanced' | 'aggressive'
+export interface AgentPersona {
+  id: string
+  entityId: string
+  role: Localized
+  organization: Localized
+  stance: AgentStance
+  historicalBasis: Localized
+  strategicRedLines: Localized[]
+  constraints: Localized[]
+  actionSpace: Localized[]
+  enabled: boolean
+}
+export type SimulationTrack = 'baseline' | 'proactive' | 'compound'
+export type Likelihood = 'high' | 'medium' | 'low'
+export type CostPressure = Likelihood | 'extreme'
+export type InventoryLevel = 'healthy' | 'warning' | 'redline'
+export type NetworkExposure = 'direct' | 'downstream' | 'clear'
+export interface AgentDecision {
+  personaId: string
+  role: Localized
+  action: Localized
+  redLine: Localized
+  constraint: Localized
+}
+export interface WarehouseImpact {
+  entityId: string
+  inventoryAnchor?: string
+  warehouse: Localized
+  level: InventoryLevel
+  reason: Localized
+}
 export interface SimulationBranch {
-  id: string; track: number; probability: number; delay: number; cost: number; dos: Record<string, number>
-  summary: Localized; payoffs: PartyPayoff[]
+  id: string
+  track: SimulationTrack
+  likelihood: Likelihood
+  delayDays: [number, number]
+  delayBasis: Localized
+  costPressure: CostPressure
+  warehouses: WarehouseImpact[]
+  summary: Localized
+  assessment?: Localized
+  decisions: AgentDecision[]
+  negotiation?: { conflict: Localized; resolution: Localized }
 }
 export interface SimulationRound { round: number; window: string; title: Localized; branches: SimulationBranch[] }
+export interface SimulationResult { sessionId: string; rounds: SimulationRound[] }
+export interface WarehouseBaseline { id: string; anchor: string; dos: number; safetyStock: number; dailyOutbound: number; exposure: number }
 export interface NodeStrategy { id: string; anchor: string; title: Localized; description: Localized; coverage: Record<string, number>; resilience: number; delay: number; quarterlyCost: number; investment: number }
 export type CopilotAction =
   | { type: 'events'; ids: string[] }
@@ -56,8 +110,9 @@ export interface CopilotMessage { id: string; role: 'user' | 'assistant'; text: 
 export interface AppState {
   stage: Stage; language: Language; theme: Theme; copilotOpen: boolean
   events: RiskEvent[]; feedWindow: RiskFeedWindow; feedSourceMode: RiskFeedSourceMode
-  selectedEventIds: string[]; personas: AgentPersona[]; sources: NewsSource[]; watchlist: WatchlistKeyword[]
-  simulation: SimulationRound[]; branchId: string; runProgress: number | null; personasDirty: boolean
+  selectedEventIds: string[]; ontology: OntologyGraph | null; personas: AgentPersona[]; sources: NewsSource[]; watchlist: WatchlistKeyword[]
+  simulation: SimulationResult | null; branchId: string; runProgress: number | null; personasDirty: boolean
+  simulationStatus: 'loading' | 'ready' | 'error'; simulationError: string | null
   decisionView: 'routes' | 'nodes'; laneId: string; avoidedAnchors: string[]; adoptedRoutes: Record<string, AdoptedRoute>; strategies: string[]
   routeSelection: Partial<Pick<RouteQuery, 'from' | 'to'>> & Pick<RouteQuery, 'modes' | 'via'>
   messages: CopilotMessage[]

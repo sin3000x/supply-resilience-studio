@@ -88,8 +88,8 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
       <section className="side-section"><h2><RouteIcon size={15}/>{t('odLane')}</h2>
         <select aria-label={zh?'高危 OD 快捷切换':'Priority OD pairs'} value={state.routeSelection.from||state.routeSelection.to?'':state.laneId} onChange={event=>event.target.value&&setLane(event.target.value)}>
           <option value="" disabled>{zh?'自定义起终点':'Custom origin and destination'}</option>
-          <optgroup label={t('laneImpact')}>{priority.map(id=><option value={id} key={id}>{laneLabel(id,language)} · {id}</option>)}</optgroup>
-          <optgroup label={t('all')}>{lanes.filter(lane=>!priority.includes(lane.id)).map(lane=><option value={lane.id} key={lane.id}>{laneLabel(lane.id,language)} · {lane.id}</option>)}</optgroup>
+          <optgroup label={t('laneImpact')}>{priority.map(id=><option value={id} key={id}>{laneLabel(id,language)}</option>)}</optgroup>
+          <optgroup label={t('all')}>{lanes.filter(lane=>!priority.includes(lane.id)).map(lane=><option value={lane.id} key={lane.id}>{laneLabel(lane.id,language)}</option>)}</optgroup>
         </select>
         <label className="route-field-label">{zh?'起点':'Origin'}</label>
         <NodePicker nodes={endpointNodes} language={language} label={zh?'搜索起点':'Search origin'} value={byId.get(ids.router(query.from))} onPick={node=>setRouteSelection({from:node.id,via:query.via.filter(id=>id!==node.id)})}/>
