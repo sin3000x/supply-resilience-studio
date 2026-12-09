@@ -19,8 +19,14 @@ export interface MapMarker {
   node?: GraphNode
 }
 export interface MapRoute extends Route {
+  routeRole?: 'primary' | 'alternate'
+  catalogPathId?: string
+  touchesAvoidance?: boolean
+  muted?: boolean
   compareRole?: CompareRoute['compareRole']
   emphasis?: 'context' | 'highlight' | 'focus'
+  laneId?: string
+  label?: string
 }
 export interface MapHit {
   id: string
@@ -246,24 +252,46 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
     }
   }
 
-  for (const {route,legs} of [...scene.routes].sort((a,b) => Number(a.route.routeId === scene.selected) - Number(b.route.routeId === scene.selected))) {
+  const routeOrder = (route: MapRoute) => route.routeId === scene.selected ? 5
+    : (route.emphasis === 'focus' ? 2 : 0) + Number(route.routeRole === 'alternate')
+  for (const {route,legs} of [...scene.routes].sort((a,b) => routeOrder(a.route) - routeOrder(b.route))) {
     const selected = route.routeId === scene.selected || route.emphasis === 'focus'
+    const wpName = (id: string) => {
+      const wp = route.waypoints.find(w => w.id === id)
+      return wp ? nodeName(wp, language) : undefined
+    }
+    const originWp = route.waypoints.find(w => w.role === 'origin') ?? route.waypoints[0]
+    const destWp = route.waypoints.find(w => w.role === 'destination') ?? route.waypoints[route.waypoints.length - 1]
+    const routeLabel = route.label ?? (originWp && destWp && originWp.id !== destWp.id ? `${nodeName(originWp, language)} → ${nodeName(destWp, language)}` : undefined)
     for (const {leg,path,blocked} of legs) {
       const style = getLegStrokeStyle(route,leg,tokens)
       const isHovered = scene.hovered === route.routeId
       let widthPx = selected || isHovered ? 3 : route.emphasis === 'context' ? 1 : 1.7
-      if (route.emphasis === 'focus') widthPx = 2.8
+      const alternate = route.routeRole === 'alternate'
+      if (route.routeRole) widthPx += alternate ? -.15 : .4
+      if (route.emphasis === 'focus') widthPx = alternate ? 2.4 : 3
       ctx.strokeStyle = route.emphasis === 'focus' ? tokens.baseline : route.emphasis === 'highlight' ? tokens.emphasis : style.color
-      ctx.setLineDash(route.modeled ? [2,5] : style.dash)
+      ctx.setLineDash(route.modeled ? [2,5] : route.routeRole ? (alternate ? [6,4] : []) : style.dash)
       ctx.lineWidth = widthPx
-      ctx.globalAlpha = selected || isHovered ? 1 : route.emphasis === 'context' ? .38 : .64
+      ctx.globalAlpha = selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (alternate ? .3 : .48) : alternate ? .54 : .74)
+        : route.emphasis === 'context' ? .38 : .64
+      const fromLabel = wpName(leg.from) ?? leg.fromName ?? leg.from
+      const toLabel = wpName(leg.to) ?? leg.toName ?? leg.to
+      const legPair = `${fromLabel} → ${toLabel}`
       for (const shift of copies(path)) {
         let points = path.points.map(([x,y]) => project(x + shift,y))
         if (leg.detourEstimated) points = offsetPolyline(points,DETOUR_OFFSET_PX)
+        if (alternate && !leg.detourEstimated) points = offsetPolyline(points, 3)
         ctx.beginPath()
         line(points)
         ctx.stroke()
-        const title = `${modeTitle(leg.mode,language)} · ${leg.from} → ${leg.to} · ${Math.round(leg.distanceKm).toLocaleString(language)} km`
+        const title = [
+          route.routeRole && (alternate ? (language === 'zh' ? '[备选]' : '[Alternate]') : (language === 'zh' ? '[主路线]' : '[Primary]')),
+          routeLabel,
+          modeTitle(leg.mode,language),
+          routeLabel && legPair !== routeLabel ? `(${legPair})` : (!routeLabel ? legPair : ''),
+          `${Math.round(leg.distanceKm).toLocaleString(language)} km`,
+        ].filter(Boolean).join(' · ')
         hits.push({id:route.routeId,point:points[0],title,line:points,extent:screenExtent(path,shift),route,leg})
       }
       ctx.strokeStyle = tokens.baseline

@@ -24,6 +24,8 @@ interface Props {
   showSpaces?: boolean
   avoid?: string[]
   selectedRoute?: string
+  popupRoute?: string
+  onPopupClose?: () => void
   selectedNode?: string
   hoveredId?: string | null
   focus?: { point: Coordinates; zoom?: number } | null
@@ -40,7 +42,7 @@ const center = ([x,y]:Coordinates,[u,v]:Coordinates):Coordinates => [(x+u)/2,(y+
 
 export function MultimodalMapCanvas({
   language, height=400, className='', routes=empty, markers=empty, links, nodes=empty, spaces=empty, fir=empty, showSpaces=false,
-  avoid=empty, selectedRoute, selectedNode, hoveredId, focus, fitPoints, fitKey, children, onHit, onHover, renderPopup,
+  avoid=empty, selectedRoute, popupRoute, onPopupClose, selectedNode, hoveredId, focus, fitPoints, fitKey, children, onHit, onHover, renderPopup,
 }:Props) {
   const zh = language === 'zh'
   const frame = useRef<HTMLDivElement>(null)
@@ -51,6 +53,7 @@ export function MultimodalMapCanvas({
   const [fullscreen,setFullscreen] = useState(false)
   const [hover,setHover] = useState<{ hit:MapHit; point:Coordinates }>()
   const [popupId,setPopupId] = useState<string>()
+  useEffect(()=>setPopupId(popupRoute),[popupRoute])
   const lastPicked = useRef<MapHit>(undefined)
   const hovered = useRef<string|null>(null)
   const hits = useRef<MapHit[]>([])
@@ -95,9 +98,9 @@ export function MultimodalMapCanvas({
   useEffect(invalidate)
   const setView = useCallback((next:MapView)=>{
     const {width,height} = dimensions.current
-    if (!width || !height) { view.current = next; return }
+    if (!width || !height) return
     const aspect = height / width
-    const scale = Math.max(Math.min(.8,.76*aspect),Math.min(nodes.length ? GRAPH_MAX_ZOOM : ROUTE_MAX_ZOOM,next.zoom))
+    const scale = Math.max(1,Math.min(nodes.length ? GRAPH_MAX_ZOOM : ROUTE_MAX_ZOOM,next.zoom))
     const half = Math.min(.49,aspect/scale*.5)
     view.current = {
       zoom:scale,centerMx:wrapUnit(next.centerMx),
@@ -111,7 +114,8 @@ export function MultimodalMapCanvas({
     const {width,height} = dimensions.current
     if (!width || !height) return
     const points = fitPoints ?? (routes.length ? routes.flatMap(route=>route.legs.flatMap(leg=>leg.geometry ?? [])) : markers.map(marker=>marker.point))
-    setView(fitRoutesToView(points,width,height))
+    const fitted = fitRoutesToView(points,width,height)
+    setView(fitted.zoom <= defaultView.zoom ? {...fitted,centerMx:defaultView.centerMx} : fitted)
   }
   useEffect(()=>{
     const element = canvas.current!
@@ -172,12 +176,12 @@ export function MultimodalMapCanvas({
     const [x,y] = point ?? [width/2,height/2]
     const [oldX,oldY] = previous ?? [x,y]
     const current = view.current
-    const next = Math.max(Math.min(.8,.76*height/width),Math.min(200,current.zoom*factor))
+    const next = Math.max(1,Math.min(nodes.length ? GRAPH_MAX_ZOOM : ROUTE_MAX_ZOOM,current.zoom*factor))
     setView({
       zoom:next,centerMx:current.centerMx + (oldX-width/2)/(width*current.zoom) - (x-width/2)/(width*next),
       centerMy:current.centerMy + (oldY-height/2)/(width*current.zoom) - (y-height/2)/(width*next),
     })
-  },[setView])
+  },[nodes.length,setView])
   useEffect(()=>{
     const element = canvas.current!
     const wheel = (event:WheelEvent)=>{
@@ -275,6 +279,10 @@ export function MultimodalMapCanvas({
     }
     setHover(hit?{hit,point}:undefined)
   }
+  function closePopup() {
+    setPopupId(undefined)
+    onPopupClose?.()
+  }
   function pointerUp(event:PointerEvent<HTMLCanvasElement>) {
     if (!pointers.current.delete(event.pointerId) || didDrag.current) return
     const hit=hitTest(hits.current,...eventPoint(event),event.pointerType==='touch'?12:7)
@@ -287,10 +295,11 @@ export function MultimodalMapCanvas({
       lastPicked.current=hit
       onHit?.(hit)
     }
-    setPopupId(hit?.id)
+    if (hit) setPopupId(hit.id)
+    else closePopup()
   }
   function handleKeys(event:KeyboardEvent<HTMLCanvasElement>) {
-    if (event.key==='Escape') { setPopupId(undefined); if(fullscreen&&!document.fullscreenElement)setFullscreen(false); return }
+    if (event.key==='Escape') { closePopup(); if(fullscreen&&!document.fullscreenElement)setFullscreen(false); return }
     if (event.key==='+' || event.key==='=') { event.preventDefault(); zoomAt(1.8);return }
     if (event.key==='-') { event.preventDefault();zoomAt(1/1.8);return }
     const arrows:Record<string,Coordinates> = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}
@@ -302,9 +311,15 @@ export function MultimodalMapCanvas({
   }
   const fullscreenLabel=fullscreen?(zh?'退出全屏':'Exit full screen'):(zh?'全屏':'Full screen')
   const clicked=markers.find(marker=>marker.id===popupId)
-  const picked=popupId===lastPicked.current?.id ? lastPicked.current : undefined
+  const lastHit=popupId===lastPicked.current?.id ? lastPicked.current : undefined
+  const currentRoute=routes.find(route=>route.routeRole && route.routeId===popupId)
+  const picked: MapHit | undefined=currentRoute ? {
+    ...lastHit, id:currentRoute.routeId, point:lastHit?.point ?? [0,0],
+    title:currentRoute.label ?? currentRoute.routeId, route:currentRoute,
+  }
+    : lastHit?.route?.routeRole ? undefined : lastHit
   const popup=clicked?.content ?? (picked && (!picked.marker || picked.marker.kind==='waypoint') ? renderPopup?.(picked) : undefined)
-  const displayName=clicked?.label ?? picked?.title
+  const displayName=clicked?.label ?? currentRoute?.label ?? picked?.title
   const tooltip=hover && !popup ? hover : undefined
   return <div ref={frame} className={`multimodal-map ${fullscreen?'map-fullscreen ':''}${className}`} style={{height}}>
     <canvas ref={canvas} tabIndex={0} aria-label={zh?'交互式多式联运地图，方向键平移，加减键缩放':'Interactive multimodal map. Pan with arrows and zoom with plus or minus.'}
@@ -318,10 +333,10 @@ export function MultimodalMapCanvas({
       <span className="map-zoom">{zoom.toFixed(1)}×</span>
     </div>
     {tooltip&&<div className="map-hover" style={{
-      left:Math.min(Math.max(6,tooltip.point[0]+12),Math.max(6,dimensions.current.width-215)),
+      left:Math.min(Math.max(6,tooltip.point[0]+12),Math.max(6,dimensions.current.width-295)),
       top:Math.max(5,Math.min(tooltip.point[1]+13,dimensions.current.height-65)),
     }}>{tooltip.hit.title}</div>}
-    {popup&&<div className="map-popup"><div className="map-popup-title"><strong>{displayName}</strong><button className="icon-button" aria-label={zh?'关闭':'Close'} onClick={()=>setPopupId(undefined)}><X size={14}/></button></div>{popup}</div>}
+    {popup&&<div className="map-popup"><div className="map-popup-title"><strong>{displayName}</strong><button className="icon-button" aria-label={zh?'关闭':'Close'} onClick={closePopup}><X size={14}/></button></div>{popup}</div>}
     {worldResource?.error&&<span className="map-error" role="alert">{zh?'底图加载失败':'Basemap failed to load'} · {worldResource.error}</span>}
     {children}
   </div>
