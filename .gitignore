@@ -6,3 +6,4 @@ dist
 .codex-prompt.txt
 
 /public/data/
+/.run/

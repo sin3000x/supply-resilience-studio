@@ -38,7 +38,21 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5178`.
+Open `http://127.0.0.1:5178` (listens on `0.0.0.0:5178` by default for LAN access).
+
+### Background Service Management
+
+Manage the background server (PID and logs stored under `.run/`):
+
+```bash
+./scripts/service.sh start    # or: npm run service:start
+./scripts/service.sh status
+./scripts/service.sh logs
+./scripts/service.sh restart
+./scripts/service.sh stop
+```
+
+Configure via `STUDIO_MODE=dev|preview` (default `dev`, which enables `/api/lanes` persistence), `STUDIO_HOST` (default `0.0.0.0`), and `STUDIO_PORT` (default `5178`).
 
 ## Build & Typecheck
 
