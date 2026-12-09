@@ -22,7 +22,7 @@ function initialState():AppState{
   const lanes=readBrowserLanes()
   const feed=riskIntelligenceService.getSnapshot(lanes)
   const initialEvents=feed.events.slice(0,2).map(event=>event.id)
-  return {stage:1,language:readPreference('language')==='en'?'en':'zh',theme:savedTheme==='light'||savedTheme==='system'?savedTheme:'dark',
+  return {stage:1,language:readPreference('language')==='en'?'en':'zh',theme:savedTheme==='light'||savedTheme==='dark'?savedTheme:'system',
     copilotOpen:false,events:feed.events,feedWindow:feed.window,feedSourceMode:feed.sourceMode,
     selectedEventIds:initialEvents,ontology:null,personas:[],sources:feed.sources,watchlist:feed.watchlist,
     simulation:null,branchId:'r3-baseline',runProgress:null,personasDirty:false,simulationStatus:'loading',simulationError:null,
