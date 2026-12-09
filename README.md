@@ -72,9 +72,9 @@ npm run build
 
 ## Map and reference data
 
-Studio sends route queries to `POST /v1/routes/compare` on multimodal-router. The Router calculates the baseline, alternatives, land substitutions and ordered via itineraries. Studio displays the response and records decisions. If the Router is unavailable, Studio reports a request error.
+Node pickers use the Router’s `GET /v1/nodes` search. Studio sends route queries to `POST /v1/routes/compare` on multimodal-router. The Router calculates the baseline, alternatives, land substitutions and ordered via itineraries. Studio displays the response and records decisions. If the Router is unavailable, Studio reports a request error.
 
-Vite dev and preview forward `/api/router/v1/routes/compare` to `http://127.0.0.1:4180` by default. Set `MULTIMODAL_ROUTER_URL` in the Studio server environment or its Vite `.env` file to use another upstream. When serving `dist` on a static host, forward the same path to the Router's `/v1/routes/compare`, or build with `VITE_MULTIMODAL_ROUTER_BASE_URL` set to a browser-accessible Router base URL. Use HTTPS for a cross-origin Router when serving Studio over HTTPS.
+Vite dev and preview forward `/api/router/v1/nodes` and `/api/router/v1/routes/compare` to `http://127.0.0.1:4180` by default. Set `MULTIMODAL_ROUTER_URL` in the Studio server environment or its Vite `.env` file to use another upstream. When serving `dist` on a static host, forward both paths to the Router with the `/api/router` prefix removed, or build with `VITE_MULTIMODAL_ROUTER_BASE_URL` set to a browser-accessible Router base URL. Use HTTPS for a cross-origin Router when serving Studio over HTTPS.
 
 `npm run reference:sync` exports the node catalog and map layers from the Router's compiled data and the business reference bundle from `supply-network-reference` v1.5.2. The sync uses local files, so the Router service only needs to run when querying routes. Dev, typecheck, and build run the sync automatically. `src/data/generated` and `public/data` are generated and Git-ignored.
 

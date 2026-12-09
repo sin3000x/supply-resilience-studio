@@ -1,11 +1,12 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Search } from 'lucide-react'
 import type { GraphNode } from '../../map/types'
 import type { Language } from '../../types'
-import { nodeName, searchNodes } from '../../services/multimodalDataService'
+import { multimodalDataService, nodeName } from '../../services/multimodalDataService'
 
-export function NodePicker({nodes,language,label,value,onPick,onClear,disabled}: {
-  nodes: GraphNode[]
+export function NodePicker({endpoint,type,language,label,value,onPick,onClear,disabled}: {
+  endpoint?: boolean
+  type?: string
   language: Language
   label: string
   value?: GraphNode
@@ -17,7 +18,22 @@ export function NodePicker({nodes,language,label,value,onPick,onClear,disabled}:
   const [input,setInput]=useState('')
   const [open,setOpen]=useState(false)
   const [active,setActive]=useState(0)
-  const matches=open?searchNodes(nodes,input):[]
+  const [composing,setComposing]=useState(false)
+  const query=input.trim()
+  const [result,setResult]=useState<{ query:string; endpoint?:boolean; type?:string; nodes?:GraphNode[] }>()
+  const current=open&&!disabled&&!composing&&result?.query===query&&result.endpoint===endpoint&&result.type===type?result:undefined
+  const matches=current?.nodes??[]
+  useEffect(()=>{
+    if(!open||disabled||composing)return
+    const controller=new AbortController()
+    const timer=window.setTimeout(()=>{
+      void multimodalDataService.searchNodes(query,{endpoint,type},controller.signal).then(
+        nodes=>{if(!controller.signal.aborted)setResult({query,endpoint,type,nodes})},
+        ()=>{if(!controller.signal.aborted)setResult({query,endpoint,type})},
+      )
+    },160)
+    return ()=>{window.clearTimeout(timer);controller.abort()}
+  },[open,disabled,composing,query,endpoint,type])
   const pick=(node:GraphNode)=>{
     onPick(node)
     setInput('')
@@ -32,7 +48,9 @@ export function NodePicker({nodes,language,label,value,onPick,onClear,disabled}:
       value={open?input:value?`${nodeName(value,language)} · ${value.code??value.id}`:input} placeholder={label} disabled={disabled}
       onFocus={()=>{setOpen(true);setInput('');setActive(0)}} onClick={()=>setOpen(true)}
       onChange={event=>{setOpen(true);setInput(event.target.value);setActive(0)}}
+      onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}
       onKeyDown={event=>{
+        if(composing||event.nativeEvent.isComposing||event.keyCode===229)return
         if(event.key==='Escape'){event.preventDefault();setOpen(false)}
         if(event.key==='ArrowDown'||event.key==='ArrowUp'){
           event.preventDefault()
@@ -44,7 +62,10 @@ export function NodePicker({nodes,language,label,value,onPick,onClear,disabled}:
     {onClear&&value&&<button className="icon-button mini" aria-label={language==='zh'?'清除':'Clear'} onClick={()=>{onClear();setInput('');setOpen(false)}}>×</button>}</div>
     {open&&<ul className="network-picker-results" id={id} role="listbox" aria-label={label}>
       {matches.map((node,index)=><li key={node.id} id={`${id}-${index}`} role="option" aria-selected={index===active} onPointerDown={event=>event.preventDefault()} onClick={()=>pick(node)}><strong>{nodeName(node,language)}</strong><span>{node.code??node.id}{node.country?` · ${node.country}`:''}</span></li>)}
-      {!matches.length&&<li className="muted" role="presentation">{language==='zh'?'无匹配节点':'No matching nodes'}</li>}
+      {!matches.length&&<li className="muted" role="presentation">{composing?null:
+        !current?(language==='zh'?'正在搜索节点…':'Searching for nodes…'):
+        !current.nodes?(language==='zh'?'节点搜索失败，请重新输入重试。':'Search failed. Edit the query to retry.'):
+        (language==='zh'?'无匹配节点':'No matching nodes')}</li>}
     </ul>}
   </div>
 }

@@ -48,14 +48,17 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
 }) {
   const zh=language==='zh'
   const catalog=useMapResource(multimodalDataService.nodes)
-  const nodes=catalog?.data??empty
+  const catalogNodes=catalog?.data??empty
+  const [pickedNode,setPickedNode]=useState<GraphNode>()
+  const nodes=useMemo(()=>pickedNode&&!catalogNodes.some(node=>node.id===pickedNode.id)
+    ? [...catalogNodes,pickedNode]:catalogNodes,[catalogNodes,pickedNode])
   const ids=useMemo(()=>laneRouteNodes(nodes),[nodes])
   const byId=useMemo(()=>new Map(nodes.map(node=>[node.id,node])),[nodes])
   const [group,setGroup]=useState<Group>('none')
   const [major,setMajor]=useState(false)
   const [showLanes,setShowLanes]=useState(true)
   const [enabled,setEnabled]=useState<GraphLayer[]>([])
-  const [selectedId,setSelectedId]=useState<string>()
+  const selectedId=pickedNode?.id
   const [selectedLaneId,setSelectedLaneId]=useState<string>()
   const [selectedRouteId,setSelectedRouteId]=useState<string>()
   const [focus,setFocus]=useState<{point:Coordinates;zoom:number}|null>(null)
@@ -111,7 +114,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
   const pickLane=(id:string,routeId?:string)=>{
     setSelectedLaneId(id)
     setSelectedRouteId(routeId)
-    setSelectedId(undefined)
+    setPickedNode(undefined)
     setFocus(null)
     setShowLanes(true)
   }
@@ -179,7 +182,6 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
   const visibleModes=laneModes.filter(mode=>visibleRoutes.some(route=>route.mode===mode||route.legs.some(leg=>leg.mode===mode)))
   const laneHubIds=new Set(working.filter(lane=>visibleLanes.has(lane.id)).flatMap(lane=>Object.values(laneEndpoints(lane,ids))))
   const fitPoints=useMemo(()=>visibleRoutes.flatMap(route=>route.legs.flatMap(leg=>leg.geometry??[])),[visibleRoutes])
-  const selectableEndpoints=useMemo(()=>nodes.filter(node=>!matches(node,'passage')),[nodes])
   const visible=useMemo(()=>nodes.filter(node=>{
     if(node.id===selectedId)return true
     if(group==='none')return showLanes&&laneHubIds.has(node.id)
@@ -214,7 +216,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
   const avoid=avoidedAnchors.map(ids.router)
   const spaceVisible=enabled.includes('airspace')
   const select=(node:GraphNode,recenter=false)=>{
-    setSelectedId(node.id)
+    setPickedNode(node)
     setSelectedLaneId(undefined)
     setSelectedRouteId(undefined)
     if(recenter)setFocus({point:[node.lon,node.lat],zoom:9})
@@ -222,7 +224,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
   return <section className="atlas-view" aria-label={zh?'全球航网':'Network Atlas'}>
     <div className="atlas-toolbar surface">
       <h1><Globe2 size={19}/>{zh?'全球航网':'Network Atlas'}</h1>
-      <NodePicker nodes={nodes} language={language} label={zh?'搜索节点、代码或别名':'Search nodes, codes or aliases'} value={selected} onPick={node=>select(node,true)}/>
+      <NodePicker language={language} label={zh?'搜索节点、代码或别名':'Search nodes, codes or aliases'} value={selected} onPick={node=>select(node,true)}/>
       <select value={group} onChange={event=>setGroup(event.target.value as Group)} aria-label={zh?'节点或口岸类型':'Node or gateway type'}>{groups.map(id=><option value={id} key={id}>{nameGroup(id,language)}</option>)}</select>
       <button className="button" aria-expanded={layersOpen} onClick={()=>setLayersOpen(!layersOpen)}><Layers3 size={14}/>{zh?'地图图层':'Map layers'}</button>
       {layersOpen&&<div className="atlas-layers surface">
@@ -256,7 +258,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
           onClick={()=>setAddOpen(!addOpen)}>{zh?'新增线路':'New lane'}</button>
         <button className="button" onClick={()=>exportLaneCatalog(working)} disabled={editorDisabled}>{zh?'导出 lanes.json':'Export lanes.json'}</button>
       </div>
-      {addOpen&&!editorDisabled&&<NewLaneForm language={language} nodes={selectableEndpoints} catalog={working} ids={ids} onAdd={lane=>{
+      {addOpen&&!editorDisabled&&<NewLaneForm language={language} catalog={working} ids={ids} onAdd={lane=>{
         setWorking([...working,lane]);pickLane(lane.id);setAddOpen(false)
       }}/>}
       {(draft!==null||saveStatus)&&<div className="atlas-lane-filters">
@@ -318,7 +320,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
         {catalog?.error??(Object.values(errors).filter(Boolean).join(' · ')||(!catalog?.data?(zh?'正在加载节点…':'Loading nodes…'):loading.map(layer=>layerName(layer,language)).join(' · ')))}
       </div>}
       {selected&&<article className="network-node-card surface" aria-label={zh?'节点详情':'Node details'}>
-        <div className="map-popup-title"><strong>{nodeName(selected,language)}</strong><button className="icon-button" aria-label={zh?'关闭节点详情':'Close node details'} onClick={()=>{setSelectedId(undefined);setFocus(null)}}><X size={14}/></button></div>
+        <div className="map-popup-title"><strong>{nodeName(selected,language)}</strong><button className="icon-button" aria-label={zh?'关闭节点详情':'Close node details'} onClick={()=>{setPickedNode(undefined);setFocus(null)}}><X size={14}/></button></div>
         <div className="chip-row"><Badge tone="guarded">{nameGroup(groups.slice(1,6).find(id=>matches(selected,id))??'all',language)}</Badge>{selected.gatewayType&&<Badge>{nameGroup(`gateway-${selected.gatewayType}`,language)}</Badge>}<Badge>{selected.code??selected.id}</Badge></div>
         <dl>
           <div><dt>{zh?'位置':'Location'}</dt><dd>{selected.lat.toFixed(2)}°, {selected.lon.toFixed(2)}° {selected.country}</dd></div>
@@ -340,7 +342,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
           </ul></details>}
       </article>}
     </MultimodalMapCanvas>
-    {editedLane&&<LaneMaintenancePanel key={editedLane.id} lane={editedLane} savedLane={lanes.find(lane=>lane.id===editedLane.id)} language={language} nodes={nodes} ids={ids} avoided={avoidedAnchors}
+    {editedLane&&<LaneMaintenancePanel key={editedLane.id} lane={editedLane} savedLane={lanes.find(lane=>lane.id===editedLane.id)} language={language} ids={ids} avoided={avoidedAnchors}
       disabled={editorDisabled} selectedRouteId={selectedRouteId}
       change={lane=>setWorking(working.map(item=>item.id===lane.id?lane:item))}
       remove={()=>{setWorking(working.filter(lane=>lane.id!==editedLane.id));setSelectedLaneId(undefined);setSelectedRouteId(undefined)}}

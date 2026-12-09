@@ -33,9 +33,13 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
   const t=translator(language)
   const catalog=useMapResource(multimodalDataService.nodes)
   const spaces=useMapResource(fetchSpaces)
-  const nodes=catalog?.data??empty
+  const [pickedNodes,setPickedNodes]=useState<GraphNode[]>([])
+  const nodes=useMemo(()=>[...pickedNodes,...(catalog?.data??empty)],[pickedNodes,catalog?.data])
   const ids=useMemo(()=>nodeIdMap(nodes),[nodes])
   const byId=useMemo(()=>new Map(nodes.map(node=>[node.id,node])),[nodes])
+  const remember=(node:GraphNode)=>{
+    if(!byId.has(node.id))setPickedNodes(previous=>[...previous,node])
+  }
   const query=useMemo(()=>currentRouteQuery(state),[state.lanes,state.laneId,state.routeSelection,state.avoidedAnchors])
   const [attempt,setAttempt]=useState(0)
   const fetchComparison=useMemo(()=>()=>multimodalDataService.compare(query),[query,attempt])
@@ -67,8 +71,6 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
   const fitPoints=useMemo(()=>model?.baselineRoutes.concat(model.disruptedRoutes).flatMap(route=>route.legs.flatMap(leg=>leg.geometry??[])),[model])
   const avoided=state.avoidedAnchors.map(ids.router)
   const avoidedSet=new Set(avoided)
-  const endpointNodes=useMemo(()=>nodes.filter(node=>!['chokepoint','airspace','sea_area'].includes(node.type)),[nodes])
-  const pickAvoid=useMemo(()=>nodes.filter(node=>avoidType==='all'||(avoidType==='node'?!['chokepoint','airspace','sea_area'].includes(node.type):node.type===avoidType)),[nodes,avoidType])
   const avoidedNames=useMemo(()=>new Map(nodes.map(node=>[node.id,nodeName(node,language)])),[nodes,language])
   const routeAvoid=comparison?.data?.avoid??avoided
   const blockedSet=new Set(routeAvoid)
@@ -101,14 +103,15 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
           <optgroup label={t('all')}>{state.lanes.filter(lane=>!priority.includes(lane.id)).map(lane=><option value={lane.id} key={lane.id}>{laneLabel(lane.id,language,state.lanes)}</option>)}</optgroup>
         </select>
         <label className="route-field-label">{zh?'起点':'Origin'}</label>
-        <NodePicker nodes={endpointNodes} language={language} label={zh?'搜索起点':'Search origin'} value={byId.get(ids.router(query.from))} onPick={node=>setRouteSelection({from:node.id,via:query.via.filter(id=>id!==node.id)})}/>
+        <NodePicker endpoint language={language} label={zh?'搜索起点':'Search origin'} value={byId.get(ids.router(query.from))} onPick={node=>{remember(node);setRouteSelection({from:node.id,via:query.via.filter(id=>id!==node.id)})}}/>
         <label className="route-field-label">{zh?'终点':'Destination'}</label>
-        <NodePicker nodes={endpointNodes} language={language} label={zh?'搜索终点':'Search destination'} value={byId.get(ids.router(query.to))} onPick={node=>setRouteSelection({to:node.id,via:query.via.filter(id=>id!==node.id)})}/>
+        <NodePicker endpoint language={language} label={zh?'搜索终点':'Search destination'} value={byId.get(ids.router(query.to))} onPick={node=>{remember(node);setRouteSelection({to:node.id,via:query.via.filter(id=>id!==node.id)})}}/>
         {query.via.map((id,index)=><div key={id} className="via-field"><label className="route-field-label">{zh?'中转点':'Via'} {index+1}</label>
-          <NodePicker nodes={endpointNodes} language={language} label={`${zh?'中转点':'Via'} ${index+1}`} value={byId.get(ids.router(id))} onClear={()=>setRouteSelection({via:query.via.filter(item=>item!==id)})}
-            onPick={node=>{if(![query.from,query.to,...query.via].includes(node.id))setRouteSelection({via:query.via.map(item=>item===id?node.id:item)})}}/>
+          <NodePicker endpoint language={language} label={`${zh?'中转点':'Via'} ${index+1}`} value={byId.get(ids.router(id))} onClear={()=>setRouteSelection({via:query.via.filter(item=>item!==id)})}
+            onPick={node=>{remember(node);if(![query.from,query.to,...query.via].includes(node.id))setRouteSelection({via:query.via.map(item=>item===id?node.id:item)})}}/>
         </div>)}
-        {viaOpen&&<div className="via-new"><NodePicker nodes={endpointNodes} language={language} label={zh?'搜索中转点':'Search via stop'} onPick={node=>{
+        {viaOpen&&<div className="via-new"><NodePicker endpoint language={language} label={zh?'搜索中转点':'Search via stop'} onPick={node=>{
+          remember(node)
           if(![query.from,query.to,...query.via].includes(node.id))setRouteSelection({via:[...query.via,node.id]})
           setViaOpen(false)
         }}/><button className="icon-button" aria-label={t('close')} onClick={()=>setViaOpen(false)}><X size={14}/></button></div>}
@@ -120,7 +123,7 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
       </label>)}</div></section>
       <section className="side-section"><h2><Shield size={15}/>{t('avoid')}</h2>
         <select aria-label={zh?'避让类型':'Avoidance type'} value={avoidType} onChange={event=>setAvoidType(event.target.value as AvoidType)}>{avoids.map((key,i)=><option key={key} value={key}>{avoidLabels[i]}</option>)}</select>
-        <NodePicker nodes={pickAvoid} language={language} label={zh?'搜索避让项':'Search avoidance'} onPick={node=>{if(!avoidedSet.has(node.id))toggleAvoid(ids.reference(node.id))}}/>
+        <NodePicker endpoint={avoidType==='node'} type={avoidType==='airspace'||avoidType==='chokepoint'?avoidType:undefined} language={language} label={zh?'搜索避让项':'Search avoidance'} onPick={node=>{remember(node);if(!avoidedSet.has(node.id))toggleAvoid(node.refId??ids.reference(node.id))}}/>
         <div className="chip-row avoid-chips">{state.avoidedAnchors.map(id=><button className="chip" key={id} onClick={()=>toggleAvoid(id)}>{avoidedNames.get(ids.router(id))??anchors[id]?.name[language]??id}<X size={12}/></button>)}</div>
       </section>
       <section className="side-section"><h2>{t('objective')}</h2><select aria-label={t('objective')} value={objective} onChange={event=>{

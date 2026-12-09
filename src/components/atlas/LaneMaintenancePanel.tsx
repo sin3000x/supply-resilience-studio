@@ -12,8 +12,8 @@ import { NodePicker } from './NodePicker'
 
 type LaneNodes = ReturnType<typeof laneRouteNodes>
 
-export function NewLaneForm({ language, nodes, catalog, ids, onAdd }: {
-  language: Language; nodes: GraphNode[]; catalog: ReferenceLane[]; ids: LaneNodes; onAdd: (lane: ReferenceLane) => void
+export function NewLaneForm({ language, catalog, ids, onAdd }: {
+  language: Language; catalog: ReferenceLane[]; ids: LaneNodes; onAdd: (lane: ReferenceLane) => void
 }) {
   const zh = language === 'zh'
   const [from, setFrom] = useState<GraphNode>()
@@ -30,14 +30,14 @@ export function NewLaneForm({ language, nodes, catalog, ids, onAdd }: {
     let id = base
     let suffix = 2
     while (catalog.some(lane => lane.id === id)) id = `${base}.${suffix++}`
-    const origin = ids.reference(from.id)
-    const destination = ids.reference(to.id)
+    const origin = from.refId??ids.reference(from.id)
+    const destination = to.refId??ids.reference(to.id)
     const paths: ReferencePath[] = [{ id: `${id}.${mode}.1`, role: 'primary', anchors: [origin, destination] }]
     onAdd({ id, origin, destination, basis: 'reference',
       modes: { [mode]: { confidence: 'low', paths, anchor_exposure: recomputeAnchorExposure(paths) } } })
   }}>
-    <NodePicker nodes={nodes} language={language} label={zh?'选择起点':'Choose origin'} value={from} onPick={setFrom}/>
-    <NodePicker nodes={nodes} language={language} label={zh?'选择终点':'Choose destination'} value={to} onPick={setTo}/>
+    <NodePicker endpoint language={language} label={zh?'选择起点':'Choose origin'} value={from} onPick={setFrom}/>
+    <NodePicker endpoint language={language} label={zh?'选择终点':'Choose destination'} value={to} onPick={setTo}/>
     <select value={mode} onChange={event=>setMode(event.target.value as Mode)} aria-label={zh?'运输方式':'Transport mode'}>
       {laneModes.map(id=><option value={id} key={id}>{modeTitle(id,language)}</option>)}
     </select>
@@ -46,8 +46,8 @@ export function NewLaneForm({ language, nodes, catalog, ids, onAdd }: {
   </form>
 }
 
-export function LaneMaintenancePanel({ lane, savedLane, language, nodes, ids, avoided, change, remove, close, highlight, disabled, selectedRouteId }: {
-  lane: ReferenceLane; savedLane?: ReferenceLane; language: Language; nodes: GraphNode[]; ids: LaneNodes; avoided: string[]
+export function LaneMaintenancePanel({ lane, savedLane, language, ids, avoided, change, remove, close, highlight, disabled, selectedRouteId }: {
+  lane: ReferenceLane; savedLane?: ReferenceLane; language: Language; ids: LaneNodes; avoided: string[]
   change: (lane: ReferenceLane) => void; remove: () => void; close: () => void
   highlight: (mode: Mode, path: ReferencePath) => void; disabled: boolean; selectedRouteId?: string
 }) {
@@ -140,8 +140,8 @@ export function LaneMaintenancePanel({ lane, savedLane, language, nodes, ids, av
                     onClick={()=>update({...path,anchors:path.anchors.filter((_,i)=>i!==index)})}>×</button>
                 </li>
               })}</ol>
-              <NodePicker nodes={nodes} language={language} label={zh?'添加途经锚点':'Add an anchor'} onPick={node=>{
-                const id=ids.reference(node.id)
+              <NodePicker language={language} label={zh?'添加途经锚点':'Add an anchor'} onPick={node=>{
+                const id=node.refId??ids.reference(node.id)
                 if(path.anchors.some(anchor=>ids.router(anchor)===node.id))return
                 const anchors=[...path.anchors]
                 const destination=anchors.findIndex(anchor=>ids.router(anchor)===to)

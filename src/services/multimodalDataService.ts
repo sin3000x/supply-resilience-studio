@@ -5,6 +5,7 @@ import type { CompareData, GraphLayer, GraphLayers, GraphNode, NamedNode, RouteQ
 export interface MultimodalProvider {
   world(): Promise<WorldGeometry>
   nodes(): Promise<GraphNode[]>
+  searchNodes(query: string, options: NodeSearchOptions, signal: AbortSignal): Promise<GraphNode[]>
   layer<K extends GraphLayer>(layer: K): Promise<GraphLayers[K]>
   compare(query: RouteQuery): Promise<CompareData>
 }
@@ -26,17 +27,6 @@ function asset<T>(path: string): Promise<T> {
 export function nodeName(node: NamedNode, lang: Language) {
   return (lang === 'zh' ? node.name_zh || node.name_en : node.name_en || node.name_zh) || node.id
 }
-export function searchNodes<T extends GraphNode>(nodes: T[], input: string, limit = 8) {
-  const query = input.trim().toLowerCase()
-  return nodes.flatMap(node => {
-    if (!query) return node.featured ? [{ node, rank: 0 }] : []
-    const terms = [node.id, node.code, node.refId, node.name_zh, node.name_en, node.country, ...node.aliases ?? []]
-      .filter((term): term is string => Boolean(term)).map(term => term.toLowerCase())
-    const score = terms.includes(query) ? 100 : terms.some(term => term.startsWith(query)) ? 50 : terms.some(term => term.includes(query)) ? 10 : 0
-    return score ? [{ node, rank: score + (node.featured ? 1 : 0) }] : []
-  }).sort((a,b) => b.rank - a.rank).slice(0,limit).map(({node}) => node)
-}
-
 export function nodeIdMap(nodes: GraphNode[]) {
   const toReference = new Map<string, string>()
   const toRouter = new Map<string, string>()
@@ -58,13 +48,13 @@ export function nodeIdMap(nodes: GraphNode[]) {
 const routerBase = (import.meta.env.VITE_MULTIMODAL_ROUTER_BASE_URL || '/api/router').replace(/\/+$/, '')
 const pendingComparisons = new Map<string, Promise<CompareData>>()
 
-async function fetchComparison(body: string): Promise<CompareData> {
-  const response = await fetch(`${routerBase}/v1/routes/compare`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body,
-  }).catch(() => { throw new Error('multimodal-router: network error') })
+interface NodeSearchOptions {
+  endpoint?: boolean
+  type?: string
+}
 
+async function routerJson<T>(path: string, options: RequestInit): Promise<T> {
+  const response = await fetch(`${routerBase}${path}`, options)
   if (!response.ok) {
     const error = await response.json().catch(() => undefined)
     throw new Error(`multimodal-router (HTTP ${response.status})${error?.error ? `: ${error.error}` : ''}`)
@@ -79,12 +69,23 @@ export const multimodalDataService: MultimodalProvider = {
   world: () => asset('countries.geojson'),
   nodes: () => asset<{ nodes: GraphNode[] }>('graph/nodes.json').then(catalog => catalog.nodes),
   layer: layer => asset(`graph/links-${layer}.json`),
+  async searchNodes(query, { endpoint, type }, signal) {
+    const params = new URLSearchParams({ q: query, limit: '8' })
+    if (endpoint) params.set('endpoint', '1')
+    if (type) params.set('type', type)
+    const { nodes } = await routerJson<{ nodes: GraphNode[] }>(`/v1/nodes?${params}`, { signal })
+    return nodes
+  },
   compare({ from, to, modes, avoid, via }) {
     if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
     const body = JSON.stringify({ from, to, modes, avoid, via, maxRoutes: 12, includeGeometry: true })
     const pending = pendingComparisons.get(body)
     if (pending) return pending
-    const request = fetchComparison(body).finally(() => pendingComparisons.delete(body))
+    const request = routerJson<CompareData>('/v1/routes/compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    }).finally(() => pendingComparisons.delete(body))
     pendingComparisons.set(body, request)
     return request
   },
