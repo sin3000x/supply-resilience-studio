@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react'
 import { buildCompareModel, formatCostMultiplier, formatDeltaDays, formatDeltaKm, formatKm } from '../../map/compare-model'
-import { modeTitle } from '../../map/mode-labels'
+import { modeTitle, routeModeTitle } from '../../map/mode-labels'
 import type { CompareLayer, CompareRole, CompareRoute } from '../../map/types'
 import type { Language } from '../../types'
 import { routeTitle } from '../../services/routeDecisions'
@@ -51,7 +51,7 @@ export function RouteComparison({model,language,layer,setLayer,active,select}:{
           const visibleId=routeId&&shown.some(route=>route.routeId===routeId)?routeId:undefined
           const selected=Boolean(active&&(active===row.pairBaselineId||active===row.pairDisruptedId))
           return <tr key={row.key} className={selected?'selected':''} onClick={()=>visibleId&&select(visibleId)}>
-            <td><button className="text-button compare-row-action" aria-pressed={selected} disabled={!visibleId} onClick={event=>{event.stopPropagation();if(visibleId)select(visibleId)}}>{modeTitle(row.mode as CompareRoute['mode'],language)}{row.status==='via'&&(zh?' · 中转':' · via')}<ArrowUpRight size={12}/></button></td>
+            <td><button className="text-button compare-row-action" aria-pressed={selected} disabled={!visibleId} onClick={event=>{event.stopPropagation();if(visibleId)select(visibleId)}}>{row.bestDisrupted?.compareRole==='via'?routeModeTitle(row.bestDisrupted,language):modeTitle(row.mode as CompareRoute['mode'],language)}{row.status==='via'&&(zh?' · 中转':' · via')}<ArrowUpRight size={12}/></button></td>
             <td><Badge tone={row.statusTone==='danger'?'critical':row.statusTone.includes('warning')?'high':row.statusTone==='success'?'good':'plain'}>{summaryLabel(row,zh)}</Badge></td>
             <td>{metrics(row.bestBaseline)}</td><td>{metrics(row.bestDisrupted)}</td>
             <td>{formatDeltaDays(row.deltaDays,language)} / {formatDeltaKm(row.deltaKm)} / {formatCostMultiplier(row.costMultiplier)}</td>

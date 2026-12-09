@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import { ArrowDownToLine, Box, Check, CircleDollarSign, Clock, MapPin, Network, Route, Shield } from 'lucide-react'
 import { anchors, computeResilience, strategies, warehouses } from '../../data/demoScenario'
 import { formatWindowLabel } from '../../services/riskIntelligenceService'
-import { multimodalDataService, nodeIdMap, routeBlocked, useMapResource } from '../../services/multimodalDataService'
+import { multimodalDataService, useMapResource } from '../../services/multimodalDataService'
 import { activeBranch } from '../../services/simulationContext'
 import { nodeScenarioBaseline } from '../../services/nodeScenarioBaseline'
-import { routeTitle } from '../../services/routeDecisions'
+import { decisionSignature, routeTitle } from '../../services/routeDecisions'
 import { pair, translator } from '../../i18n'
-import { formatKm } from '../../map/compare-model'
+import { formatKm, routeSignature } from '../../map/compare-model'
 import type { CompareRoute, GraphLink, RouteQuery } from '../../map/types'
 import type { AppState, Coordinates } from '../../types'
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
@@ -21,7 +21,17 @@ function point(id:string):Coordinates {
   if(anchor?.lon==null||anchor.lat==null)throw new Error(`Missing warehouse coordinates for ${id}`)
   return [anchor.lon,anchor.lat]
 }
-const fetchSpaces = () => multimodalDataService.layer('airspace')
+const sameAvoidance = (a: string[], b: string[]) =>
+  a.length === b.length && a.every(id => b.includes(id))
+
+async function recheckRoute(query: RouteQuery, option: CompareRoute, avoid: string[]) {
+  const comparison = await multimodalDataService.compare({ ...query, avoid }).catch(() => undefined)
+  if (!comparison) return 'unconfirmed'
+  const candidates = query.via.length ? comparison.viaRoutes ?? [] : [...comparison.alternatives, ...comparison.landSubstitutions]
+  const signature = decisionSignature(option)
+  if (candidates.some(route => routeSignature(route) === signature)) return 'available'
+  return comparison.affected.some(route => routeSignature(route) === signature) ? 'affected' : 'unconfirmed'
+}
 
 export function DecisionLabView({state,setView,setLane,setRouteSelection,toggleAvoid,adopt,toggleStrategy}:{
   state:AppState;setView:(view:AppState['decisionView'])=>void;setLane:(id:string)=>void;
@@ -38,14 +48,17 @@ export function DecisionLabView({state,setView,setLane,setRouteSelection,toggleA
   const planningBasis=branch
     ? pair('试算取延误区间中点。仓网水位按常态库存、预警（安全线 +2 天）和红线（安全线）映射为 DOS。','Planning uses the midpoint of the delay range. Days of stock use baseline stock, safety stock +2 days for warnings, and safety stock for redlines.')
     : pair('当前使用常态库存与时效基线。','Planning uses normal stock and no disruption delay.')
-  const entries=Object.entries(state.adoptedRoutes)
-  const catalog=useMapResource(entries.length?multimodalDataService.nodes:undefined)
-  const spaces=useMapResource(entries.length?fetchSpaces:undefined)
-  const ids=useMemo(()=>nodeIdMap(catalog?.data??[]),[catalog?.data])
-  const avoid=state.avoidedAnchors.map(ids.router)
+  const entries=useMemo(()=>Object.entries(state.adoptedRoutes),[state.adoptedRoutes])
+  const avoid=state.avoidedAnchors
+  const loadChecks=useMemo(()=>entries.some(([,decision])=>!sameAvoidance(decision.query.avoid,avoid))
+    ? async()=>new Map(await Promise.all(entries.map(async ([lane,{query,option}])=>
+      [lane,sameAvoidance(query.avoid,avoid)?'available':await recheckRoute(query,option,avoid)] as const)))
+    : undefined,[entries,avoid])
+  const checks=useMapResource(loadChecks)
   const allAdopted=entries.map(([lane,decision])=>({
-    lane,...decision,blocked:routeBlocked(decision.option,avoid,spaces?.data??[]),
+    lane,...decision,status:sameAvoidance(decision.query.avoid,avoid)?'available':checks?.data?.get(lane)??'checking',
   }))
+  const checkingRoutes=allAdopted.some(route=>route.status==='checking')
   const counts=allAdopted.length+state.strategies.length
   const exportPackage=()=>{
     const payload={scenario:t('scenario'),asOf:state.feedWindow.end,units:{currency:'USD'},selectedEvents:state.selectedEventIds,branch,planningBaseline,avoidedAnchors:state.avoidedAnchors,routes:allAdopted,strategies:strategies.filter(strategy=>state.strategies.includes(strategy.id)),resilience:result}
@@ -87,9 +100,9 @@ export function DecisionLabView({state,setView,setLane,setRouteSelection,toggleA
       </div>
       <aside className="node-work">
         <section className="surface"><div className="section-head"><h2>{t('whatIf')}</h2><Badge tone="good">{state.strategies.length} {t('active')}</Badge></div><div className="strategy-list">{strategies.map(strategy=><article key={strategy.id} className={state.strategies.includes(strategy.id)?'selected':''}><div><strong>{strategy.title[lang]}</strong><Toggle label={strategy.title[lang]} checked={state.strategies.includes(strategy.id)} onChange={()=>toggleStrategy(strategy.id)}/></div><small className="code">{strategy.anchor} · {compactMoney.format(strategy.quarterlyCost)} / Q</small><p>{strategy.description[lang]}</p></article>)}</div></section>
-        <section className="surface resilience-card"><div className="section-head"><h2>{t('beforeAfter')}</h2></div>{resilienceMetrics}<button className="button primary" onClick={exportPackage}><ArrowDownToLine size={16}/>{t('export')}</button></section>
+        <section className="surface resilience-card"><div className="section-head"><h2>{t('beforeAfter')}</h2></div>{resilienceMetrics}<button className="button primary" onClick={exportPackage} disabled={checkingRoutes}><ArrowDownToLine size={16}/>{t('export')}</button></section>
       </aside>
     </div>}
-    {briefOpen&&<Modal title={t('brief')} t={t} close={()=>setBriefOpen(false)}><div className="printable"><p className="muted">{t('scenario')} · {formatWindowLabel(state.feedWindow)}</p><p className="muted">{planningBasis[lang]}</p>{resilienceMetrics}{counts===0&&<p>{t('noDecisions')}</p>}<h3>{t('routes')}</h3><div className="report-list">{allAdopted.map(({lane,option,blocked})=><div key={lane}><div><strong className="code">{lane}</strong><small>{routeTitle(option)[lang]}</small></div>{blocked.length?<Badge tone="critical">{t('blocked')}</Badge>:<Badge tone="good">{formatKm(option.metrics.distanceKm)}</Badge>}</div>)}</div><h3>{t('whatIf')}</h3><div className="report-list">{strategies.filter(strategy=>state.strategies.includes(strategy.id)).map(strategy=><div key={strategy.id}><div><strong>{strategy.title[lang]}</strong><small>{strategy.description[lang]}</small></div><Badge tone="good">+{strategy.resilience}</Badge></div>)}</div><p>{t('roi')} · <strong className="code">{money.format(result.quarterlyNet)} / Q</strong></p></div>{view==='routes'&&<button className="button primary" onClick={exportPackage}><ArrowDownToLine size={16}/>{t('export')}</button>}</Modal>}
+    {briefOpen&&<Modal title={t('brief')} t={t} close={()=>setBriefOpen(false)}><div className="printable"><p className="muted">{t('scenario')} · {formatWindowLabel(state.feedWindow)}</p><p className="muted">{planningBasis[lang]}</p>{resilienceMetrics}{counts===0&&<p>{t('noDecisions')}</p>}<h3>{t('routes')}</h3><div className="report-list">{allAdopted.map(({lane,option,status})=><div key={lane}><div><strong className="code">{lane}</strong><small>{routeTitle(option)[lang]}</small></div>{status==='available'?<Badge tone="good">{formatKm(option.metrics.distanceKm)}</Badge>:<Badge tone={status==='affected'?'critical':'guarded'}>{status==='affected'?t('blocked'):status==='checking'?pair('正在复核','Checking')[lang]:pair('当前条件下未确认','Unconfirmed under current settings')[lang]}</Badge>}</div>)}</div><h3>{t('whatIf')}</h3><div className="report-list">{strategies.filter(strategy=>state.strategies.includes(strategy.id)).map(strategy=><div key={strategy.id}><div><strong>{strategy.title[lang]}</strong><small>{strategy.description[lang]}</small></div><Badge tone="good">+{strategy.resilience}</Badge></div>)}</div><p>{t('roi')} · <strong className="code">{money.format(result.quarterlyNet)} / Q</strong></p></div>{view==='routes'&&<button className="button primary" onClick={exportPackage} disabled={checkingRoutes}><ArrowDownToLine size={16}/>{t('export')}</button>}</Modal>}
   </div>
 }

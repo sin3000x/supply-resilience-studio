@@ -1,8 +1,8 @@
-import type { Route } from './types'
+import type { Leg, Route } from './types'
 
 export function airspaceStates(
   avoidIds: string[] | undefined,
-  route?: Route,
+  route?: Pick<Route, 'waypoints'> & { legs: Pick<Leg, 'mode' | 'passages'>[] },
   isAirspace = (id: string): boolean | undefined => /^AS_/.test(id) ||
     route?.waypoints?.some((wp) => wp.id === id && wp.type === 'airspace'),
 ) {

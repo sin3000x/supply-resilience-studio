@@ -1,6 +1,6 @@
 import type { Coordinates, Mode } from '../types'
 
-export type RouteMode = Mode
+export type RouteMode = Mode | `${string}-${string}`
 export type RoutingMode = 'sea' | 'air' | 'sea-air' | 'rail' | 'road'
 export const routingModes: RoutingMode[] = ['sea', 'air', 'sea-air', 'rail', 'road']
 export type CompareRole = 'baseline-affected' | 'baseline' | 'detour' | 'land-sub' | 'via' | 'unchanged'
@@ -46,7 +46,7 @@ export interface AirspaceGeometry extends NamedNode {
   oceanic?: boolean
 }
 export interface GraphLink {
-  mode: RouteMode
+  mode: Mode
   coords: Coordinates[]
   from?: string
   to?: string
@@ -70,7 +70,7 @@ export type GraphLayer = keyof GraphLayers
 
 export interface Leg {
   kind: string
-  mode: RouteMode
+  mode: Mode
   from: string
   to: string
   fromName?: string
@@ -83,11 +83,11 @@ export interface Leg {
   detourEstimated?: boolean
 }
 export interface Waypoint extends GraphNode { role?: string }
-export interface Route {
+export interface Route<M extends RouteMode = Mode> {
   routeId: string
-  mode: RouteMode
+  mode: M
   modeLabel?: string
-  metrics: { distanceKm: number; transitDays: number; costIndex: number; transferCount?: number }
+  metrics: { distanceKm: number; transitDays: number; costIndex: number; transferCount?: number; reliabilityScore?: number }
   nodeSequence: string[]
   legs: Leg[]
   waypoints: Waypoint[]
@@ -96,11 +96,13 @@ export interface Route {
   destGateway?: NamedNode
   viaHub?: NamedNode
   detouredAround?: string[]
+  segments?: { mode: Mode }[]
+  transfers?: { at: string; fromMode: Mode; toMode: Mode; dwellDays: number; costIndex: number; reliabilityDrop: number }[]
   deltaDays?: number | null
   costMultiplier?: number | null
   modeled?: boolean
 }
-export interface CompareRoute extends Route {
+export interface CompareRoute extends Route<RouteMode> {
   compareRole: CompareRole
   compareGroup: 'baseline' | 'disrupted'
   rawRouteId: string
@@ -118,9 +120,9 @@ export interface CompareData {
   alternatives: Route[]
   landSubstitutions: Route[]
   via?: string[]
-  viaRoutes?: Route[]
+  viaRoutes?: Route<RouteMode>[]
   impactSummary?: { seaCutOff?: boolean; seaDetoured?: boolean }
-  source?: 'router' | 'reference' | 'estimated'
+  graphVersion?: string
 }
 export interface RouteQuery {
   from: string

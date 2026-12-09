@@ -1,6 +1,6 @@
 import { endpointAnchor, laneLabel, lanes as bundledLanes, sites } from '../data/demoScenario'
 import { pair } from '../i18n'
-import { modeTitle } from '../map/mode-labels'
+import { routeModeTitle } from '../map/mode-labels'
 import { routeSignature } from '../map/compare-model'
 import type { CompareRoute, RouteQuery } from '../map/types'
 import type { AppState, Language, ReferenceLane } from '../types'
@@ -29,7 +29,11 @@ export const decisionSignature = (route:CompareRoute) => routeSignature(route)
 export function routeTitle(route:CompareRoute) {
   const gateway=route.viaHub?.id ?? [route.originGateway?.id,route.destGateway?.id].filter(Boolean).join(' → ')
   return pair(
-    [modeTitle(route.mode,'zh'), gateway].filter(Boolean).join(' · '),
-    [modeTitle(route.mode,'en'), gateway].filter(Boolean).join(' · '),
+    [routeModeTitle(route,'zh'), gateway].filter(Boolean).join(' · '),
+    [routeModeTitle(route,'en'), gateway].filter(Boolean).join(' · '),
   )
+}
+
+export function matchesRouteQuery(route: CompareRoute, query: RouteQuery) {
+  return route.compareGroup === 'disrupted' && (!query.via.length || route.compareRole === 'via')
 }

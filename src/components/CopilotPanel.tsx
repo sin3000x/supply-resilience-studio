@@ -46,7 +46,7 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
     'context'
   )
   const query=currentRouteQuery(state,lane)
-  const comparison=topic==='routes'?await multimodalDataService.compare(query):undefined
+  const comparison=topic==='routes'&&query.modes.length?await multimodalDataService.compare(query):undefined
   const candidates=comparison?buildCompareModel(comparison).disruptedRoutes:[]
   const best=candidates.filter(route=>!query.via.length||route.compareRole==='via').sort((a,b)=>a.metrics.transitDays-b.metrics.transitDays)[0]
   const title=best?routeTitle(best):undefined
@@ -75,7 +75,7 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
     routes:{answer:best&&title?pair(
       `${planLabel(query,'zh',state.lanes)} 当前最快的可用方案是 ${title.zh}，预计 ${best.metrics.transitDays.toFixed(1)} 天，时效变化 ${formatDeltaDays(best.deltaDays,'zh')}，成本比 ${formatCostMultiplier(best.costMultiplier)}。${best.modeled?'此线路为估算。':''}`,
       `The fastest available option for ${planLabel(query,'en',state.lanes)} is ${title.en} at ${best.metrics.transitDays.toFixed(1)} days. Lead-time change ${formatDeltaDays(best.deltaDays,'en')}, cost ratio ${formatCostMultiplier(best.costMultiplier)}.${best.modeled?' This route is estimated.':''}`,
-    ):pair('当前避让条件下无可用替代线路。','No alternative satisfies the current avoidance settings.'),actions:adopt?[adopt,next(3)]:[next(3)],entities:[lane]},
+    ):query.modes.length?pair('当前条件下无可用替代线路。','No alternative satisfies the current settings.'):pair('请先在路径推演中选择运输方式。','Select a transport mode in the route lab first.'),actions:adopt?[adopt,next(3)]:[next(3)],entities:[lane]},
     nodes:{answer:pair(`加入${mentionedStrategy.title.zh}后，韧性评分由当前 ${result.afterScore} 变为 ${evaluated.afterScore}，预计 SLA 为 ${evaluated.afterSla}%。`,`With ${mentionedStrategy.title.en}, the resilience score moves from ${result.afterScore} to ${evaluated.afterScore} and estimated SLA is ${evaluated.afterSla}%.`),actions:[node,next(3)],entities:[mentionedStrategy.anchor]},
     brief:{answer:pair(`当前包包含 ${Object.keys(state.adoptedRoutes).length} 条采纳线路和 ${state.strategies.length} 项节点策略。仓网韧性评分为 ${result.afterScore}，季度净收益估算 USD ${result.quarterlyNet.toLocaleString('en-US')}。`,`The package contains ${Object.keys(state.adoptedRoutes).length} adopted routes and ${state.strategies.length} node strategies. Network resilience is ${result.afterScore}, with an estimated net quarterly benefit of US$${result.quarterlyNet.toLocaleString('en-US')}.`),actions:[next(3)],entities:[...Object.keys(state.adoptedRoutes),...strategies.filter(strategy=>state.strategies.includes(strategy.id)).map(strategy=>strategy.anchor)]},
     context:{answer:pair(`${context.zh} ${branchSummary.zh} 你可以询问具体事件、仓库库存、线路选择或节点策略。`,`${context.en} ${branchSummary.en} Try asking about an event, warehouse stock, route choice or node strategy.`),actions:state.stage===1?[next(2)]:[next(3)],entities:[lane]},

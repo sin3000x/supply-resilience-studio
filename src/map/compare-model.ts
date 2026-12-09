@@ -1,5 +1,5 @@
 import type { Language } from '../types'
-import type { CompareData, CompareLayer, CompareRole, CompareRoute, Route } from './types'
+import type { CompareData, CompareLayer, CompareRole, CompareRoute, Route, RouteMode } from './types'
 
 export const MODE_ORDER: string[] = ['sea', 'air', 'sea-air', 'rail', 'road', 'local'];
 
@@ -25,7 +25,7 @@ export function compareModeKey(route: CompareRoute) {
   return route.compareRole === 'via' ? `via:${route.mode}` : route.mode;
 }
 
-export function routeSignature(route: Route) {
+export function routeSignature(route: Omit<Route<RouteMode>, 'metrics' | 'legs'> & { metrics?: Route['metrics'] }) {
   const cps = (route.chokepoints ?? []).map((cp) => cp.id).join(',');
   return [
     route.mode ?? '',
@@ -66,7 +66,7 @@ export function formatCostMultiplier(mult: number | null | undefined) {
   return `${+Number(mult).toFixed(2)}x`;
 }
 
-function sortByFastest<T extends Route>(list: T[]) {
+function sortByFastest<T extends Route<RouteMode>>(list: T[]) {
   return [...list].sort(
     (a, b) =>
       (a.metrics?.transitDays ?? Infinity) - (b.metrics?.transitDays ?? Infinity) ||
@@ -154,16 +154,11 @@ export function buildCompareModel(compareData: CompareData, avoidNameById = new 
     }
 
     const base = bestBaselineByMode.get(r.mode) ?? null;
-    const deltaDays = base
-      ? +(r.metrics.transitDays - base.metrics.transitDays).toFixed(1)
-      : r.deltaDays ?? null;
+    const deltaDays = r.deltaDays ?? null;
     const deltaKm = base
       ? +(r.metrics.distanceKm - base.metrics.distanceKm).toFixed(1)
       : null;
-    const costMultiplier =
-      base && base.metrics.costIndex > 0
-        ? +(r.metrics.costIndex / base.metrics.costIndex).toFixed(2)
-        : r.costMultiplier ?? null;
+    const costMultiplier = r.costMultiplier ?? null;
 
     return {
       ...r,

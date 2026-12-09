@@ -1,17 +1,17 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, FileText, Globe2, Grip, Minus, Plus, Route as RouteIcon, Shield, X } from 'lucide-react'
 import { anchors, laneLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
 import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
 import { multimodalDataService, nodeIdMap, nodeName, useMapResource } from '../../services/multimodalDataService'
-import { currentRouteQuery, decisionSignature, planKey, planLabel, routeTitle } from '../../services/routeDecisions'
+import { currentRouteQuery, decisionSignature, matchesRouteQuery, planKey, planLabel, routeTitle } from '../../services/routeDecisions'
 import { translator } from '../../i18n'
 import { modeTitle } from '../../map/mode-labels'
 import { buildCompareModel, formatCostMultiplier, formatDeltaDays, formatKm } from '../../map/compare-model'
 import { detourChipLabels, withDetourEstimate } from '../../map/detour-labels'
 import { routingModes, type CompareLayer, type CompareRoute, type GraphNode, type Leg, type RouteQuery } from '../../map/types'
 import type { AppState, Coordinates, Language } from '../../types'
-import { Badge, Tabs } from '../ui'
-import { MultimodalMapCanvas, type MapOverlay } from '../MultimodalMapCanvas'
+import { Badge } from '../ui'
+import { MultimodalMapCanvas, type MapHit, type MapOverlay } from '../MultimodalMapCanvas'
 import { NodePicker } from '../atlas/NodePicker'
 import { roleLabel, RouteComparison } from './RouteComparison'
 
@@ -37,13 +37,14 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
   const ids=useMemo(()=>nodeIdMap(nodes),[nodes])
   const byId=useMemo(()=>new Map(nodes.map(node=>[node.id,node])),[nodes])
   const query=useMemo(()=>currentRouteQuery(state),[state.lanes,state.laneId,state.routeSelection,state.avoidedAnchors])
-  const fetchComparison=useCallback(()=>multimodalDataService.compare(query),[query])
-  const comparison=useMapResource(fetchComparison)
+  const [attempt,setAttempt]=useState(0)
+  const fetchComparison=useMemo(()=>()=>multimodalDataService.compare(query),[query,attempt])
+  const comparison=useMapResource(query.from&&query.to&&query.modes.length?fetchComparison:undefined)
   const model=useMemo(()=>comparison?.data?buildCompareModel(comparison.data):undefined,[comparison?.data])
   const [objective,setObjective]=useState<'balanced'|'fastest'|'cheapest'>('balanced')
   const [layer,setLayer]=useState<CompareLayer>('both')
   const [active,setActive]=useState<{key:string;id:string}>()
-  const [activeLeg,setActiveLeg]=useState<Leg>()
+  const [activeLeg,setActiveLeg]=useState<MapHit['leg']>()
   const [viaOpen,setViaOpen]=useState(false)
   const [avoidType,setAvoidType]=useState<AvoidType>('all')
   const [hideCard,setHideCard]=useState(false)
@@ -51,7 +52,7 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
   const viewKey=`${query.from}/${query.to}/${query.via.join('/')}`
   const shown=model?.getRoutes(layer)??empty
   const matchingVia=query.via.length?shown.filter(route=>route.compareRole==='via'):[]
-  const candidates=matchingVia.length?matchingVia:shown.filter(route=>route.compareGroup==='disrupted')
+  const candidates=shown.filter(route=>matchesRouteQuery(route,query))
   const objectivePick=objective==='balanced'?undefined:[...candidates].sort((a,b)=>objective==='fastest'
     ?a.metrics.transitDays-b.metrics.transitDays:a.metrics.costIndex-b.metrics.costIndex)[0]
   const selected=shown.find(route=>active?.key===viewKey&&route.routeId===active.id) ??
@@ -82,7 +83,15 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
     </button>:undefined,
   }))
   const avoidLabels=[zh?'全部':'All',zh?'海运咽喉':'Sea chokepoints',zh?'空域':'Airspace',zh?'节点':'Nodes']
-  const validEndpoints=ids.router(query.from)!==ids.router(query.to)
+  const validEndpoints=Boolean(query.from&&query.to)
+  const noVia=Boolean(query.via.length&&comparison?.data&&!comparison.data.viaRoutes?.length)
+  const mapStatus=comparison?.error??spaces?.error??catalog?.error??(
+    !validEndpoints?(zh?'请选择起点和终点':'Choose an origin and a destination'):
+    !query.modes.length?(zh?'至少选择一种运输方式':'Select at least one transport mode'):
+    !comparison?.data?(zh?'正在计算路径…':'Comparing routes…'):
+    noVia?(zh?'没有满足指定中转点的可用路径':'No route serves the selected stops'):
+    !shown.length||!model?.disruptedRoutes.length?(zh?'此条件下没有可用路径':'No routes match these settings'):undefined
+  )
   return <div className="decision-layout route-lab">
     <aside className="surface decision-filters">
       <section className="side-section"><h2><RouteIcon size={15}/>{t('odLane')}</h2>
@@ -123,9 +132,7 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
     </aside>
     <div className="decision-main">
       <section className="surface map-card"><div className="section-head"><div className="section-title"><span className="section-icon"><Globe2 size={17}/></span><div><h2>{t('routeMap')}</h2><small>{planLabel(query,language,state.lanes)}</small></div></div>
-        {comparison?.data&&<Badge tone={comparison.data.source==='router'?'good':'guarded'}>{
-          comparison.data.source==='router'?(zh?'Router 路网快照':'Router network snapshot'):comparison.data.source==='reference'?(zh?'静态候选筛选':'Filtered static candidates'):(zh?'估算路径':'Estimated route')
-        }</Badge>}
+        {comparison?.data&&<Badge tone="good">multimodal-router</Badge>}
       </div>
         <MultimodalMapCanvas language={language} routes={shown} markers={routeMarkers} selectedRoute={selected?.routeId} spaces={spaces?.data}
           avoid={routeAvoid} height={490} fitPoints={fitPoints} fitKey={viewKey}
@@ -134,14 +141,13 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
           {shown.length>0&&<select className="network-route-picker" aria-label={zh?'显示路线':'Select route'} value={selected?.routeId??''} onChange={event=>select(event.target.value)}>
             {shown.map((route,i)=><option value={route.routeId} key={route.routeId}>{i+1}. {routeTitle(route)[language]} · {roleLabel(route.compareRole,language)}</option>)}
           </select>}
-          {(!comparison?.data||!shown.length||!validEndpoints||!query.modes.length||spaces?.error||catalog?.error)&&<div className="map-route-status" role="status">
-            {comparison?.error??spaces?.error??catalog?.error??(!validEndpoints?(zh?'起点与终点须不同':'Choose different endpoints'):
-              !query.modes.length?(zh?'至少选择一种运输方式':'Select at least one transport mode'):
-              !comparison?.data?(zh?'正在计算路径…':'Comparing routes…'):(zh?'此条件下没有可用路径':'No routes match these settings'))}
+          {mapStatus&&<div className="map-route-status" role="status">
+            {mapStatus}
+            {comparison?.error&&<button className="text-button" onClick={()=>setAttempt(value=>value+1)}>{zh?'重试':'Retry'}</button>}
           </div>}
-          {selected&&!hideCard&&<SelectedRouteCard route={selected} leg={selected.legs.includes(activeLeg!)?activeLeg:undefined} language={language}
+          {selected&&!hideCard&&<SelectedRouteCard route={selected} leg={selected.legs.find(leg=>leg===activeLeg)} language={language}
             names={byId} adopted={Boolean(state.adoptedRoutes[current]&&decisionSignature(state.adoptedRoutes[current].option)===decisionSignature(selected))}
-            close={()=>setHideCard(true)} adopt={()=>adopt(query,selected)}/>}
+            close={()=>setHideCard(true)} adopt={matchesRouteQuery(selected,query)?()=>adopt(query,selected):undefined}/>}
           {selected&&hideCard&&<button className="button route-card-reopen" onClick={()=>setHideCard(false)}>{zh?'显示路线详情':'Show route details'}</button>}
           <div className="map-legend route-map-legend">
             {query.modes.map(mode=><span key={mode}><i className="legend-line" style={{borderColor:`var(--map-${mode})`}}/>{modeTitle(mode,language)}</span>)}
@@ -157,7 +163,7 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
 }
 
 function SelectedRouteCard({route,leg,language,names,adopted,close,adopt}:{
-  route:CompareRoute;leg?:Leg;language:Language;names:Map<string,GraphNode>;adopted:boolean;close:()=>void;adopt:()=>void
+  route:CompareRoute;leg?:Leg;language:Language;names:Map<string,GraphNode>;adopted:boolean;close:()=>void;adopt?:()=>void
 }){
   const zh=language==='zh',t=translator(language)
   const [shift,setShift]=useState<Coordinates>([0,0])
@@ -192,13 +198,15 @@ function SelectedRouteCard({route,leg,language,names,adopted,close,adopt}:{
       <div><small>{zh?'成本指数':'Cost index'}</small><strong>{cost}</strong>{route.showDelta&&<small>{formatCostMultiplier(route.costMultiplier)}</small>}</div>
     </div>
     {!!route.chokepoints.length&&<div className="route-checkpoints"><small>{zh?'经由咽喉':'Passages'}</small> {route.chokepoints.map(cp=>nodeName(cp,language)).join(' · ')}</div>}
+    {!!route.transfers?.length&&<div className="route-checkpoints"><small>{zh?'换装':'Transfers'}</small> {route.transfers.map((transfer,index)=>
+      <span key={index}>{index>0?' · ':''}{label(transfer.at)} {modeTitle(transfer.fromMode,language)} → {modeTitle(transfer.toMode,language)} ({transfer.dwellDays} {zh?'天':'d'})</span>)}</div>}
     {leg&&<p className="selected-segment">{withDetourEstimate(`${modeTitle(leg.mode,language)} · ${label(leg.from)} → ${label(leg.to)} · ${formatKm(leg.distanceKm)}`,leg,language)}</p>}
     <button className="text-button route-segments-toggle" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
       {expanded?<Minus size={14}/>:<Plus size={14}/>} {zh?'途经节点与分段':'Waypoints and segments'} ({route.legs.length})
     </button>
     {expanded&&<div className="route-segments"><p>{route.nodeSequence.map(label).join(' → ')}</p><ol>{route.legs.map((segment,index)=><li key={index} className={segment===leg?'selected':''}>{withDetourEstimate(
       `${modeTitle(segment.mode,language)} · ${label(segment.from)} → ${label(segment.to)} · ${formatKm(segment.distanceKm)}`,segment,language)}</li>)}</ol></div>}
-    {route.compareGroup==='disrupted'&&<button className={`button ${adopted?'adopted':'primary'}`} onClick={adopt} title={adopted?t('undoAdopt'):undefined}>
+    {adopt&&<button className={`button ${adopted?'adopted':'primary'}`} onClick={adopt} title={adopted?t('undoAdopt'):undefined}>
       {adopted?<Check size={14}/>:<ArrowRight size={14}/>} {t(adopted?'routeAdopted':'adopt')}</button>}
   </article>
 }

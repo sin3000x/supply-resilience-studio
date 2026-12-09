@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { Coordinates, Language } from '../types'
-import { segmentsInsideRings } from '../map/map-geometry'
-import { spaceRings, unwrapMxs } from '../map/mercator'
-import { routeSignature } from '../map/compare-model'
-import type { AirspaceGeometry, CompareData, GraphLayer, GraphLayers, GraphNode, Leg, NamedNode, Route, RouteQuery, RoutingMode, WorldGeometry } from '../map/types'
+import type { Language } from '../types'
+import type { CompareData, GraphLayer, GraphLayers, GraphNode, NamedNode, RouteQuery, WorldGeometry } from '../map/types'
 
 export interface MultimodalProvider {
   world(): Promise<WorldGeometry>
@@ -11,17 +8,6 @@ export interface MultimodalProvider {
   layer<K extends GraphLayer>(layer: K): Promise<GraphLayers[K]>
   compare(query: RouteQuery): Promise<CompareData>
 }
-
-interface RouteIndex { routeFiles: Record<string, string>; coupled: Record<string, string[]> }
-interface StoredComparison {
-  avoid: string[]
-  baseline: number[]
-  affected: number[]
-  alternatives: number[]
-  landSubstitutions: number[]
-  impactSummary: CompareData['impactSummary']
-}
-interface RouteSnapshot { pool: Route[]; comparisons: Record<string, StoredComparison> }
 
 const resources = new Map<string, Promise<unknown>>()
 function asset<T>(path: string): Promise<T> {
@@ -69,114 +55,40 @@ export function nodeIdMap(nodes: GraphNode[]) {
   }
 }
 
-const routingSpeed: Record<RoutingMode, number> = { sea: 650, air: 9500, 'sea-air': 1100, rail: 920, road: 700 }
-const unitCost: Record<RoutingMode, number> = { sea: .001, air: .014, 'sea-air': .007, rail: .003, road: .005 }
-function haversine([a, b]: Coordinates, [c, d]: Coordinates) {
-  const rad = Math.PI / 180
-  const h = Math.sin((d - b) * rad / 2) ** 2 + Math.cos(b * rad) * Math.cos(d * rad) * Math.sin((c - a) * rad / 2) ** 2
-  return 12742 * Math.asin(Math.sqrt(Math.min(1, h)))
-}
+const routerBase = (import.meta.env.VITE_MULTIMODAL_ROUTER_BASE_URL || '/api/router').replace(/\/+$/, '')
+const pendingComparisons = new Map<string, Promise<CompareData>>()
 
-function estimateLeg(from: GraphNode, to: GraphNode, mode: RoutingMode): Leg {
-  const geometry: Coordinates[] = [[from.lon, from.lat], [to.lon, to.lat]]
-  return { from: from.id, to: to.id, fromName: from.name_en, toName: to.name_en, kind: 'estimate',
-    mode, geometry, distanceKm: Math.round(haversine(geometry[0], geometry[1])) }
-}
+async function fetchComparison(body: string): Promise<CompareData> {
+  const response = await fetch(`${routerBase}/v1/routes/compare`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  }).catch(() => { throw new Error('multimodal-router: network error') })
 
-function estimatedRoute(mode: RoutingMode, stops: GraphNode[], sections: (Route | undefined)[]): Route {
-  const legs = sections.flatMap((route, i) => route?.legs ?? [estimateLeg(stops[i], stops[i + 1], mode)])
-  const nodeSequence = [...new Set(sections.flatMap((route, i) => route?.nodeSequence ?? [stops[i].id, stops[i + 1].id]))]
-  const byId = new Map([...sections.flatMap(route => route?.waypoints ?? []), ...stops].map(node => [node.id, node]))
-  return {
-    routeId: `estimate:${stops.map(node=>node.id).join('>')}|${mode}`,
-    mode, modeled: true, legs, nodeSequence,
-    waypoints: nodeSequence.flatMap(id => byId.get(id) ?? []),
-    chokepoints: [...new Map(sections.flatMap(route => route?.chokepoints ?? []).map(cp => [cp.id, cp])).values()],
-    metrics: {
-      distanceKm: legs.reduce((sum, leg)=>sum + leg.distanceKm, 0),
-      transitDays: sections.reduce((sum, route, i)=>sum + (route?.metrics.transitDays ?? legs.find(leg => leg.from === stops[i].id && leg.to === stops[i+1].id)!.distanceKm / routingSpeed[mode] + 1), 0),
-      costIndex: sections.reduce((sum, route, i)=>sum + (route?.metrics.costIndex ?? legs.find(leg => leg.from === stops[i].id && leg.to === stops[i+1].id)!.distanceKm * unitCost[mode] + 1), 0),
-      transferCount: sections.length - 1 + sections.reduce((count, route) => count + (route?.metrics.transferCount ?? 0), 0),
-    },
+  if (!response.ok) {
+    const error = await response.json().catch(() => undefined)
+    throw new Error(`multimodal-router (HTTP ${response.status})${error?.error ? `: ${error.error}` : ''}`)
   }
-}
-
-export function routeBlocked(route: Route, avoid: string[], spaces: AirspaceGeometry[]) {
-  const passages = new Set([...route.nodeSequence, ...route.chokepoints.map(node => node.id), ...route.legs.flatMap(leg => leg.passages ?? [])])
-  return avoid.filter(id => {
-    if (passages.has(id)) return true
-    const space = spaces.find(item => item.id === id)
-    return space && route.legs.some(leg => (leg.mode === 'air' || leg.mode === 'sea-air') && !leg.detouredAround?.includes(id) &&
-      segmentsInsideRings(unwrapMxs(leg.geometry ?? []), spaceRings(space)).length > 0)
-  })
-}
-
-function createStaticProvider(): MultimodalProvider {
-  const readNodes = () => asset<{ nodes: GraphNode[] }>('graph/nodes.json').then(catalog => catalog.nodes)
-  const readLayer = <K extends GraphLayer>(layer: K) => asset<GraphLayers[K]>(`graph/links-${layer}.json`)
-  return {
-    world: () => asset('countries.geojson'),
-    nodes: readNodes,
-    layer: readLayer,
-    async compare(query) {
-      const index = await asset<RouteIndex>('index.json')
-      const modeSet = new Set<string>(query.modes)
-      const matchesMode = (route: Route) => modeSet.has(route.mode)
-      const snapshot = (a: string, b: string) => {
-        const file = index.routeFiles[`${a}>${b}`]
-        return file ? asset<RouteSnapshot>(file) : Promise.resolve(undefined)
-      }
-      const expand = (stored: RouteSnapshot, indices: number[]) => indices.map(i => stored.pool[i]).filter(matchesMode)
-      const direct = !query.avoid.length && !query.via.length ? await snapshot(query.from, query.to) : undefined
-      if (direct) {
-        const base = direct.comparisons['']
-        return { avoid: [], baseline: expand(direct, base.baseline), affected: [],
-          alternatives: expand(direct, base.alternatives), landSubstitutions: expand(direct, base.landSubstitutions), source: 'router' }
-      }
-      const [nodes, spaces] = await Promise.all([readNodes(), query.avoid.length ? readLayer('airspace') : Promise.resolve([])])
-      const ids = nodeIdMap(nodes)
-      const from = ids.router(query.from), to = ids.router(query.to)
-      const avoid = [...new Set(query.avoid.map(ids.router))].sort()
-      const via = query.via.map(ids.router)
-      const byId = new Map(nodes.map(node => [node.id, node]))
-      const stored = await snapshot(from, to)
-      const exact = stored?.comparisons[avoid.join(',')]
-      const effective = [...new Set([...avoid, ...avoid.flatMap(id => index.coupled[id] ?? [])])]
-
-      const endpoints = [byId.get(from), byId.get(to)]
-      const baseline = stored ? expand(stored, stored.comparisons[''].baseline) : from !== to && endpoints.every(Boolean)
-        ? query.modes.map(mode => estimatedRoute(mode, endpoints as GraphNode[], [undefined])) : []
-      const affected = exact && stored ? expand(stored, exact.affected) : baseline.filter(route => routeBlocked(route, effective, spaces).length)
-      const eligible = exact && stored ? expand(stored, [...exact.alternatives, ...exact.landSubstitutions])
-        : [...new Map((stored?.pool.filter(matchesMode) ?? baseline).filter(route =>
-          !routeBlocked(route, effective, spaces).length).map(route => [routeSignature(route), route])).values()]
-      const survivors = !exact ? eligible.sort((a,b) => a.metrics.transitDays - b.metrics.transitDays) : eligible
-      const alternatives = survivors.filter(route => route.mode !== 'road' && route.mode !== 'rail')
-      const landSubstitutions = survivors.filter(route => route.mode === 'road' || route.mode === 'rail')
-      const seaAffected = affected.some(route => route.mode === 'sea')
-      const seaSurvived = survivors.some(route => route.mode === 'sea')
-      const viaRoutes: Route[] = []
-      const stops = [from, ...via, to]
-      if (via.length && new Set(stops).size === stops.length && stops.every(id => byId.has(id))) {
-        const sections = await Promise.all(stops.slice(1).map((id,i) => snapshot(stops[i], id)))
-        for (const mode of query.modes) {
-          const routes = sections.map(section => section?.pool
-            .filter(route => route.mode === mode && !routeBlocked(route, effective, spaces).length)
-            .sort((a,b) => a.metrics.transitDays - b.metrics.transitDays)[0])
-          const route = estimatedRoute(mode, stops.map(id => byId.get(id)!), routes)
-          if (!routeBlocked(route, effective, spaces).length) viaRoutes.push(route)
-        }
-      }
-      return {
-        avoid: exact ? [...new Set([...effective, ...exact.avoid])] : effective, baseline, affected, alternatives, landSubstitutions, via, viaRoutes,
-        source: via.length || !stored ? 'estimated' : exact ? 'router' : 'reference',
-        impactSummary: { seaCutOff: seaAffected && !seaSurvived, seaDetoured: seaAffected && seaSurvived },
-      }
-    },
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('multimodal-router: expected a JSON response')
   }
+  return response.json()
 }
 
-export const multimodalDataService: MultimodalProvider = createStaticProvider()
+export const multimodalDataService: MultimodalProvider = {
+  world: () => asset('countries.geojson'),
+  nodes: () => asset<{ nodes: GraphNode[] }>('graph/nodes.json').then(catalog => catalog.nodes),
+  layer: layer => asset(`graph/links-${layer}.json`),
+  compare({ from, to, modes, avoid, via }) {
+    if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
+    const body = JSON.stringify({ from, to, modes, avoid, via, maxRoutes: 12, includeGeometry: true })
+    const pending = pendingComparisons.get(body)
+    if (pending) return pending
+    const request = fetchComparison(body).finally(() => pendingComparisons.delete(body))
+    pendingComparisons.set(body, request)
+    return request
+  },
+}
 
 export function useMapResource<T>(load: (() => Promise<T>) | undefined) {
   const [result, setResult] = useState<{ load: typeof load; data?: T; error?: string }>()

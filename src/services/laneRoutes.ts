@@ -3,12 +3,7 @@ import { routeSignature } from '../map/compare-model'
 import type { MapRoute } from '../map/canvas-renderer'
 import { routingModes, type GraphNode, type Route } from '../map/types'
 import type { Coordinates, Language, Mode, ReferenceLane, RouteRole } from '../types'
-import { multimodalDataService, nodeIdMap, routeBlocked } from './multimodalDataService'
-
-const kmPerDay: Record<Mode, number> = {
-  sea: 650, air: 9500, rail: 920, road: 700, 'sea-air': 1100, 'sea-land': 650, local: 350,
-}
-const isPassage = (kind: string) => ['chokepoint', 'airspace', 'border', 'rail_border', 'border-crossing'].includes(kind)
+import { multimodalDataService, nodeIdMap } from './multimodalDataService'
 
 export function laneRouteNodes(nodes: GraphNode[]) {
   const ids = nodeIdMap(nodes)
@@ -27,18 +22,12 @@ export function laneRouteNodes(nodes: GraphNode[]) {
 
 type LaneNodes = ReturnType<typeof laneRouteNodes>
 
-function distance([a, b]: Coordinates, [c, d]: Coordinates) {
-  const rad = Math.PI / 180
-  const h = Math.sin((d - b) * rad / 2) ** 2 + Math.cos(b * rad) * Math.cos(d * rad) * Math.sin((c - a) * rad / 2) ** 2
-  return Math.round(12742 * Math.asin(Math.sqrt(Math.min(1, h))))
-}
-
 export function laneEndpoints(lane: ReferenceLane, nodes: LaneNodes) {
   return { from: nodes.router(endpointAnchor(lane.origin)), to: nodes.router(endpointAnchor(lane.destination)) }
 }
 
-export function geographicRoute(route: Route) {
-  return !route.modeled && route.legs.length > 0
+export function geographicRoute(route: MapRoute): route is MapRoute & Route {
+  return Boolean(route.metrics) && !route.modeled && route.legs.length > 0
     && route.legs.every(leg => !leg.detourEstimated && leg.kind !== 'estimate' && (leg.geometry?.length ?? 0) > 1)
 }
 
@@ -47,18 +36,13 @@ export function compareLane(lane: ReferenceLane, nodes: LaneNodes, avoid: string
   return multimodalDataService.compare({ from, to, modes: routingModes, via: [], avoid })
 }
 
-function schematicRoute(mode: Mode, stops: GraphNode[]): Route {
+function catalogSchematic(mode: Mode, stops: GraphNode[]): MapRoute {
   const legs = stops.slice(1).map((to, i) => {
     const from = stops[i]
     const geometry: Coordinates[] = [[from.lon, from.lat], [to.lon, to.lat]]
-    return { kind: 'estimate', mode, from: from.id, to: to.id, geometry, distanceKm: distance(geometry[0], geometry[1]) }
+    return { kind: 'catalog', mode, from: from.id, to: to.id, geometry }
   })
-  const distanceKm = legs.reduce((total, leg) => total + leg.distanceKm, 0)
-  return {
-    routeId: '', mode, legs, nodeSequence: stops.map(node => node.id), waypoints: stops, modeled: true,
-    chokepoints: [...new Map(stops.filter(node => isPassage(node.type)).map(node => [node.id, node])).values()],
-    metrics: { distanceKm, transitDays: distanceKm / kmPerDay[mode], costIndex: 0 },
-  }
+  return { routeId: '', mode, legs, nodeSequence: stops.map(node => node.id), waypoints: stops, modeled: true, chokepoints: [] }
 }
 
 export function catalogRoutes(lane: ReferenceLane, nodes: LaneNodes, candidates: Route[] = []): MapRoute[] {
@@ -78,7 +62,7 @@ export function catalogRoutes(lane: ReferenceLane, nodes: LaneNodes, candidates:
         return ids.length >= 2 && stop === ids.length
       })
       return {
-        ...(matched ?? schematicRoute(mode, stops)),
+        ...(matched ?? catalogSchematic(mode, stops)),
         routeId: `catalog:${lane.id}:${mode}:${path.id}`, laneId: lane.id,
         routeRole: path.role, catalogPathId: path.id,
       }
@@ -95,29 +79,26 @@ export function routeRoleLabel(role: RouteRole, language: Language) {
   return language === 'zh' ? (role === 'primary' ? '主路线' : '备选') : (role === 'primary' ? 'Primary' : 'Alternate')
 }
 
-export function representativePrimary(lane: ReferenceLane, candidates: Route[], matched: MapRoute[], modeFilter: Mode | 'all' = 'all'): MapRoute | undefined {
+export function representativePrimary(lane: ReferenceLane, candidates: Route[], matched: MapRoute[], modeFilter: Mode | 'all' = 'all'): (MapRoute & Route) | undefined {
   for (const [mode, data] of Object.entries(lane.modes)) {
     if ((modeFilter !== 'all' && mode !== modeFilter) || !data.paths.some(path => path.role === 'primary')) continue
-    const exact = matched.find(route => route.mode === mode && route.routeRole === 'primary' && geographicRoute(route))
+    const exact = matched.filter(geographicRoute).find(route => route.mode === mode && route.routeRole === 'primary')
     if (exact) return exact
     const baseline = candidates.find(route => route.mode === mode && geographicRoute(route))
     if (baseline) return withRole(lane, baseline, 'primary')
   }
 }
 
-export function withRole(lane: ReferenceLane, route: Route, role: RouteRole): MapRoute {
+export function withRole(lane: ReferenceLane, route: Route, role: RouteRole): MapRoute & Route {
   return { ...route, routeId: `router:${lane.id}:${role}:${route.routeId}`, laneId: lane.id, routeRole: role }
 }
 
 export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph: GraphNode[], avoided: string[]) {
   const nodes = laneRouteNodes(graph)
-  const spaces = avoided.length ? await multimodalDataService.layer('airspace').catch(() => []) : []
-  const results = await Promise.all(lanes.map(async lane => {
-    const comparison = await compareLane(lane, nodes, avoided).catch(() => undefined)
-    if (!comparison) return []
-    const blocked = [...new Set([...avoided, ...comparison.avoid].map(nodes.router))]
+  const results = await Promise.allSettled(lanes.map(async lane => {
+    const comparison = await compareLane(lane, nodes, avoided)
     const affectedSignatures = new Set(comparison.affected.map(routeSignature))
-    const affected = (route: Route) => affectedSignatures.has(routeSignature(route)) || routeBlocked(route, blocked, spaces).length > 0
+    const affected = (route: Route) => affectedSignatures.has(routeSignature(route))
     const baseline = comparison.baseline.filter(geographicRoute)
     // Prefer a disrupted mode for the representative line when there is one.
     const affectedBaseline = baseline.filter(affected)
@@ -126,8 +107,8 @@ export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph: GraphNod
     if (!primary) return []
     const touchesAvoidance = affected(primary)
     const alternate = touchesAvoidance
-      ? [...comparison.alternatives, ...comparison.landSubstitutions, ...baseline]
-        .filter(route => geographicRoute(route) && !affected(route) && routeSignature(route) !== routeSignature(primary))
+      ? [...comparison.alternatives, ...comparison.landSubstitutions]
+        .filter(route => geographicRoute(route) && routeSignature(route) !== routeSignature(primary))
         .sort((a, b) => Number(b.mode === primary.mode) - Number(a.mode === primary.mode)
           || a.metrics.transitDays - b.metrics.transitDays)[0]
       : undefined
@@ -136,5 +117,8 @@ export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph: GraphNod
       ...alternate ? [{ ...withRole(lane, alternate, 'alternate'), deltaDays: alternate.metrics.transitDays - primary.metrics.transitDays }] : [],
     ]
   }))
-  return results.flat()
+  const loaded = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+  const failure = results.find(result => result.status === 'rejected')
+  if (!loaded.length && failure) throw failure.reason
+  return loaded.flat()
 }

@@ -25,8 +25,8 @@
 - **Language Toggle (`中文` / `EN`)**: Chinese primary by default, preserving standard UN/LOCODE, IATA, anchor IDs, and original English news headlines; top-bar toggle switches all UI chrome, labels, and summaries cleanly between Chinese and English.
 
 ## 3. Real Data Grounding (`supply-network-reference`)
-`scripts/extract-reference.mjs` reads the Router's compiled graph and precomputed lane snapshot. It runs the Router engine locally during sync to generate per-OD geometry and disruption comparisons.
-- `public/data` contains the country GeoJSON, route snapshots, node catalog, and six individually loadable graph layers.
+`scripts/extract-reference.mjs` reads the Router's compiled graph and precomputed lane snapshot. Studio sends route queries to the Router's `POST /v1/routes/compare` endpoint at runtime. The Router supplies network geometry, metrics and avoidance results.
+- `public/data` contains the country GeoJSON, node catalog, and six individually loadable graph layers.
 - `src/data/generated/referenceBundle.json` contains the verified reference projection used for risk exposure and the Stage 2 business ontology.
 - `src/services/multimodalDataService.ts` exposes the provider interface and Router/reference ID mapping.
 - Studio's news sources are configured in `src/data/newsSources.json` and the news snapshot module.

@@ -46,10 +46,10 @@ export function NewLaneForm({ language, nodes, catalog, ids, onAdd }: {
   </form>
 }
 
-export function LaneMaintenancePanel({ lane, savedLane, language, nodes, ids, avoided, change, remove, close, highlight, disabled }: {
+export function LaneMaintenancePanel({ lane, savedLane, language, nodes, ids, avoided, change, remove, close, highlight, disabled, selectedRouteId }: {
   lane: ReferenceLane; savedLane?: ReferenceLane; language: Language; nodes: GraphNode[]; ids: LaneNodes; avoided: string[]
   change: (lane: ReferenceLane) => void; remove: () => void; close: () => void
-  highlight: (mode: Mode, path: ReferencePath) => void; disabled: boolean
+  highlight: (mode: Mode, path: ReferencePath) => void; disabled: boolean; selectedRouteId?: string
 }) {
   const zh = language === 'zh'
   const [mode, setMode] = useState<Mode>('sea')
@@ -113,9 +113,10 @@ export function LaneMaintenancePanel({ lane, savedLane, language, nodes, ids, av
           {data.paths.map(path=>{
             const update=(updated:ReferencePath)=>setPaths(mode,data.paths.map(item=>item.id===path.id?updated:item))
             const nextRole=path.role==='primary'?'alternate':'primary'
-            return <details key={path.id} className="lane-path">
+            const isSelected=selectedRouteId===`catalog:${lane.id}:${mode}:${path.id}`
+            return <details key={path.id} className={`lane-path ${isSelected?'selected':''}`}>
               <summary onClick={()=>highlight(mode,path)}>
-                <i className={`legend-line ${path.role}`}/>{routeRoleLabel(path.role,language)} <span className="muted">{path.id}</span>
+                <i className={`legend-line ${path.role}`} style={{borderColor:`var(--map-${mode})`}}/>{routeRoleLabel(path.role,language)} <span className="muted">{path.id}</span>
               </summary>
               <div className="chip-row">
                 <button className="button" onClick={()=>update({...path,role:nextRole})}>

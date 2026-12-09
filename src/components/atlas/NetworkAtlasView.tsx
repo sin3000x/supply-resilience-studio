@@ -176,6 +176,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
   const existingRoutes:MapRoute[]=visibleRoutes.map(route=>({...route,label:laneLabels.get(route.laneId!),
     emphasis:editedLane?(route.routeId===selectedRouteId?'focus':route.modeled?'context':undefined):'context'}))
   const visibleLanes=new Set(visibleRoutes.map(route=>route.laneId))
+  const visibleModes=laneModes.filter(mode=>visibleRoutes.some(route=>route.mode===mode||route.legs.some(leg=>leg.mode===mode)))
   const laneHubIds=new Set(working.filter(lane=>visibleLanes.has(lane.id)).flatMap(lane=>Object.values(laneEndpoints(lane,ids))))
   const fitPoints=useMemo(()=>visibleRoutes.flatMap(route=>route.legs.flatMap(leg=>leg.geometry??[])),[visibleRoutes])
   const selectableEndpoints=useMemo(()=>nodes.filter(node=>!matches(node,'passage')),[nodes])
@@ -300,15 +301,17 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
         return <>
           <div className="chip-row"><Badge tone="guarded">{routeRoleLabel(route.routeRole??'primary',language)}</Badge><Badge>{modeTitle(route.mode,language)}</Badge>
             {!route.catalogPathId&&route.routeRole==='alternate'&&<Badge>{zh?'路由候选':'Routing candidate'}</Badge>}</div>
-          <p>{Math.round(route.metrics.distanceKm).toLocaleString(language)} km · {route.metrics.transitDays.toFixed(1)} {zh?'天':'d'}{route.modeled&&(zh?' · 锚点示意':' · Anchor schematic')}</p>
+          <p>{route.metrics ? `${Math.round(route.metrics.distanceKm).toLocaleString(language)} km · ${route.metrics.transitDays.toFixed(1)} ${zh?'天':'d'}` : (zh?'锚点示意':'Anchor schematic')}</p>
           {route.chokepoints.length>0&&<p className="map-popup-meta">{zh?'途经咽喉':'Chokepoints'}: {route.chokepoints.map(cp=>nodeName(cp,language)).join(' · ')}</p>}
           {openLane&&lanes.some(lane=>lane.id===laneId)&&<button className="button" onClick={()=>openLane(laneId)}>{zh?'在路径推演中查看':'Open in Route Lab'}</button>}
         </>
       }}>
       <div className="map-legend atlas-route-legend">
-        <span><i className="legend-line primary"/>{zh?'主路线（实线）':'Primary (solid)'}</span>
-        {(editedLane||roleFilter!=='primary')&&<span><i className="legend-line"/>{zh?'备选路线（虚线）':'Alternate (dashed)'}</span>}
-        {editedLane&&focusedRoutes.some(route=>route.modeled)&&<span>{zh?'点线为锚点示意':'Dotted lines show anchors'}</span>}
+        <span><i className="legend-line neutral primary"/>{zh?'主路线（实线）':'Primary (solid)'}</span>
+        {(editedLane||roleFilter!=='primary')&&<span><i className="legend-line neutral"/>{zh?'备选路线（虚线）':'Alternate (dashed)'}</span>}
+        {editedLane&&focusedRoutes.some(route=>route.modeled)&&<span><i className="legend-ring"/>{zh?'锚点示意':'Anchor schematic'}</span>}
+        {visibleModes.length>0&&<span className="legend-sep" aria-hidden="true"/>}
+        {visibleModes.map(mode=><span key={mode}><i className="legend-line primary" style={{borderColor:`var(--map-${mode})`}}/>{modeTitle(mode,language)}</span>)}
       </div>
       {(editedLane?!detailed:showLanes&&!overview)&&catalog?.data&&<div className="atlas-status" role="status">{zh?'正在加载路由轨迹…':'Loading route geometry…'}</div>}
       {(catalog?.error||Object.values(errors).some(Boolean)||!catalog?.data||loading.length>0)&&<div className="atlas-status" role="status">
@@ -338,7 +341,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
       </article>}
     </MultimodalMapCanvas>
     {editedLane&&<LaneMaintenancePanel key={editedLane.id} lane={editedLane} savedLane={lanes.find(lane=>lane.id===editedLane.id)} language={language} nodes={nodes} ids={ids} avoided={avoidedAnchors}
-      disabled={editorDisabled}
+      disabled={editorDisabled} selectedRouteId={selectedRouteId}
       change={lane=>setWorking(working.map(item=>item.id===lane.id?lane:item))}
       remove={()=>{setWorking(working.filter(lane=>lane.id!==editedLane.id));setSelectedLaneId(undefined);setSelectedRouteId(undefined)}}
       close={()=>{setSelectedLaneId(undefined);setSelectedRouteId(undefined)}}

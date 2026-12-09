@@ -1,4 +1,4 @@
-import type { Coordinates, Language } from '../types'
+import type { Coordinates, Language, Mode } from '../types'
 import { airspaceStates } from './airspace-view'
 import { DETOUR_OFFSET_PX, getLegStrokeStyle } from './map-config'
 import { offsetPolyline, ringsLabelPoint, segmentsInsideRings, type MercatorRing } from './map-geometry'
@@ -18,7 +18,10 @@ export interface MapMarker {
   offset?: Coordinates
   node?: GraphNode
 }
-export interface MapRoute extends Route {
+type MapLeg = Omit<Leg, 'distanceKm'> & { distanceKm?: number }
+export interface MapRoute extends Omit<Route<RouteMode>, 'metrics' | 'legs'> {
+  metrics?: Route['metrics']
+  legs: MapLeg[]
   routeRole?: 'primary' | 'alternate'
   catalogPathId?: string
   touchesAvoidance?: boolean
@@ -34,7 +37,7 @@ export interface MapHit {
   title: string
   marker?: MapMarker
   route?: MapRoute
-  leg?: Leg
+  leg?: MapLeg
   cluster?: Coordinates
   shape?: Coordinates[][]
   line?: Coordinates[]
@@ -46,7 +49,7 @@ type MapLink = GraphLink & { path: Path }
 type Marker = MapMarker & { mx: number; my: number; pointPx: Coordinates; radius: number; count?: number }
 type PaintTokens = ReturnType<typeof readMapTokens>
 type PreparedSpace = { item: AirspaceGeometry; rings: MercatorRing[] }
-type PreparedRoute = { route: MapRoute; legs: { leg: Leg; path: Path; blocked: Path[] }[] }
+type PreparedRoute = { route: MapRoute; legs: { leg: MapLeg; path: Path; blocked: Path[] }[] }
 
 export function readMapTokens(canvas: HTMLCanvasElement) {
   const css = getComputedStyle(canvas)
@@ -56,7 +59,7 @@ export function readMapTokens(canvas: HTMLCanvasElement) {
     label: token('text'), mapLabel: token('map-label'), glass: token('map-glass'),
     baseline: token('critical-fill'), emphasis: token('high-fill'), accent: token('primary'), passage: token('high'),
     tones: { critical: token('critical-fill'), high: token('high-fill'), guarded: token('guarded-fill'), good: token('good-fill'), violet: token('violet') },
-    modes: Object.fromEntries(['sea','air','rail','road','sea-land','sea-air','local'].map(mode => [mode,token(`map-${mode}`)])) as Record<RouteMode,string>,
+    modes: Object.fromEntries(['sea','air','rail','road','sea-land','sea-air','local'].map(mode => [mode,token(`map-${mode}`)])) as Record<Mode,string>,
   }
 }
 
@@ -263,17 +266,17 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
     const originWp = route.waypoints.find(w => w.role === 'origin') ?? route.waypoints[0]
     const destWp = route.waypoints.find(w => w.role === 'destination') ?? route.waypoints[route.waypoints.length - 1]
     const routeLabel = route.label ?? (originWp && destWp && originWp.id !== destWp.id ? `${nodeName(originWp, language)} → ${nodeName(destWp, language)}` : undefined)
+    const isDisrupted = route.compareRole === 'baseline-affected' || Boolean(route.touchesAvoidance)
     for (const {leg,path,blocked} of legs) {
       const style = getLegStrokeStyle(route,leg,tokens)
       const isHovered = scene.hovered === route.routeId
-      let widthPx = selected || isHovered ? 3 : route.emphasis === 'context' ? 1 : 1.7
       const alternate = route.routeRole === 'alternate'
-      if (route.routeRole) widthPx += alternate ? -.15 : .4
-      if (route.emphasis === 'focus') widthPx = alternate ? 2.4 : 3
-      ctx.strokeStyle = route.emphasis === 'focus' ? tokens.baseline : route.emphasis === 'highlight' ? tokens.emphasis : style.color
-      ctx.setLineDash(route.modeled ? [2,5] : route.routeRole ? (alternate ? [6,4] : []) : style.dash)
-      ctx.lineWidth = widthPx
-      ctx.globalAlpha = selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (alternate ? .3 : .48) : alternate ? .54 : .74)
+      let widthPx = selected || isHovered ? 3.2 : route.emphasis === 'context' ? 1.15 : 1.7
+      if (route.routeRole) widthPx += alternate ? -.2 : .35
+      if (selected || isHovered) widthPx = alternate ? 2.6 : 3.2
+      const strokeColor = isDisrupted ? tokens.baseline : style.color
+      const dash = route.routeRole ? (alternate ? [6,4] : []) : route.modeled ? [2,5] : style.dash
+      const alpha = selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (alternate ? .34 : .52) : alternate ? .58 : .78)
         : route.emphasis === 'context' ? .38 : .64
       const fromLabel = wpName(leg.from) ?? leg.fromName ?? leg.from
       const toLabel = wpName(leg.to) ?? leg.toName ?? leg.to
@@ -282,15 +285,41 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
         let points = path.points.map(([x,y]) => project(x + shift,y))
         if (leg.detourEstimated) points = offsetPolyline(points,DETOUR_OFFSET_PX)
         if (alternate && !leg.detourEstimated) points = offsetPolyline(points, 3)
+        if (selected || isHovered) {
+          ctx.strokeStyle = tokens.glass
+          ctx.lineWidth = widthPx + 4
+          ctx.setLineDash([])
+          ctx.globalAlpha = .9
+          ctx.beginPath()
+          line(points)
+          ctx.stroke()
+        }
+        ctx.strokeStyle = strokeColor
+        ctx.setLineDash(dash)
+        ctx.lineWidth = widthPx
+        ctx.globalAlpha = alpha
         ctx.beginPath()
         line(points)
         ctx.stroke()
+        if (route.modeled && route.routeRole && (selected || isHovered)) {
+          ctx.setLineDash([])
+          ctx.fillStyle = tokens.glass
+          ctx.strokeStyle = strokeColor
+          ctx.lineWidth = 1.5
+          ctx.globalAlpha = 1
+          for (const [px,py] of points) {
+            ctx.beginPath()
+            ctx.arc(px,py,3,0,Math.PI * 2)
+            ctx.fill()
+            ctx.stroke()
+          }
+        }
         const title = [
           route.routeRole && (alternate ? (language === 'zh' ? '[备选]' : '[Alternate]') : (language === 'zh' ? '[主路线]' : '[Primary]')),
           routeLabel,
           modeTitle(leg.mode,language),
           routeLabel && legPair !== routeLabel ? `(${legPair})` : (!routeLabel ? legPair : ''),
-          `${Math.round(leg.distanceKm).toLocaleString(language)} km`,
+          leg.distanceKm === undefined ? null : `${Math.round(leg.distanceKm).toLocaleString(language)} km`,
         ].filter(Boolean).join(' · ')
         hits.push({id:route.routeId,point:points[0],title,line:points,extent:screenExtent(path,shift),route,leg})
       }

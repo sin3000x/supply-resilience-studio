@@ -83,15 +83,17 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
   })??[]
   const laneChips=routes.filter(route=>route.routeRole==='primary')
   const alternates=new Set(routes.filter(route=>route.routeRole==='alternate').map(route=>route.laneId))
+  const routeModes=(['sea','air','rail','road','sea-air','sea-land'] as const).filter(mode=>routes.some(route=>route.mode===mode||route.legs.some(leg=>leg.mode===mode)))
+  const hasDisrupted=routes.some(route=>route.touchesAvoidance)
   const selectedLane=routes.find(route=>route.routeId===selectedRoute)?.laneId
   const selectedGeometry=routes.filter(route=>route.laneId===selectedLane).flatMap(route=>route.legs.flatMap(leg=>leg.geometry??[]))
   const roleLabel=(route:MapRoute)=>routeRoleLabel(route.routeRole??'primary',language)
-  const routeMetrics=(route:MapRoute)=>[
+  const routeMetrics=(route:MapRoute)=>route.metrics?[
     `${Math.round(route.metrics.distanceKm).toLocaleString(language)} km`,
     `${route.metrics.transitDays.toFixed(1)} ${zh?'天':'d'}`,
     `${zh?'时效变化':'Lead-time change'} ${formatDeltaDays(route.deltaDays,language)}`,
     route.touchesAvoidance ? (zh?'触及避让点':'Touches an avoided anchor') : '',
-  ].filter(Boolean).join(' · ')
+  ].filter(Boolean).join(' · '):''
   const routePassages=(route:MapRoute)=>`${zh?'途经咽喉':'Chokepoints'} · ${route.chokepoints.map(cp=>nodeName(cp,language)).join(' · ')||'—'}`
   const airspaceEvents=useMemo(()=>new Map((loaded.airspace??[]).flatMap(space=>space.refId?[[space.refId,space.id]]:[])),[loaded.airspace])
   const affectedAirspaces=[...new Set(filtered.filter(event=>selectedEventIds.includes(event.id)||event.id===hovered)
@@ -212,7 +214,15 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
                 </details>:<p className="map-popup-meta">{zh?'当前未受已选事件直接影响':'Not directly impacted by selected events'}</p>}
               </>
             }}>
-            <div className="map-legend"><span><i className="legend-dot critical"/>{t('critical')}</span><span><i className="legend-dot high"/>{t('high')}</span><span><i className="legend-diamond"/>{t('chokepoint')}</span><span><i className="legend-line primary"/>{zh?'主路线（实线）':'Primary (solid)'}</span><span><i className="legend-line"/>{zh?'备选路线（虚线）':'Alternate (dashed)'}</span></div>
+            <div className="map-legend">
+              <span><i className="legend-dot critical"/>{t('critical')}</span>
+              <span><i className="legend-dot high"/>{t('high')}</span>
+              <span><i className="legend-diamond"/>{t('chokepoint')}</span>
+              <span><i className="legend-line neutral primary"/>{zh?'主路线（实线）':'Primary (solid)'}</span>
+              <span><i className="legend-line neutral"/>{zh?'备选路线（虚线）':'Alternate (dashed)'}</span>
+              {hasDisrupted&&<span><i className="legend-line primary baseline"/>{zh?'受阻线路':'Disrupted lane'}</span>}
+              {routeModes.map(mode=><span key={mode}><i className="legend-line primary" style={{borderColor:`var(--map-${mode})`}}/>{modeTitle(mode,language)}</span>)}
+            </div>
           </MultimodalMapCanvas>
           <div className="timeline"><div className="timeline-label"><CalendarDays size={14}/><span>{t('timeline')}</span><strong className="tnum">{selectedDate.slice(5).replace('-',' / ')}</strong></div>
             <div className="timeline-control"><input type="range" min={0} max={Math.max(0,timelineDates.length-1)} value={clampedDayIndex} aria-label={t('timeline')} onChange={event=>setDayIndex(Number(event.target.value))}/><div className="timeline-dates">{timelineDates.map((date,index)=><button key={date} onClick={()=>setDayIndex(index)} className={clampedDayIndex===index?'active':''} aria-pressed={clampedDayIndex===index}>{date.slice(5).replace('-','/')}</button>)}</div></div>

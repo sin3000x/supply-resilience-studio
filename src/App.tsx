@@ -10,7 +10,7 @@ import { deriveAvoidanceAnchors, deriveSelectedImpacts, riskIntelligenceService 
 import { mirofishSimulationService } from './services/mirofishSimulationService'
 import { multimodalDataService } from './services/multimodalDataService'
 import { buildCompareModel } from './map/compare-model'
-import { decisionSignature, planKey } from './services/routeDecisions'
+import { decisionSignature, matchesRouteQuery, planKey } from './services/routeDecisions'
 import { routingModes, type CompareRoute, type RouteQuery } from './map/types'
 import { translator } from './i18n'
 import { createId } from './id'
@@ -151,7 +151,7 @@ export default function App() {
     ? current.avoidedAnchors.filter(item=>item!==id) : [...current.avoidedAnchors,id]}))
   const setRouteSelection=(changes:Partial<AppState['routeSelection']>)=>setState(current=>({...current,routeSelection:{...current.routeSelection,...changes}}))
   const adopt=(query:RouteQuery,option:CompareRoute,force=false)=>{
-    if(option.compareGroup!=='disrupted')return
+    if(!matchesRouteQuery(option,query))return
     const lane=planKey(query,state.lanes)
     setState(current=>{
       const adoptedRoutes={...current.adoptedRoutes}
@@ -177,8 +177,9 @@ export default function App() {
       case 'route': {
         const avoid=latest.current.avoidedAnchors
         const query={...action.query,avoid}
-        const comparison=await multimodalDataService.compare(query)
-        const option=buildCompareModel(comparison).disruptedRoutes.find(route=>decisionSignature(route)===action.option)
+        const comparison=await multimodalDataService.compare(query).catch(()=>undefined)
+        if(!comparison)return false
+        const option=buildCompareModel(comparison).disruptedRoutes.find(route=>matchesRouteQuery(route,query)&&decisionSignature(route)===action.option)
         if(!option||latest.current.avoidedAnchors!==avoid)return false
         adopt(query,option,true)
         go(3)
