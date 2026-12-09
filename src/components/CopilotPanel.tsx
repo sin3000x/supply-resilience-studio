@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownRight, ArrowRight, AtSign, BrainCircuit, ChevronDown, Send, Sparkles, X } from 'lucide-react'
-import { computeResilience, laneById, strategies, uniqueLanes } from '../data/demoScenario'
+import { computeResilience, strategies, uniqueLanes } from '../data/demoScenario'
 import { multimodalDataService } from '../services/multimodalDataService'
 import { currentRouteQuery, decisionSignature, planLabel, routeTitle } from '../services/routeDecisions'
 import { buildCompareModel, formatCostMultiplier, formatDeltaDays } from '../map/compare-model'
@@ -23,7 +23,7 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
   const impacted=uniqueLanes(deriveSelectedImpacts(state.events,state.selectedEventIds))
   const branch=activeBranch(state.simulation,state.branchId)
   const mentioned=question.match(/@([\w:-]+)/g)?.map(match=>match.slice(1))??[]
-  const mentionedLane=mentioned.find(id=>id in laneById)
+  const mentionedLane=mentioned.find(id=>state.lanes.some(lane=>lane.id===id))
   const mentionedEvent=state.events.find(event=>mentioned.includes(event.id))
   const lane=mentionedLane??state.laneId
   const action=(id:string,label:Localized,act:CopilotAction)=>({id,label:label[lang],action:act})
@@ -72,8 +72,8 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
       atRisk.length?`Warehouses to watch: ${atRisk.map(w=>`${w.warehouse.en} (${inventoryLabels[w.level].en})`).join(', ')}.`:'Every warehouse has a healthy inventory level in this branch.',
     ),actions:[next(3)],entities:atRisk.flatMap(w=>w.inventoryAnchor?[w.inventoryAnchor]:[])},
     routes:{answer:best&&title?pair(
-      `${planLabel(query,'zh')} 当前最快的可用方案是 ${title.zh}，预计 ${best.metrics.transitDays.toFixed(1)} 天，时效变化 ${formatDeltaDays(best.deltaDays,'zh')}，成本比 ${formatCostMultiplier(best.costMultiplier)}。${best.modeled?'此线路为估算。':''}`,
-      `The fastest available option for ${planLabel(query,'en')} is ${title.en} at ${best.metrics.transitDays.toFixed(1)} days. Lead-time change ${formatDeltaDays(best.deltaDays,'en')}, cost ratio ${formatCostMultiplier(best.costMultiplier)}.${best.modeled?' This route is estimated.':''}`,
+      `${planLabel(query,'zh',state.lanes)} 当前最快的可用方案是 ${title.zh}，预计 ${best.metrics.transitDays.toFixed(1)} 天，时效变化 ${formatDeltaDays(best.deltaDays,'zh')}，成本比 ${formatCostMultiplier(best.costMultiplier)}。${best.modeled?'此线路为估算。':''}`,
+      `The fastest available option for ${planLabel(query,'en',state.lanes)} is ${title.en} at ${best.metrics.transitDays.toFixed(1)} days. Lead-time change ${formatDeltaDays(best.deltaDays,'en')}, cost ratio ${formatCostMultiplier(best.costMultiplier)}.${best.modeled?' This route is estimated.':''}`,
     ):pair('当前避让条件下无可用替代线路。','No alternative satisfies the current avoidance settings.'),actions:adopt?[adopt,next(3)]:[next(3)],entities:[lane]},
     nodes:{answer:pair(`加入${mentionedStrategy.title.zh}后，韧性评分由当前 ${result.afterScore} 变为 ${evaluated.afterScore}，预计 SLA 为 ${evaluated.afterSla}%。`,`With ${mentionedStrategy.title.en}, the resilience score moves from ${result.afterScore} to ${evaluated.afterScore} and estimated SLA is ${evaluated.afterSla}%.`),actions:[node,next(3)],entities:[mentionedStrategy.anchor]},
     brief:{answer:pair(`当前包包含 ${Object.keys(state.adoptedRoutes).length} 条采纳线路和 ${state.strategies.length} 项节点策略。仓网韧性评分为 ${result.afterScore}，季度净收益估算 USD ${result.quarterlyNet.toLocaleString('en-US')}。`,`The package contains ${Object.keys(state.adoptedRoutes).length} adopted routes and ${state.strategies.length} node strategies. Network resilience is ${result.afterScore}, with an estimated net quarterly benefit of US$${result.quarterlyNet.toLocaleString('en-US')}.`),actions:[next(3)],entities:[...Object.keys(state.adoptedRoutes),...strategies.filter(strategy=>state.strategies.includes(strategy.id)).map(strategy=>strategy.anchor)]},

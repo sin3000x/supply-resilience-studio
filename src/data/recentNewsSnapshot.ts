@@ -4,10 +4,9 @@ import { pair } from '../i18n'
 import type { Anchor, Exposure, LaneImpact, Mode, NewsSource, ReferenceLane, RiskEvent, RiskFeedWindow, WatchlistKeyword } from '../types'
 
 const anchors: Record<string, Anchor> = bundle.anchors
-const lanes = bundle.lanes as ReferenceLane[]
 const exposureRank: Record<Exposure, number> = { must: 4, main: 3, shared: 2, alt_only: 1 }
 
-export function computeAnchorImpacts(targets: string[], modes?: Mode[]): LaneImpact[] {
+export function computeAnchorImpacts(lanes: ReferenceLane[], targets: string[], modes?: Mode[]): LaneImpact[] {
   return lanes.flatMap(lane => (Object.entries(lane.modes) as [Mode, NonNullable<ReferenceLane['modes'][Mode]>][]).flatMap(([mode, data]) => {
     if (modes && !modes.includes(mode)) return []
     const best = targets
@@ -161,12 +160,12 @@ const eventSeeds: SnapshotEventSeed[] = [
   },
 ]
 
-export const recentNewsEvents: RiskEvent[] = eventSeeds.map(({ modes, ...seed }) => {
+export const buildRecentNewsEvents = (lanes: ReferenceLane[]): RiskEvent[] => eventSeeds.map(({ modes, ...seed }) => {
   const primary = anchors[seed.anchors[0]]
   return {
     ...seed,
     coordinates: primary?.lon != null && primary.lat != null ? [primary.lon, primary.lat] : [0, 0],
-    lanes: computeAnchorImpacts(seed.anchors, modes),
+    lanes: computeAnchorImpacts(lanes, seed.anchors, modes),
   }
 })
 

@@ -1,6 +1,6 @@
 import bundle from '../data/generated/referenceBundle.json'
-import { buildWatchlistFromEvents, recentNewsEvents, snapshotNewsSources, snapshotWindow } from '../data/recentNewsSnapshot'
-import type { Anchor, Exposure, LaneImpact, Localized, RiskEvent, RiskFeedSnapshot, RiskFeedWindow } from '../types'
+import { buildWatchlistFromEvents, buildRecentNewsEvents, snapshotNewsSources, snapshotWindow } from '../data/recentNewsSnapshot'
+import type { Anchor, Exposure, LaneImpact, Localized, ReferenceLane, RiskEvent, RiskFeedSnapshot, RiskFeedWindow } from '../types'
 
 const anchors: Record<string, Anchor> = bundle.anchors
 const exposureRank: Record<Exposure, number> = { must: 4, main: 3, shared: 2, alt_only: 1 }
@@ -10,23 +10,24 @@ const regionMap = new Map<string, Localized>(
 )
 
 export interface RiskIntelligenceProvider {
-  getSnapshot(): RiskFeedSnapshot
-  fetchFeed(): Promise<RiskFeedSnapshot>
+  getSnapshot(lanes: ReferenceLane[]): RiskFeedSnapshot
+  fetchFeed(lanes: ReferenceLane[]): Promise<RiskFeedSnapshot>
 }
 
 export const snapshotRiskIntelligenceProvider: RiskIntelligenceProvider = {
-  getSnapshot(): RiskFeedSnapshot {
+  getSnapshot(lanes: ReferenceLane[]): RiskFeedSnapshot {
+    const events = buildRecentNewsEvents(lanes)
     return {
-      events: recentNewsEvents,
+      events,
       sources: snapshotNewsSources,
-      watchlist: buildWatchlistFromEvents(recentNewsEvents),
+      watchlist: buildWatchlistFromEvents(events),
       window: snapshotWindow,
       sourceMode: 'snapshot',
     }
   },
-  async fetchFeed(): Promise<RiskFeedSnapshot> {
+  async fetchFeed(lanes: ReferenceLane[]): Promise<RiskFeedSnapshot> {
     // Placeholder for future live backend API integration (e.g., fetch('/api/risk-intelligence/feed')).
-    return this.getSnapshot()
+    return this.getSnapshot(lanes)
   },
 }
 

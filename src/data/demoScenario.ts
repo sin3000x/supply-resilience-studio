@@ -1,12 +1,12 @@
 import bundle from './generated/referenceBundle.json'
-import { recentNewsEvents, snapshotNewsSources, buildWatchlistFromEvents } from './recentNewsSnapshot'
+import { buildRecentNewsEvents, snapshotNewsSources, buildWatchlistFromEvents } from './recentNewsSnapshot'
 import { deriveSelectedImpacts, deriveSignals } from '../services/riskIntelligenceService'
+import { bundledLanes } from '../services/laneCatalogStorage'
 import { pair } from '../i18n'
 import type { Anchor, Channel, Exposure, LaneImpact, NewsSource, NodeStrategy, ReferenceLane, RiskEvent, WarehouseBaseline, WatchlistKeyword } from '../types'
 
 export const anchors: Record<string, Anchor> = bundle.anchors
-export const lanes = bundle.lanes as ReferenceLane[]
-export const laneById = Object.fromEntries(lanes.map(lane => [lane.id, lane]))
+export const lanes = bundledLanes
 export const sites = Object.fromEntries(bundle.sites.map(site => [site.id, site.anchor]))
 export const reference = bundle.meta
 export const avoidanceIds = ['chokepoint:strait-of-hormuz', 'chokepoint:bab-el-mandeb', 'chokepoint:suez-canal', 'airspace:middle-east']
@@ -16,15 +16,19 @@ export const exposureRank: Record<Exposure, number> = {must: 4, main: 3, shared:
 export const stampLabel = (stamp: string) => stamp.slice(5, 16).replace('T', ' ') + ' UTC'
 export const severity = (score: number) => score >= 85 ? 'critical' : score >= 75 ? 'high' : 'guarded'
 
-export const events: RiskEvent[] = recentNewsEvents
+export const events: RiskEvent[] = buildRecentNewsEvents(lanes)
 export const signals = deriveSignals(events)
 export const newsSources: NewsSource[] = snapshotNewsSources
 export const initialWatchlist: WatchlistKeyword[] = buildWatchlistFromEvents(events)
 
 export const topLanes = ['CNSNZ-AEDXB','CNSNZ-SARUH','CNSNZ-NLAMS','HKHKG-GBLON','CNGGZ-TRIST','CNSNZ-EGCAI']
-export const laneLabel = (id: string, lang: 'zh' | 'en') => {
-  const lane = laneById[id]
-  return lane ? [lane.origin,lane.destination].map(site => anchors[sites[site]]?.name[lang] ?? site.split(':')[1]).join(' → ') : id
+export const endpointAnchor = (id: string) => sites[id] ?? id
+export const laneLabel = (id: string, lang: 'zh' | 'en', catalog: ReferenceLane[] = lanes) => {
+  const lane = catalog.find(lane => lane.id === id)
+  return lane ? [lane.origin, lane.destination].map(endpoint => {
+    const anchor = endpointAnchor(endpoint)
+    return anchors[anchor]?.name[lang] ?? anchor
+  }).join(' → ') : id
 }
 export const selectedImpacts = (ids: string[], activeEvents: RiskEvent[] = events) => deriveSelectedImpacts(activeEvents, ids)
 export const uniqueLanes = (items: LaneImpact[]) => [...new Set(items.map(item => item.id))]

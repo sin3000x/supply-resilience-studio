@@ -1,29 +1,29 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Activity, ArrowRight, AudioLines, CalendarDays, ChevronDown, CircleDot, Globe2, Hash, ListFilter, MapPin, Plus, Radio, Search, Settings2, ShieldAlert, Ship, SlidersHorizontal, Waves, Wind, ChartNoAxesCombined, X } from 'lucide-react'
-import { anchors, avoidanceIds, channels, severity, stampLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
+import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
 import { deriveRegionRankings, deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey, formatWindowLabel } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import type { AppState, Channel, NewsSource, RiskEvent, SourceCategory, WatchlistKeyword } from '../../types'
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
 import { MultimodalMapCanvas, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
-import { multimodalDataService, useMapResource } from '../../services/multimodalDataService'
+import { multimodalDataService, nodeName, useMapResource } from '../../services/multimodalDataService'
+import { loadRiskLaneRoutes, routeRoleLabel } from '../../services/laneRoutes'
+import { formatDeltaDays } from '../../map/compare-model'
+import { modeTitle } from '../../map/mode-labels'
 import { layerName, useGraphLayers } from '../atlas/graphLayers'
-import type { GraphLayer, RoutingMode } from '../../map/types'
-import type { Coordinates } from '../../types'
+import type { GraphLayer } from '../../map/types'
+import type { Coordinates, ReferenceLane } from '../../types'
 
 const categories: SourceCategory[] = ['world','regional','trade','shipping','official','weather','market']
 const periods = [{id:'24h',days:1},{id:'3d',days:3},{id:'7d',days:8},{id:'all',days:Infinity}] as const
-const contextModes:RoutingMode[]=['sea','air']
-const loadContextRoutes=()=>Promise.all(topLanes.slice(0,5).map(async id=>{
-  const [from,to]=id.split('-')
-  const comparison=await multimodalDataService.compare({from,to,modes:contextModes,avoid:[],via:[]})
-  return {id,route:comparison.baseline.find(route=>route.mode==='sea')??comparison.baseline[0]}
-}))
-const riskMapExtent:Coordinates[]=[[0,-8],[127,52]]
+const riskMapExtent:Coordinates[]=[[0,-27],[127,47]]
 const iconByChannel = {maritime:Waves,policy:ShieldAlert,weather:Wind,market:ChartNoAxesCombined}
 const channelStyle = {maritime:'guarded',policy:'critical',weather:'high',market:'violet'}
 const markerOffsets: [number,number][] = [[23,-14],[-14,20],[-11,-21],[30,17],[-15,2],[-19,-8]]
-const extraMapHubs = [['city:CNSNZ','CNSNZ',[-3,-5]],['city:NLAMS','NLAMS',[2,-4]],['city:HKHKG','HKHKG',[11,10]]] as const
+const extraMapHubs = ['city:CNSNZ','city:HKHKG','city:CNGGZ','city:AEDXB','city:SARUH','city:NLAMS','city:GBLON','city:TRIST'] as const
+const hubOffsets: Partial<Record<typeof extraMapHubs[number],[number,number]>> = {
+  'city:CNSNZ':[-3,-5],'city:NLAMS':[2,-4],'city:HKHKG':[11,10],
+}
 
 export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWatchlist,openAtlas}:{
   state:AppState;toggleEvent:(id:string)=>void;goNext:()=>void;setSources:(sources:NewsSource[])=>void;setWatchlist:(watchlist:WatchlistKeyword[])=>void;openAtlas:()=>void
@@ -34,7 +34,14 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
   const [enabledLayers,setEnabledLayers]=useState<GraphLayer[]>(['airspace'])
   const [showChokes,setShowChokes]=useState(true)
   const {loaded,errors}=useGraphLayers(enabledLayers)
-  const context=useMapResource(loadContextRoutes)
+  const graph=useMapResource(multimodalDataService.nodes)
+  const contextLoader=useMemo(()=>{
+    if(!graph?.data)return undefined
+    const byId=new Map(state.lanes.map(lane=>[lane.id,lane]))
+    const contextLanes=topLanes.slice(0,5).flatMap(id=>byId.get(id)??[])
+    return ()=>loadRiskLaneRoutes(contextLanes,graph.data!,state.avoidedAnchors)
+  },[graph?.data,state.lanes,state.avoidedAnchors])
+  const context=useMapResource(contextLoader)
   const timelineDates=deriveTimelineDates(feedWindow)
   const [channel,setChannel]=useState<'all'|Channel>('all')
   const [signalsOpen,setSignalsOpen]=useState(false)
@@ -47,6 +54,8 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
   const [showKeyword,setShowKeyword]=useState(false)
   const [activeKeyword,setActiveKeyword]=useState<string|null>(null)
   const [hovered,setHovered]=useState<string|null>(null)
+  const [hoveredLane,setHoveredLane]=useState<string|null>(null)
+  const [selectedRoute,setSelectedRoute]=useState<string|null>(null)
   const [expanded,setExpanded]=useState<string[]>([])
   const clampedDayIndex=Math.min(dayIndex,Math.max(0,timelineDates.length-1))
   const selectedDate=timelineDates[clampedDayIndex]??feedWindow.end
@@ -64,9 +73,25 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
   const selectedVerified=uniqueLanes(deriveSelectedImpacts(events,selectedEventIds).filter(item=>item.verified))
   const activeLanes=new Set(uniqueLanes(deriveSelectedImpacts(events,selectedEventIds)))
   const focusedLanes=new Set(uniqueLanes(events.find(event=>event.id===hovered)?.lanes??[]))
-  const routes:MapRoute[]=context?.data?.flatMap(({id,route})=>route?[{
-    ...route,emphasis:focusedLanes.has(id)?'focus':activeLanes.has(id)?'highlight':'context',
-  }]:[])??[]
+  const routes:MapRoute[]=context?.data?.map(route=>{
+    const id=route.laneId!
+    return {
+      ...route,label:laneLabel(id,language,state.lanes),
+      emphasis:focusedLanes.has(id)||hoveredLane===id||selectedRoute===route.routeId?'focus':route.touchesAvoidance?'highlight':'context',
+    }
+  })??[]
+  const laneChips=routes.filter(route=>route.routeRole==='primary')
+  const alternates=new Set(routes.filter(route=>route.routeRole==='alternate').map(route=>route.laneId))
+  const selectedLane=routes.find(route=>route.routeId===selectedRoute)?.laneId
+  const selectedGeometry=routes.filter(route=>route.laneId===selectedLane).flatMap(route=>route.legs.flatMap(leg=>leg.geometry??[]))
+  const roleLabel=(route:MapRoute)=>routeRoleLabel(route.routeRole??'primary',language)
+  const routeMetrics=(route:MapRoute)=>[
+    `${Math.round(route.metrics.distanceKm).toLocaleString(language)} km`,
+    `${route.metrics.transitDays.toFixed(1)} ${zh?'天':'d'}`,
+    `${zh?'时效变化':'Lead-time change'} ${formatDeltaDays(route.deltaDays,language)}`,
+    route.touchesAvoidance ? (zh?'触及避让点':'Touches an avoided anchor') : '',
+  ].filter(Boolean).join(' · ')
+  const routePassages=(route:MapRoute)=>`${zh?'途经咽喉':'Chokepoints'} · ${route.chokepoints.map(cp=>nodeName(cp,language)).join(' · ')||'—'}`
   const airspaceEvents=useMemo(()=>new Map((loaded.airspace??[]).flatMap(space=>space.refId?[[space.refId,space.id]]:[])),[loaded.airspace])
   const affectedAirspaces=[...new Set(filtered.filter(event=>selectedEventIds.includes(event.id)||event.id===hovered)
     .flatMap(event=>event.anchors.flatMap(id=>airspaceEvents.get(id)??[])))]
@@ -76,7 +101,7 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
   }
   const markers:MapOverlay[] = [
     ...(showChokes?avoidanceIds:[]).filter(id=>id!==avoidanceIds[3]).map(id=>({id,point:[anchors[id].lon,anchors[id].lat] as [number,number],label:anchors[id].name[language],kind:'choke' as const,tone:'high' as const})),
-    ...extraMapHubs.map(([id,short,offset])=>({id,point:[anchors[id].lon,anchors[id].lat] as [number,number],label:anchors[id].name[language],kind:'hub' as const,short,tone:'guarded' as const,offset:[...offset] as [number,number]})),
+    ...extraMapHubs.map(id=>({id,point:[anchors[id].lon,anchors[id].lat] as [number,number],label:anchors[id].name[language],kind:'hub' as const,short:anchors[id].name[language],tone:'guarded' as const,offset:hubOffsets[id]})),
     ...filtered.map((event):MapOverlay=>{
       const index=events.indexOf(event)
       const selected=selectedEventIds.includes(event.id)
@@ -149,12 +174,44 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
             {(['airspace','sea'] as const).map(layer=><label key={layer} className="network-check"><input type="checkbox" checked={enabledLayers.includes(layer)}
               onChange={event=>setEnabledLayers(event.target.checked?[...enabledLayers,layer]:enabledLayers.filter(id=>id!==layer))}/>{layer==='sea'?(zh?'关键航道':'Sea lanes'):layerName(layer,language)}</label>)}
             <label className="network-check"><input type="checkbox" checked={showChokes} onChange={event=>setShowChokes(event.target.checked)}/>{zh?'咽喉节点':'Chokepoints'}</label>
-            {(context?.error||Object.values(errors).some(Boolean))&&<small role="status">{zh?'部分地图数据加载失败':'Some map data failed to load'}</small>}
+            {(graph?.error||context?.error||Object.values(errors).some(Boolean))&&<small role="status">{zh?'部分地图数据加载失败':'Some map data failed to load'}</small>}
           </div>
-          <MultimodalMapCanvas language={language} routes={routes} markers={markers} height={350} fitPoints={riskMapExtent} hoveredId={hovered}
+          {routes.length>0&&<div className="risk-route-strip">
+            <span className="risk-route-label">{zh?'地图线路':'Map lanes'}</span>
+            <div className="chip-row">
+              {laneChips.map(route=><button key={route.laneId} type="button"
+                className={`chip ${route.touchesAvoidance||activeLanes.has(route.laneId!)?'impacted':''}`}
+                aria-pressed={selectedLane===route.laneId}
+                onMouseEnter={()=>setHoveredLane(route.laneId!)}
+                onMouseLeave={()=>setHoveredLane(null)}
+                onClick={()=>setSelectedRoute(selectedLane===route.laneId?null:route.routeId)}>
+                <span>{route.label}</span>
+                {alternates.has(route.laneId)?<small>{zh?'含备选':'Has alternate'}</small>
+                  :(route.touchesAvoidance||activeLanes.has(route.laneId!))&&<small>{zh?'受影响':'Impacted'}</small>}
+              </button>)}
+            </div>
+          </div>}
+          <MultimodalMapCanvas language={language} routes={routes} markers={markers} height={350}
+            fitPoints={selectedGeometry?.length?selectedGeometry:riskMapExtent} fitKey={selectedLane??'risk-context'} hoveredId={hovered}
+            selectedRoute={selectedRoute??undefined} popupRoute={selectedRoute??undefined} onPopupClose={()=>setSelectedRoute(null)}
+            onHit={hit=>{if(hit.route)setSelectedRoute(hit.route.routeId)}}
             onHover={id=>setHovered(events.some(event=>event.id===id)?id:null)} links={{sea:enabledLayers.includes('sea')?loaded.sea:undefined}}
-            spaces={enabledLayers.includes('airspace')?loaded.airspace:undefined} avoid={affectedAirspaces} showSpaces={enabledLayers.includes('airspace')}>
-            <div className="map-legend"><span><i className="legend-dot critical"/>{t('critical')}</span><span><i className="legend-dot high"/>{t('high')}</span><span><i className="legend-diamond"/>{t('chokepoint')}</span><span><i className="legend-line"/>{t('corridorLine')}</span></div>
+            spaces={enabledLayers.includes('airspace')?loaded.airspace:undefined} avoid={affectedAirspaces} showSpaces={enabledLayers.includes('airspace')}
+            renderPopup={hit=>{
+              const route=hit.route
+              const laneId=route?.laneId
+              if(!route||!laneId)return undefined
+              const hittingEvents=filtered.filter(event=>selectedEventIds.includes(event.id)&&event.lanes.some(item=>item.id===laneId&&item.mode===route.mode))
+              return <>
+                <div className="chip-row"><Badge tone="guarded">{roleLabel(route)}</Badge><Badge>{modeTitle(route.mode,language)}</Badge><Badge>{laneId}</Badge></div>
+                <p>{routeMetrics(route)}</p>
+                <p className="map-popup-meta">{routePassages(route)}</p>
+                {hittingEvents.length>0?<details open><summary>{zh?'关联风险事件':'Related risk events'} ({hittingEvents.length})</summary>
+                  {hittingEvents.map(event=><div key={event.id}><small>{event.id}</small><p>{event.title[language]}</p></div>)}
+                </details>:<p className="map-popup-meta">{zh?'当前未受已选事件直接影响':'Not directly impacted by selected events'}</p>}
+              </>
+            }}>
+            <div className="map-legend"><span><i className="legend-dot critical"/>{t('critical')}</span><span><i className="legend-dot high"/>{t('high')}</span><span><i className="legend-diamond"/>{t('chokepoint')}</span><span><i className="legend-line primary"/>{zh?'主路线（实线）':'Primary (solid)'}</span><span><i className="legend-line"/>{zh?'备选路线（虚线）':'Alternate (dashed)'}</span></div>
           </MultimodalMapCanvas>
           <div className="timeline"><div className="timeline-label"><CalendarDays size={14}/><span>{t('timeline')}</span><strong className="tnum">{selectedDate.slice(5).replace('-',' / ')}</strong></div>
             <div className="timeline-control"><input type="range" min={0} max={Math.max(0,timelineDates.length-1)} value={clampedDayIndex} aria-label={t('timeline')} onChange={event=>setDayIndex(Number(event.target.value))}/><div className="timeline-dates">{timelineDates.map((date,index)=><button key={date} onClick={()=>setDayIndex(index)} className={clampedDayIndex===index?'active':''} aria-pressed={clampedDayIndex===index}>{date.slice(5).replace('-','/')}</button>)}</div></div>
@@ -169,7 +226,7 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
             <div className="event-header-title"><ListFilter size={16}/><h2>{t('eventTab')}</h2><span className="event-count tnum">{filtered.length}</span></div>
             <div className="event-header-actions"><button type="button" className="text-button" onClick={()=>setSignalsOpen(true)}><Radio size={14}/>{t('rawSignals')} <span className="tnum">({visibleSignals.length})</span></button><span className="model-note"><CircleDot size={12}/> {t('estimated')}</span></div>
           </div>
-          {filtered.length?<div className="event-grid">{filtered.map(event=><EventCard key={event.id} event={event} language={language} checked={selectedEventIds.includes(event.id)} toggle={()=>toggleEvent(event.id)} expanded={expanded.includes(event.id)} expand={()=>toggleExpanded(event.id)} onHover={setHovered}/>)}</div>:<div className="surface empty">{t('noEvents')}</div>}
+          {filtered.length?<div className="event-grid">{filtered.map(event=><EventCard lanes={state.lanes} key={event.id} event={event} language={language} checked={selectedEventIds.includes(event.id)} toggle={()=>toggleEvent(event.id)} expanded={expanded.includes(event.id)} expand={()=>toggleExpanded(event.id)} onHover={setHovered}/>)}</div>:<div className="surface empty">{t('noEvents')}</div>}
         </section>
       </div>
     </div>
@@ -185,8 +242,8 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
   </div>
 }
 
-function EventCard({event,language,checked,toggle,expanded,expand,onHover}:{
-  event:RiskEvent;language:AppState['language'];checked:boolean;toggle:()=>void;expanded:boolean;expand:()=>void;onHover:(id:string|null)=>void
+function EventCard({event,lanes,language,checked,toggle,expanded,expand,onHover}:{
+  event:RiskEvent;lanes:ReferenceLane[];language:AppState['language'];checked:boolean;toggle:()=>void;expanded:boolean;expand:()=>void;onHover:(id:string|null)=>void
 }) {
   const t=translator(language)
   const Icon=iconByChannel[event.channel]
@@ -196,8 +253,8 @@ function EventCard({event,language,checked,toggle,expanded,expand,onHover}:{
     <div className="event-meta"><label><input type="checkbox" checked={checked} onChange={toggle} aria-label={event.title[language]}/><span className="code">{event.id}</span></label><span className={`event-score tone-${severity(event.score)}`}><i/>{t(severity(event.score))}<b className="tnum">{event.score}</b></span></div>
     <h3>{event.title[language]}</h3><p>{event.summary[language]}</p>
     <div className="event-details"><Badge tone={channelStyle[event.channel]}><Icon size={12}/>{t(event.channel)}</Badge><time className="code">{stampLabel(event.date)}</time></div>
-    <div className="lane-strip"><div><MapPin size={13}/><strong>{t('laneImpact')}</strong><span className="tnum">{laneCount}</span></div><div className="chip-row">{distinct.slice(0,2).map(item=><Badge key={item.id}><span className="code">{item.id}</span><span>{t(item.mode)} · {t(item.exposure)}</span></Badge>)}{laneCount>2&&<Badge>+{laneCount-2}</Badge>}</div></div>
+    <div className="lane-strip"><div><MapPin size={13}/><strong>{t('laneImpact')}</strong><span className="tnum">{laneCount}</span></div><div className="chip-row">{distinct.slice(0,2).map(item=><Badge key={item.id}><span title={item.id}>{laneLabel(item.id,language,lanes)}</span><span>{t(item.mode)} · {t(item.exposure)}</span></Badge>)}{laneCount>2&&<Badge>+{laneCount-2}</Badge>}</div></div>
     <button className="text-button evidence-button" onClick={expand} aria-expanded={expanded}>{t('evidence')} <span className="tnum">{event.evidence.length}</span><ChevronDown size={14} className={expanded?'rotate':''}/></button>
-    {expanded&&<div className="evidence-list">{event.evidence.map(evidence=><div key={evidence.headline}><small>{evidence.source} · {stampLabel(evidence.date)}</small><p>{evidence.headline}</p></div>)}<details><summary>{t('laneImpact')} ({laneCount})</summary><div className="chip-row">{distinct.map(item=><Badge key={item.id}><span className="code">{item.id}</span>{t(item.mode)} · {t(item.exposure)}</Badge>)}</div></details></div>}
+    {expanded&&<div className="evidence-list">{event.evidence.map(evidence=><div key={evidence.headline}><small>{evidence.source} · {stampLabel(evidence.date)}</small><p>{evidence.headline}</p></div>)}<details><summary>{t('laneImpact')} ({laneCount})</summary><div className="chip-row">{distinct.map(item=><Badge key={item.id}><span title={item.id}>{laneLabel(item.id,language,lanes)}</span>{t(item.mode)} · {t(item.exposure)}</Badge>)}</div></details></div>}
   </article>
 }

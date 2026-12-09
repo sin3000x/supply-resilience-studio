@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, FileText, Globe2, Grip, Minus, Plus, Route as RouteIcon, Shield, X } from 'lucide-react'
-import { anchors, laneById, laneLabel, lanes, topLanes, uniqueLanes } from '../../data/demoScenario'
+import { anchors, laneLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
 import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
 import { multimodalDataService, nodeIdMap, nodeName, useMapResource } from '../../services/multimodalDataService'
 import { currentRouteQuery, decisionSignature, planKey, planLabel, routeTitle } from '../../services/routeDecisions'
@@ -36,7 +36,7 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
   const nodes=catalog?.data??empty
   const ids=useMemo(()=>nodeIdMap(nodes),[nodes])
   const byId=useMemo(()=>new Map(nodes.map(node=>[node.id,node])),[nodes])
-  const query=useMemo(()=>currentRouteQuery(state),[state.laneId,state.routeSelection,state.avoidedAnchors])
+  const query=useMemo(()=>currentRouteQuery(state),[state.lanes,state.laneId,state.routeSelection,state.avoidedAnchors])
   const fetchComparison=useCallback(()=>multimodalDataService.compare(query),[query])
   const comparison=useMapResource(fetchComparison)
   const model=useMemo(()=>comparison?.data?buildCompareModel(comparison.data):undefined,[comparison?.data])
@@ -47,7 +47,7 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
   const [viaOpen,setViaOpen]=useState(false)
   const [avoidType,setAvoidType]=useState<AvoidType>('all')
   const [hideCard,setHideCard]=useState(false)
-  const current=planKey(query)
+  const current=planKey(query,state.lanes)
   const viewKey=`${query.from}/${query.to}/${query.via.join('/')}`
   const shown=model?.getRoutes(layer)??empty
   const matchingVia=query.via.length?shown.filter(route=>route.compareRole==='via'):[]
@@ -71,7 +71,7 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
   const avoidedNames=useMemo(()=>new Map(nodes.map(node=>[node.id,nodeName(node,language)])),[nodes,language])
   const routeAvoid=comparison?.data?.avoid??avoided
   const blockedSet=new Set(routeAvoid)
-  const priority=[...new Set([...uniqueLanes(deriveSelectedImpacts(state.events,state.selectedEventIds)),...topLanes])].filter(id=>laneById[id])
+  const priority=[...new Set([...uniqueLanes(deriveSelectedImpacts(state.events,state.selectedEventIds)),...topLanes])].filter(id=>state.lanes.some(lane=>lane.id===id))
   const routeMarkers:MapOverlay[]=(selected?.waypoints??[]).map(waypoint=>({
     id:waypoint.id,point:[waypoint.lon,waypoint.lat],label:nodeName(waypoint,language),
     short:['origin','destination','via'].includes(waypoint.role??'')?nodeName(waypoint,language):waypoint.id,
@@ -88,8 +88,8 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
       <section className="side-section"><h2><RouteIcon size={15}/>{t('odLane')}</h2>
         <select aria-label={zh?'高危 OD 快捷切换':'Priority OD pairs'} value={state.routeSelection.from||state.routeSelection.to?'':state.laneId} onChange={event=>event.target.value&&setLane(event.target.value)}>
           <option value="" disabled>{zh?'自定义起终点':'Custom origin and destination'}</option>
-          <optgroup label={t('laneImpact')}>{priority.map(id=><option value={id} key={id}>{laneLabel(id,language)}</option>)}</optgroup>
-          <optgroup label={t('all')}>{lanes.filter(lane=>!priority.includes(lane.id)).map(lane=><option value={lane.id} key={lane.id}>{laneLabel(lane.id,language)}</option>)}</optgroup>
+          <optgroup label={t('laneImpact')}>{priority.map(id=><option value={id} key={id}>{laneLabel(id,language,state.lanes)}</option>)}</optgroup>
+          <optgroup label={t('all')}>{state.lanes.filter(lane=>!priority.includes(lane.id)).map(lane=><option value={lane.id} key={lane.id}>{laneLabel(lane.id,language,state.lanes)}</option>)}</optgroup>
         </select>
         <label className="route-field-label">{zh?'起点':'Origin'}</label>
         <NodePicker nodes={endpointNodes} language={language} label={zh?'搜索起点':'Search origin'} value={byId.get(ids.router(query.from))} onPick={node=>setRouteSelection({from:node.id,via:query.via.filter(id=>id!==node.id)})}/>
@@ -122,7 +122,7 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
       }}>{(['balanced','fastest','cheapest'] as const).map(value=><option key={value} value={value}>{t(value)}</option>)}</select></section>
     </aside>
     <div className="decision-main">
-      <section className="surface map-card"><div className="section-head"><div className="section-title"><span className="section-icon"><Globe2 size={17}/></span><div><h2>{t('routeMap')}</h2><small>{planLabel(query,language)}</small></div></div>
+      <section className="surface map-card"><div className="section-head"><div className="section-title"><span className="section-icon"><Globe2 size={17}/></span><div><h2>{t('routeMap')}</h2><small>{planLabel(query,language,state.lanes)}</small></div></div>
         {comparison?.data&&<Badge tone={comparison.data.source==='router'?'good':'guarded'}>{
           comparison.data.source==='router'?(zh?'Router 路网快照':'Router network snapshot'):comparison.data.source==='reference'?(zh?'静态候选筛选':'Filtered static candidates'):(zh?'估算路径':'Estimated route')
         }</Badge>}
