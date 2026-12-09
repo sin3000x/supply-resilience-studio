@@ -40,7 +40,10 @@ export function laneApi(): Plugin {
           if (req.headers.origin) {
             let origin: URL
             try { origin = new URL(req.headers.origin) } catch { return error(403, 'origin') }
-            if (origin.host !== req.headers.host || req.headers['sec-fetch-site'] === 'cross-site') {
+            const rawForwardedHost = req.headers['x-forwarded-host']
+            const forwardedHost = (Array.isArray(rawForwardedHost) ? rawForwardedHost[0] : rawForwardedHost)?.split(',')[0]?.trim()
+            const matchesHost = origin.host === req.headers.host || (Boolean(forwardedHost) && origin.host === forwardedHost)
+            if (!matchesHost || req.headers['sec-fetch-site'] === 'cross-site') {
               return error(403, 'origin')
             }
           }
