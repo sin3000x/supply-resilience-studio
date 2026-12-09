@@ -8,6 +8,7 @@ import { deriveSelectedImpacts } from '../services/riskIntelligenceService'
 import { activeBranch, formatDelay, inventoryLabels, likelihoodLabels, pressureLabels, simulationTracks } from '../services/simulationContext'
 import { nodeScenarioBaseline } from '../services/nodeScenarioBaseline'
 import { pair, translator } from '../i18n'
+import { createId } from '../id'
 import type { AppState, CopilotAction, CopilotMessage, Localized, Stage } from '../types'
 import { Badge } from './ui'
 
@@ -80,7 +81,7 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
     context:{answer:pair(`${context.zh} ${branchSummary.zh} 你可以询问具体事件、仓库库存、线路选择或节点策略。`,`${context.en} ${branchSummary.en} Try asking about an event, warehouse stock, route choice or node strategy.`),actions:state.stage===1?[next(2)]:[next(3)],entities:[lane]},
   }
   const outcome=outcomes[topic as keyof typeof outcomes]??outcomes.context
-  return {id:crypto.randomUUID(),role:'assistant',text:outcome.answer[lang],
+  return {id:createId(),role:'assistant',text:outcome.answer[lang],
     trace:pair(`读取阶段、${selected.length} 个事件、当前分支与 ${state.avoidedAnchors.length} 个避让点，并核对情景模型。`,`Loaded the active stage, ${selected.length} selected events, the selected branch and ${state.avoidedAnchors.length} avoidance settings. Evaluated the local scenario model.`)[lang],
     entities:outcome.entities,actions:outcome.actions}
 }

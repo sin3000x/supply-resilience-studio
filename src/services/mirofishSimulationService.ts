@@ -1,6 +1,7 @@
 import { demoOntology, demoPersonas } from '../data/mirofishDemo'
 import { fir, hormuz, mandeb, suez } from '../data/demoScenario'
 import { pair as p } from '../i18n'
+import { createId } from '../id'
 import type {
   AgentPersona, AgentStance, CostPressure, Likelihood, Localized, OntologyGraph, RiskEvent,
   SimulationBranch, SimulationResult, SimulationRound, SimulationTrack, WarehouseImpact,
@@ -235,7 +236,7 @@ export class DemoMirofishProvider implements MirofishSimulationProvider {
       rounds.push({ round, window, title: titles[index], branches })
       onProgress?.(round)
     }
-    return { sessionId: crypto.randomUUID(), rounds }
+    return { sessionId: createId(), rounds }
   }
 }
 

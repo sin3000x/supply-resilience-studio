@@ -3,6 +3,7 @@ import { Activity, ArrowRight, AudioLines, CalendarDays, ChevronDown, CircleDot,
 import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
 import { deriveRegionRankings, deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey, formatWindowLabel } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
+import { createId } from '../../id'
 import type { AppState, Channel, NewsSource, RiskEvent, SourceCategory, WatchlistKeyword } from '../../types'
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
 import { MultimodalMapCanvas, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
@@ -123,7 +124,7 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
     if(match){setActiveKeyword(match.id);if(!match.enabled)setWatchlist(watchlist.map(item=>item.id===match.id?{...item,enabled:true}:item))}
     else{
       const eventIds=events.filter(item=>[...Object.values(item.title),...Object.values(item.summary),...item.evidence.map(e=>e.headline)].some(text=>text.toLowerCase().includes(value.toLowerCase()))).map(item=>item.id)
-      const id=crypto.randomUUID()
+      const id=createId()
       setWatchlist([...watchlist,{id,label:pair(value,value),enabled:true,count:eventIds.length,eventIds}])
       setActiveKeyword(id)
     }

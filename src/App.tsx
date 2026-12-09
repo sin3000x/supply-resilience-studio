@@ -13,6 +13,7 @@ import { buildCompareModel } from './map/compare-model'
 import { decisionSignature, planKey } from './services/routeDecisions'
 import { routingModes, type CompareRoute, type RouteQuery } from './map/types'
 import { translator } from './i18n'
+import { createId } from './id'
 import type { AgentPersona, AppState, CopilotAction, ReferenceLane, Stage, Theme } from './types'
 
 const NetworkAtlasView = lazy(() => import('./components/atlas/NetworkAtlasView').then(module => ({ default:module.NetworkAtlasView })))
@@ -161,8 +162,8 @@ export default function App() {
   }
   const toggleStrategy=(id:string)=>patch({strategies:state.strategies.includes(id)?state.strategies.filter(item=>item!==id):[...state.strategies,id]})
   const send=(question:string,intent?:string)=>{
-    const userId=crypto.randomUUID()
-    const replyId=crypto.randomUUID()
+    const userId=createId()
+    const replyId=createId()
     setState(current=>({...current,messages:[...current.messages,{id:userId,role:'user',text:question},{id:replyId,role:'assistant',text:state.language==='zh'?'正在查询…':'Looking up…'}]}))
     void buildCopilotReply(state,question,intent).catch(()=>({
       role:'assistant' as const,text:state.language==='zh'?'路线数据加载失败，请重试。':'Route data could not load. Please try again.',
