@@ -6,8 +6,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const studio = fileURLToPath(new URL('..', import.meta.url));
 const routerRoot = resolve(process.env.MULTIMODAL_ROUTER_DIR || join(studio, '..', 'multimodal-router'));
 const compiled = resolve(process.env.MULTIMODAL_COMPILED_DIR || join(routerRoot, 'data/compiled'));
-const { buildCohortPairsFromRef } =
-  await import(pathToFileURL(join(routerRoot, 'src/lib/supply-ref.mjs')).href);
 const { createRouter, VALID_MODES } = await import(pathToFileURL(join(routerRoot, 'src/engine/router.mjs')).href);
 const output = join(studio, 'public/data');
 const generated = join(studio, 'src/data/generated');
@@ -26,31 +24,33 @@ const referenceDir = referenceCandidates.find(dir => {
 });
 if (!referenceDir) throw new Error(`Set SUPPLY_REF_DIR to the built supply-network-reference v${referenceVersion} directory.`);
 const manifest = readJson(join(referenceDir, 'manifest.json'));
-const routerCountries = join(routerRoot, 'data/supply-network-reference/geo/countries.geojson');
-const countriesFile = existsSync(routerCountries) ? routerCountries : join(referenceDir, 'geo/countries.geojson');
-if (!existsSync(countriesFile)) throw new Error('Missing countries.geojson. Install the reference topology pack.');
-function readReference(file) {
+const laneFile = join(studio, 'src/data/lanes.json');
+function readReferenceBytes(file) {
   const bytes = readFileSync(join(referenceDir, file));
   const expected = manifest.files[file];
   if (expected?.bytes !== bytes.length || expected.sha256 !== createHash('sha256').update(bytes).digest('hex')) {
     throw new Error(`${file} does not match the supply-network-reference manifest`);
   }
-  return JSON.parse(bytes);
+  return bytes;
 }
-const anchors = readReference('anchors.json');
-const lanes = readReference('lanes.json');
-const sites = readReference('sites.json');
-const regions = readReference('regions.json');
+const anchors = JSON.parse(readReferenceBytes('anchors.json'));
+const sites = JSON.parse(readReferenceBytes('sites.json'));
+const regions = JSON.parse(readReferenceBytes('regions.json'));
+const countries = readReferenceBytes('geo/countries.geojson');
+const laneBytes = readFileSync(laneFile);
+const lanes = JSON.parse(laneBytes);
 const localized = (name, id) => ({ zh: name?.zh || name?.en || id, en: name?.en || name?.zh || id });
 
 const hash = createHash('sha256');
-for (const file of [fileURLToPath(import.meta.url), graphFile, snapshotFile, scenarioFile, countriesFile]) {
+for (const file of [fileURLToPath(import.meta.url), graphFile, snapshotFile, scenarioFile]) {
   hash.update(readFileSync(file));
 }
 for (const file of readdirSync(join(routerRoot, 'src'), { recursive: true }).sort()) {
   if (file.endsWith('.mjs')) hash.update(readFileSync(join(routerRoot, 'src', file)));
 }
-hash.update(JSON.stringify([manifest, anchors, lanes, sites, regions]));
+hash.update(countries);
+hash.update(laneBytes);
+hash.update(JSON.stringify([manifest.version, anchors, sites, regions]));
 const revision = hash.digest('hex');
 const indexFile = join(output, 'index.json');
 const bundleFile = join(generated, 'referenceBundle.json');
@@ -87,16 +87,12 @@ function writeAtomic(file, content) {
 writeAtomic(bundleFile, JSON.stringify({
   meta: { source: `supply-network-reference v${manifest.version}`, totalAnchors: anchors.length, totalLanes: lanes.length, verifiedLanes: lanes.filter(lane => lane.basis === 'verified').length },
   anchors: Object.fromEntries(anchors.map(({ id, kind, name, lon, lat, region, codes }) => [id, { id, kind, name: localized(name, id), lon: lon ?? null, lat: lat ?? null, region: region ?? null, codes: codes ?? {} }])),
-  lanes: lanes.map(({ id, origin, destination, basis, modes }) => ({
-    id, origin, destination, basis: basis ?? "reference",
-    modes: Object.fromEntries(Object.entries(modes).map(([mode, { confidence, anchor_exposure, paths }]) =>
-      [mode, { confidence, anchor_exposure, paths: paths.map(({ id, role, anchors }) => ({ id, role, anchors })) }])),
-  })),
+  lanes,
   sites: sites.map(({ id, anchor }) => ({ id, anchor })),
   regions: regions.map(({ id, name }) => ({ id, name: localized(name, id) })),
 }));
 rmSync(join(generated, 'worldGeo.json'), { force: true });
-writeAsset('countries.geojson', readFileSync(countriesFile, 'utf8'));
+writeAsset('countries.geojson', countries.toString('utf8'));
 writeAsset('precomputed.json', snapshot);
 
 const byId = new Map(graph.nodes.map(node => [node.id, node]));
@@ -143,9 +139,13 @@ writeAsset('graph/links-road.json', graph.roadnet.edges.map(({ coords, u, v, dis
 writeAsset('graph/links-fir.json', graph.firs);
 
 const router = createRouter(graph);
+const siteAnchors = new Map(sites.map(site => [site.id, site.anchor]));
 const pairs = [
   ...snapshot.riskRadarSnapshot.lanes,
-  ...buildCohortPairsFromRef(sites, lanes, anchors),
+  ...lanes.map(lane => ({
+    origin_city: siteAnchors.get(lane.origin) ?? lane.origin,
+    dest_city: siteAnchors.get(lane.destination) ?? lane.destination,
+  })),
 ];
 const scenarios = new Map();
 function addScenario(ids) {

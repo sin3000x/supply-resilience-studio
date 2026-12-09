@@ -1,6 +1,6 @@
 import type { Coordinates, Mode } from '../types'
 
-export type RouteMode = Mode | 'local'
+export type RouteMode = Mode
 export type RoutingMode = 'sea' | 'air' | 'sea-air' | 'rail' | 'road'
 export const routingModes: RoutingMode[] = ['sea', 'air', 'sea-air', 'rail', 'road']
 export type CompareRole = 'baseline-affected' | 'baseline' | 'detour' | 'land-sub' | 'via' | 'unchanged'

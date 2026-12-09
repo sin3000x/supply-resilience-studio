@@ -49,7 +49,9 @@ npm run build
 
 ## Map and reference data
 
-`npm run reference:sync` reads the Router's compiled graph and precomputed lane snapshot. The snapshot contains route sequences and totals. During sync, the Router's local engine generates segment geometry and baseline/detour comparisons for its OD cohort and the Studio disruption scenarios. The generator uses the Router's country GeoJSON when available and the shared reference topology as a fallback. The browser loads the resulting static files from `public/data`, one OD or graph layer at a time.
+`npm run reference:sync` reads the Router's compiled graph and precomputed snapshots, then generates baseline and disruption comparisons for the Router cohort and Studio's local lanes. Studio maintains its business lanes in `src/data/lanes.json`. The shared reference pack supplies the anchor, site, region and country data. The browser loads the generated files from `public/data`, one OD or graph layer at a time.
+
+Open Network Atlas to review an OD, edit ordered anchors and path roles, or add candidates from the route comparison. Saving in Vite dev mode writes the catalog and refreshes Risk Intelligence. Run `npm run reference:sync` to regenerate routing snapshots after adding ODs. In a static build, saved edits stay in the current browser and can be exported as `lanes.json`.
 
 Studio uses the verified `supply-network-reference` v1.5.2 data for risk exposure and Stage 2's business ontology. Both `src/data/generated` and `public/data` are generated and Git-ignored. Dev, typecheck, and build run the sync automatically.
 

@@ -4,20 +4,22 @@ export type Language = 'zh' | 'en'
 export type Localized = Record<Language, string>
 export type Theme = 'light' | 'dark' | 'system'
 export type Stage = 1 | 2 | 3
-export type Mode = 'sea' | 'air' | 'rail' | 'road' | 'sea-land' | 'sea-air'
+export type Mode = 'sea' | 'air' | 'rail' | 'road' | 'sea-land' | 'sea-air' | 'local'
 export type Exposure = 'must' | 'main' | 'shared' | 'alt_only'
 export type Channel = 'maritime' | 'policy' | 'weather' | 'market'
 export type SourceCategory = 'world' | 'regional' | 'trade' | 'shipping' | 'official' | 'weather' | 'market'
 export type Coordinates = [number, number]
 
 export interface Anchor { id: string; kind: string; name: Localized; lon: number | null; lat: number | null; region: string | null; codes: Record<string, unknown> }
-export interface ReferencePath { id: string; role: string; anchors: string[] }
+export type RouteRole = 'primary' | 'alternate'
+export interface ReferencePath { id: string; role: RouteRole; anchors: string[] }
+export interface LaneMode { confidence: string; anchor_exposure: Partial<Record<string, Exposure>>; paths: ReferencePath[] }
 export interface ReferenceLane {
   id: string
   origin: string
   destination: string
-  basis: string
-  modes: Partial<Record<Mode, { confidence: string; anchor_exposure: Partial<Record<string, Exposure>>; paths: ReferencePath[] }>>
+  basis: 'verified' | 'reference'
+  modes: Partial<Record<Mode, LaneMode>>
 }
 export interface LaneImpact { id: string; mode: Mode; exposure: Exposure; verified: boolean }
 export interface Evidence { headline: string; source: string; date: string; channel: Channel }
@@ -113,6 +115,7 @@ export interface AppState {
   selectedEventIds: string[]; ontology: OntologyGraph | null; personas: AgentPersona[]; sources: NewsSource[]; watchlist: WatchlistKeyword[]
   simulation: SimulationResult | null; branchId: string; runProgress: number | null; personasDirty: boolean
   simulationStatus: 'loading' | 'ready' | 'error'; simulationError: string | null
+  lanes: ReferenceLane[]
   decisionView: 'routes' | 'nodes'; laneId: string; avoidedAnchors: string[]; adoptedRoutes: Record<string, AdoptedRoute>; strategies: string[]
   routeSelection: Partial<Pick<RouteQuery, 'from' | 'to'>> & Pick<RouteQuery, 'modes' | 'via'>
   messages: CopilotMessage[]
