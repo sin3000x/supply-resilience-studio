@@ -11,11 +11,44 @@ STATE_DIR="$ROOT_DIR/.run"
 PID_FILE="$STATE_DIR/studio.pid"
 LOG_FILE="$STATE_DIR/studio.log"
 
-is_running() {
-  [[ -f "$PID_FILE" ]] || return 1
+read_pid() {
   local pid
-  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+  pid="$(cat "$PID_FILE" 2>/dev/null)" || return 1
+  [[ "$pid" =~ ^([2-9]|[1-9][0-9]+)$ ]] || return 1
+  echo "$pid"
+}
+
+is_running() {
+  local state
+  state="$(ps -o stat= -p "$1")" || return 1
+  [[ -n "$state" && "$state" != *Z* ]]
+}
+
+service_processes() {
+  local pid="$1" tracked="$2"
+  # Include the new service's process group and descendants of legacy npm wrappers.
+  ps -A -o pid= -o ppid= -o pgid= -o stat= | awk -v leader="$pid" -v tracked="$tracked" '
+    BEGIN {
+      split(tracked, pids)
+      for (i in pids) service[pids[i]] = 1
+    }
+    {
+      parent[$1] = $2
+      if ($3 == leader) service[$1] = 1
+      if ($4 !~ /^Z/) live[$1] = 1
+    }
+    END {
+      for (pid in live) {
+        for (ancestor = pid; ancestor > 1 && ancestor in parent; ancestor = parent[ancestor]) {
+          if (ancestor in service) {
+            printf "%s ", pid
+            break
+          }
+        }
+      }
+      print ""
+    }
+  '
 }
 
 print_usage() {
@@ -30,9 +63,17 @@ EOF
 }
 
 start_service() {
-  if is_running; then
-    echo "Supply Resilience Studio is already running (PID $(cat "$PID_FILE"))."
-    return 0
+  local pid processes
+  if pid="$(read_pid)"; then
+    if is_running "$pid"; then
+      echo "Supply Resilience Studio is already running (PID $pid)."
+      return 0
+    fi
+    processes="$(service_processes "$pid" "$pid")"
+    if [[ -n "$processes" ]]; then
+      echo "Processes from the previous service are still running. Run '$0 stop' first." >&2
+      return 1
+    fi
   fi
   rm -f "$PID_FILE"
 
@@ -50,80 +91,92 @@ start_service() {
 
   if [[ "$MODE" == "preview" ]]; then
     npm run build
-    nohup npx vite preview --host "$HOST" --port "$PORT" --strictPort > "$LOG_FILE" 2>&1 < /dev/null &
   else
     npm run reference:sync
-    nohup npx vite --host "$HOST" --port "$PORT" --strictPort > "$LOG_FILE" 2>&1 < /dev/null &
   fi
 
-  local pid=$!
+  # Job control gives the background service its own process group.
+  set -m
+  nohup node "$ROOT_DIR/scripts/serve-studio.mjs" "$MODE" "$HOST" "$PORT" > "$LOG_FILE" 2>&1 < /dev/null &
+  pid=$!
+  set +m
   echo "$pid" > "$PID_FILE"
 
-  local probe_host="$HOST"
-  if [[ "$probe_host" == "0.0.0.0" || "$probe_host" == "::" ]]; then
-    probe_host="127.0.0.1"
+  local url_host="$HOST"
+  if [[ "$url_host" == *:* ]]; then
+    url_host="[$url_host]"
   fi
 
   local i
-  for ((i = 0; i < 16; i++)); do
-    if ! kill -0 "$pid" 2>/dev/null; then
-      echo "Service failed to start. Recent logs:" >&2
-      tail -n 30 "$LOG_FILE" >&2 || true
-      rm -f "$PID_FILE"
-      return 1
-    fi
-    if command -v curl >/dev/null 2>&1; then
-      if curl -fsS -o /dev/null "http://$probe_host:$PORT"; then
-        echo "Started Supply Resilience Studio (PID $pid, mode=$MODE) at http://$HOST:$PORT"
-        echo "Logs: $LOG_FILE"
-        return 0
-      fi
-    elif ((i >= 5)); then
-      echo "Started Supply Resilience Studio (PID $pid, mode=$MODE) at http://$HOST:$PORT"
+  for ((i = 0; i < 30; i++)); do
+    sleep 0.5
+    is_running "$pid" || break
+    if grep -Fxq "Vite is listening (PID $pid)." "$LOG_FILE" && is_running "$pid"; then
+      echo "Started Supply Resilience Studio (PID $pid, mode=$MODE) at http://$url_host:$PORT"
       echo "Logs: $LOG_FILE"
       return 0
     fi
-    sleep 0.5
   done
 
-  echo "Started Supply Resilience Studio (PID $pid, mode=$MODE) at http://$HOST:$PORT (startup still settling)"
-  echo "Logs: $LOG_FILE"
+  if ((i == 30)); then
+    echo "Timed out waiting for Vite to bind to $url_host:$PORT. Recent logs:" >&2
+  else
+    echo "Service failed to start. Recent logs:" >&2
+  fi
+  tail -n 30 "$LOG_FILE" >&2 || true
+  stop_service > /dev/null
+  return 1
 }
 
 stop_service() {
-  if ! is_running; then
+  local pid tracked
+  if pid="$(read_pid)"; then
+    tracked="$(service_processes "$pid" "$pid")"
+  fi
+
+  if [[ -z "${tracked:-}" ]]; then
     rm -f "$PID_FILE"
     echo "Supply Resilience Studio is not running."
     return 0
   fi
 
-  local pid
-  pid="$(cat "$PID_FILE")"
-  pkill -P "$pid" 2>/dev/null || true
-  kill "$pid" 2>/dev/null || true
-
-  local i
-  for ((i = 0; i < 10; i++)); do
-    if ! kill -0 "$pid" 2>/dev/null; then
-      rm -f "$PID_FILE"
-      echo "Stopped Supply Resilience Studio (PID $pid)."
-      return 0
+  local signal processes="$tracked" i
+  local -a targets
+  for signal in TERM KILL; do
+    if kill -0 -- "-$pid" 2>/dev/null; then
+      kill "-$signal" -- "-$pid" 2>/dev/null || true
+    else
+      read -r -a targets <<< "$processes"
+      kill "-$signal" -- "${targets[@]}" 2>/dev/null || true
     fi
-    sleep 0.5
+    for ((i = 0; i < 10; i++)); do
+      sleep 0.5
+      processes="$(service_processes "$pid" "$tracked")"
+      if [[ -z "$processes" ]]; then
+        rm -f "$PID_FILE"
+        echo "Stopped Supply Resilience Studio (PID $pid)."
+        return 0
+      fi
+    done
   done
 
-  pkill -9 -P "$pid" 2>/dev/null || true
-  kill -9 "$pid" 2>/dev/null || true
-  rm -f "$PID_FILE"
-  echo "Stopped Supply Resilience Studio (PID $pid, forced)."
+  echo "Failed to stop all service processes (PIDs $processes)." >&2
+  return 1
 }
 
 status_service() {
-  if is_running; then
-    echo "Running (PID $(cat "$PID_FILE"), log: $LOG_FILE)"
-    return 0
+  local pid processes
+  if pid="$(read_pid)"; then
+    if is_running "$pid"; then
+      echo "Running (PID $pid, log: $LOG_FILE)"
+      return 0
+    fi
+    processes="$(service_processes "$pid" "$pid")"
+    if [[ -n "$processes" ]]; then
+      echo "Service exited but its processes remain (PIDs $processes). Run '$0 stop'." >&2
+      return 1
+    fi
   fi
-  rm -f "$PID_FILE"
   echo "Stopped"
   return 1
 }
