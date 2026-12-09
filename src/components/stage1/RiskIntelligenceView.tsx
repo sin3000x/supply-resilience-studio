@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Activity, ArrowRight, AudioLines, CalendarDays, ChevronDown, CircleDot, Globe2, Hash, ListFilter, MapPin, Plus, Radio, Search, Settings2, ShieldAlert, Ship, SlidersHorizontal, Waves, Wind, ChartNoAxesCombined, X } from 'lucide-react'
 import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
-import { deriveRegionRankings, deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey, formatWindowLabel } from '../../services/riskIntelligenceService'
+import { deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey, formatWindowLabel } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import { createId } from '../../id'
 import type { AppState, Channel, NewsSource, RiskEvent, SourceCategory, WatchlistKeyword } from '../../types'
@@ -68,7 +68,6 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
     return eventDate<=selectedDate&&eventDate>=startDate&&(channel==='all'||event.channel===channel||channel==='maritime'&&event.channel==='policy')&&(!keyword||keyword.eventIds.includes(event.id))
   })
   const currentIds=filtered.map(event=>event.id)
-  const regionRankings=deriveRegionRankings(events,currentIds)
   const enabledSources=new Set(sources.filter(source=>source.enabled).map(source=>source.name))
   const visibleSignals=deriveSignals(events).filter(signal=>currentIds.includes(signal.eventId)&&enabledSources.has(signal.source))
   const selectedVerified=uniqueLanes(deriveSelectedImpacts(events,selectedEventIds).filter(item=>item.verified))
@@ -227,10 +226,6 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
           <div className="timeline"><div className="timeline-label"><CalendarDays size={14}/><span>{t('timeline')}</span><strong className="tnum">{selectedDate.slice(5).replace('-',' / ')}</strong></div>
             <div className="timeline-control"><input type="range" min={0} max={Math.max(0,timelineDates.length-1)} value={clampedDayIndex} aria-label={t('timeline')} onChange={event=>setDayIndex(Number(event.target.value))}/><div className="timeline-dates">{timelineDates.map((date,index)=><button key={date} onClick={()=>setDayIndex(index)} className={clampedDayIndex===index?'active':''} aria-pressed={clampedDayIndex===index}>{date.slice(5).replace('-','/')}</button>)}</div></div>
           </div>
-          {regionRankings.length>0&&<div className="region-strip">
-            <div className="region-strip-label"><ChartNoAxesCombined size={14}/><span>{t('ranking')}</span></div>
-            <div className="region-strip-list">{regionRankings.map((region,index)=><div key={region.id} className="region-chip"><span className="tnum region-rank">{String(index+1).padStart(2,'0')}</span><b>{region.name[language]}</b><div className="meter"><span className={`tone-${severity(region.score)}`} style={{width:region.score+'%'}}/></div><strong className="tnum">{region.score||'–'}</strong><small>{region.laneCount} {t('laneImpact')}</small></div>)}</div>
-          </div>}
         </section>
         <section className="event-section" id="scenario-events">
           <div className="event-header">
