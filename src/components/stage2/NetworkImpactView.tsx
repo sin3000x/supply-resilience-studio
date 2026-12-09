@@ -184,7 +184,7 @@ export function NetworkImpactView({state, go, toggleEvent, run, setBranch, updat
         </div>
         <div className="report-footer">
           <button className="button" disabled={!branch} onClick={() => setOpenReport(true)}><FileText size={15}/>{t('fullReport')}</button>
-          <button className="button primary" onClick={() => go(3)} disabled={!eventStrip.length}>{p('进入决策推演', 'Open Decision Lab')[lang]}<ArrowRight size={15}/></button>
+          <button className="button primary" onClick={() => go(3)} disabled={!eventStrip.length}>{p('进入预案模拟及推演', 'Open Decision Lab')[lang]}<ArrowRight size={15}/></button>
         </div>
       </aside>
     </div>

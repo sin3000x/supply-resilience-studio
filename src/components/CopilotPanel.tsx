@@ -28,7 +28,7 @@ export async function buildCopilotReply(state:AppState, question:string, intent?
   const mentionedEvent=state.events.find(event=>mentioned.includes(event.id))
   const lane=mentionedLane??state.laneId
   const action=(id:string,label:Localized,act:CopilotAction)=>({id,label:label[lang],action:act})
-  const next=(stage:Stage)=>action('stage'+stage,pair(stage===2?'打开影响推演':'打开决策推演',stage===2?'Open impact simulation':'Open Decision Lab'),{type:'stage',stage})
+  const next=(stage:Stage)=>action('stage'+stage,pair(stage===2?'打开网络影响评估':'打开预案模拟及推演',stage===2?'Open impact simulation':'Open Decision Lab'),{type:'stage',stage})
   const run=action('run',pair('重新推演','Run simulation'),{type:'run'})
   const select=action('select',pair('勾选三项核心事件','Select three key events'),{type:'events',ids:state.events.slice(0,3).map(event=>event.id)})
   const mentionedStrategy=strategies.find(strategy=>mentioned.includes(strategy.anchor)||mentioned.includes(strategy.id))??strategies[0]

@@ -1,7 +1,7 @@
 import type { Language, Localized } from './types'
 export const pair = (zh: string, en: string): Localized => ({zh, en})
 const copy = {
-  studio: ['供应链韧性推演中枢','Supply Resilience Studio'], stage1: ['风险洞察','Risk Intelligence'], stage2: ['仓网影响推演','Network Impact'], stage3: ['决策推演','Decision Lab'],
+  studio: ['供应链韧性推演中枢','Supply Resilience Studio'], stage1: ['风险洞察','Risk Intelligence'], stage2: ['网络影响评估','Network Impact'], stage3: ['预案模拟及推演','Decision Lab'],
   eventsSelected: ['事件已选','selected'], adopted: ['方案已采纳','adopted'], select: ['选择','Select'], deselect: ['取消选择','Deselect'],
   light: ['浅色','Light'], dark: ['深色','Dark'], system: ['跟随系统','System'], theme: ['切换主题','Change theme'], language: ['切换语言','Change language'],
   live: ['风险监测','RISK MONITOR'], scenario: ['全球供应链风险态势','Global Supply Chain Risk Overview'], scenarioDescription: ['聚合多源风险信号，自动映射受影响线路，筛选事件进入影响推演。','Aggregate multi-source risk signals, map exposed lanes, and select events for impact simulation.'],
@@ -12,7 +12,7 @@ const copy = {
   situationMap: ['全球态势地图','Global Situation Map'], corridor: ['欧亚主走廊','Eurasia Corridor'], mapRegion: ['全球主干航运与航空走廊','Global shipping & air cargo corridors'], reset: ['重置地图','Reset map'], zoomIn: ['放大','Zoom in'], zoomOut: ['缩小','Zoom out'], pan: ['平移地图','Pan map'],
   critical: ['危急','Critical'], high: ['高风险','High'], guarded: ['警戒','Guarded'], chokepoint: ['关键咽喉','Chokepoint'], corridorLine: ['供应走廊','Supply corridor'], timeline: ['信号时间轴','Signal timeline'], filtered: ['筛选结果','Filtered results'],
   eventTab: ['整合关键事件','Synthesized events'], signalTab: ['多源信号流','Live signals'], rawSignals: ['查看原始信号流','Raw signals'], ranking: ['区域风险排行','Regional risk ranking'], evidence: ['查看证据','View evidence'], laneImpact: ['受影响线路','Impacted lanes'], noEvents: ['当前筛选条件下没有事件。','No events match these filters.'], noSignals: ['当前日期及信号源设置下没有信号。','No signals match this date and source configuration.'], noLanes: ['当前没有受影响线路。','No impacted lanes.'],
-  enterSimulation: ['进入仓网影响推演','Run network impact analysis'], backToEvents: ['返回修改事件','Edit event inputs'], selectedInputs: ['事件输入','Event inputs'], noSelection: ['请选择事件以查看影响。','Select events to calculate impact.'],
+  enterSimulation: ['进入网络影响评估','Run network impact analysis'], backToEvents: ['返回修改事件','Edit event inputs'], selectedInputs: ['事件输入','Event inputs'], noSelection: ['请选择事件以查看影响。','Select events to calculate impact.'],
   simulation: ['推演画布','Simulation'], ontology: ['知识图谱与本体','Ontology'], personas: ['节点人设','Node personas'], run: ['重新推演','Run simulation'], running: ['推演中','Simulating'], rounds: ['轮','rounds'], agents: ['智能体','agents'], ready: ['推演就绪','Simulation ready'], completed: ['已完成','Completed'],
   personasDirty: ['人设已变更，点击重新推演生效。','Personas changed. Run the simulation to apply edits.'],
   inventory: ['库存 DOS','Inventory DOS'], safety: ['安全库存','Safety stock'], exposure: ['暴露度','Exposure'],
