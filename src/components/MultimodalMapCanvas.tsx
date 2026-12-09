@@ -40,6 +40,31 @@ interface Props {
 interface Pointer { point: Coordinates; initial: Coordinates }
 const center = ([x,y]:Coordinates,[u,v]:Coordinates):Coordinates => [(x+u)/2,(y+v)/2]
 
+const nodeTypes: Record<string,[string,string]> = {
+  airport:['机场','Airport'], hub_airport:['航空枢纽','Airport hub'], port:['港口','Port'],
+  ferry_port:['渡轮港','Ferry port'], city:['城市','City'], hub:['枢纽','Hub'],
+  rail_origin:['铁路始发站','Rail terminal'], rail_border:['铁路口岸','Rail border crossing'],
+  border:['边境口岸','Border crossing'], corridor:['运输走廊','Transport corridor'],
+  chokepoint:['航运咽喉','Chokepoint'], airspace:['空域','Airspace'], sea_area:['海域','Sea area'],
+  warehouse:['现有仓','Existing warehouse'], candidate:['备选仓网节点','Candidate warehouse node'],
+}
+const countryNames = {
+  zh:new Intl.DisplayNames(['zh'],{type:'region'}),
+  en:new Intl.DisplayNames(['en'],{type:'region'}),
+}
+
+function MapNodeDetails({node,kind,language}:{node:GraphNode;kind?:MapMarker['kind'];language:Language}) {
+  const zh = language === 'zh'
+  const type = nodeTypes[kind==='warehouse'||kind==='candidate'?kind:node.type]?.[zh?0:1] ?? (zh?'节点':'Node')
+  const country = node.country && (/^[A-Z]{2}$/.test(node.country) ? countryNames[language].of(node.country) : node.country)
+  const location = [country, `${node.lat.toFixed(2)}°, ${node.lon.toFixed(2)}°`].filter(Boolean).join(' · ')
+  return <dl className="map-hover-details">
+    <dt>{zh?'类型':'Type'}</dt><dd>{type}</dd>
+    <dt>{node.code ? (zh?'编码':'Code') : (zh?'标识':'ID')}</dt><dd>{node.code || node.id}</dd>
+    <dt>{zh?'位置':'Location'}</dt><dd>{location}</dd>
+  </dl>
+}
+
 export function MultimodalMapCanvas({
   language, height=400, className='', routes=empty, markers=empty, links, nodes=empty, spaces=empty, fir=empty, showSpaces=false,
   avoid=empty, selectedRoute, popupRoute, onPopupClose, selectedNode, hoveredId, focus, fitPoints, fitKey, children, onHit, onHover, renderPopup,
@@ -71,8 +96,8 @@ export function MultimodalMapCanvas({
   }),[links?.sea,links?.air,links?.land,links?.road])
   const preparedRoutes = useMemo(()=>prepareRoutes(routes,preparedSpaces,avoid),[routes,preparedSpaces,avoid])
   const nodeMarkers = useMemo(()=>nodes.map((node):MapMarker => ({
-    id:node.id, point:[node.lon,node.lat], label:`${nodeName(node,language)} · ${node.code ?? node.id}`,
-    short:nodeName(node,language), kind:'node', node, selected:node.id===selectedNode,
+    id:node.id, point:[node.lon,node.lat], label:nodeName(node,language),
+    kind:'node', node, selected:node.id===selectedNode,
     tone:['chokepoint','airspace','sea_area'].includes(node.type)?'high':node.type.includes('rail')?'good':undefined,
   })),[nodes,language,selectedNode])
 
@@ -320,7 +345,10 @@ export function MultimodalMapCanvas({
     : lastHit?.route?.routeRole ? undefined : lastHit
   const popup=clicked?.content ?? (picked && (!picked.marker || picked.marker.kind==='waypoint') ? renderPopup?.(picked) : undefined)
   const displayName=clicked?.label ?? currentRoute?.label ?? picked?.title
-  const tooltip=hover && !popup ? hover : undefined
+  const tooltip=hover && (!popup || hover.hit.node) ? hover : undefined
+  const tooltipPosition=tooltip && (tooltip.point[1] <= dimensions.current.height/2
+    ? {top:tooltip.point[1]+13}
+    : {bottom:dimensions.current.height-tooltip.point[1]+13})
   return <div ref={frame} className={`multimodal-map ${fullscreen?'map-fullscreen ':''}${className}`} style={{height}}>
     <canvas ref={canvas} tabIndex={0} aria-label={zh?'交互式多式联运地图，方向键平移，加减键缩放':'Interactive multimodal map. Pan with arrows and zoom with plus or minus.'}
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={event=>pointers.current.delete(event.pointerId)}
@@ -332,10 +360,12 @@ export function MultimodalMapCanvas({
       <button className="icon-button" title={fullscreenLabel} aria-label={fullscreenLabel} aria-pressed={fullscreen} onClick={toggleFullscreen}>{fullscreen?<Minimize size={15}/>:<Maximize size={15}/>}</button>
       <span className="map-zoom">{zoom.toFixed(1)}×</span>
     </div>
-    {tooltip&&<div className="map-hover" style={{
-      left:Math.min(Math.max(6,tooltip.point[0]+12),Math.max(6,dimensions.current.width-295)),
-      top:Math.max(5,Math.min(tooltip.point[1]+13,dimensions.current.height-65)),
-    }}>{tooltip.hit.title}</div>}
+    {tooltip&&<div className="map-hover" role="tooltip" style={{
+      left:Math.min(tooltip.point[0]+12,Math.max(6,dimensions.current.width-286)),
+      ...tooltipPosition,
+    }}>{tooltip.hit.node
+      ? <><strong>{tooltip.hit.title}</strong><MapNodeDetails node={tooltip.hit.node} kind={tooltip.hit.marker?.kind} language={language}/></>
+      : tooltip.hit.title}</div>}
     {popup&&<div className="map-popup"><div className="map-popup-title"><strong>{displayName}</strong><button className="icon-button" aria-label={zh?'关闭':'Close'} onClick={closePopup}><X size={14}/></button></div>{popup}</div>}
     {worldResource?.error&&<span className="map-error" role="alert">{zh?'底图加载失败':'Basemap failed to load'} · {worldResource.error}</span>}
     {children}

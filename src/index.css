@@ -505,7 +505,10 @@ small{font-size:13px}
 .map-popup details{margin-bottom:8px}
 .map-zoom{display:block;text-align:center;color:var(--secondary);font-size:13px;font-variant-numeric:tabular-nums;padding:3px 0;border-top:1px solid var(--border)}
 .map-hover,.map-error,.map-route-status,.atlas-status{position:absolute;padding:5px 9px;border-radius:6px;font-size:13px;background:var(--surface);color:var(--text);border:1px solid var(--border-strong)}
-.map-hover{z-index:6;max-width:280px;pointer-events:none;box-shadow:var(--shadow)}
+.map-hover{z-index:6;max-width:min(280px,calc(100% - 12px));pointer-events:none;box-shadow:var(--shadow);overflow-wrap:anywhere}
+.map-hover-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 8px;margin:4px 0 0;font-size:12px}
+.map-hover-details dt{color:var(--secondary)}
+.map-hover-details dd{margin:0}
 .map-route-status,.map-error,.atlas-status{top:11px;left:11px;max-width:calc(100% - 74px)}
 .map-error{z-index:6;top:auto;bottom:50px}
 .map-popup button,.network-node-card button{max-width:100%}

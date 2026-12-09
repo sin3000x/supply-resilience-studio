@@ -76,8 +76,9 @@ export function RouteLab({state,setLane,setRouteSelection,toggleAvoid,adopt,open
   const blockedSet=new Set(routeAvoid)
   const priority=[...new Set([...uniqueLanes(deriveSelectedImpacts(state.events,state.selectedEventIds)),...topLanes])].filter(id=>state.lanes.some(lane=>lane.id===id))
   const routeMarkers:MapOverlay[]=(selected?.waypoints??[]).map(waypoint=>({
-    id:waypoint.id,point:[waypoint.lon,waypoint.lat],label:nodeName(waypoint,language),
-    short:['origin','destination','via'].includes(waypoint.role??'')?nodeName(waypoint,language):waypoint.id,
+    id:waypoint.id,point:[waypoint.lon,waypoint.lat],
+    label:nodeName(byId.get(waypoint.id)??waypoint,language),
+    node:{...byId.get(waypoint.id),...waypoint},
     kind:waypoint.type==='chokepoint'?'choke':'waypoint',tone:blockedSet.has(waypoint.id)?'critical':waypoint.type==='chokepoint'?'high':'guarded',
     selected:['origin','destination','via'].includes(waypoint.role??''),
     content:waypoint.id!==ids.router(query.from)&&waypoint.id!==ids.router(query.to)?<button className="button" onClick={()=>toggleAvoid(ids.reference(waypoint.id))}>

@@ -6,6 +6,7 @@ import { multimodalDataService, useMapResource } from '../../services/multimodal
 import { activeBranch } from '../../services/simulationContext'
 import { nodeScenarioBaseline } from '../../services/nodeScenarioBaseline'
 import { decisionSignature, routeTitle } from '../../services/routeDecisions'
+import { anchorGraphNode } from '../../services/laneRoutes'
 import { pair, translator } from '../../i18n'
 import { formatKm, routeSignature } from '../../map/compare-model'
 import type { CompareRoute, GraphLink, RouteQuery } from '../../map/types'
@@ -76,8 +77,8 @@ export function DecisionLabView({state,setView,setLane,setRouteSelection,toggleA
       corridor:strategy.title[lang],
     }))),[state.strategies,lang])
   const nodeMarkers:MapOverlay[]=[
-    ...warehouses.map((w):MapOverlay=>({id:w.id,point:point(w.anchor),offset:w.anchor==='city:AEDXB'?[-16,-12]:undefined,label:anchors[w.anchor].name[lang],short:w.id.split(':')[1],kind:'warehouse',tone:result.after[w.id]<=w.safetyStock?'critical':result.after[w.id]<w.safetyStock+4?'high':'good',content:<><p>{t('inventory')} <strong className="code">{result.before[w.id]} → {result.after[w.id]} DOS</strong></p><p>{t('safety')} {w.safetyStock} DOS · {t('exposure')} {w.exposure}%</p></>})),
-    ...strategies.map((strategy):MapOverlay=>({id:strategy.id,point:point(strategy.anchor),label:strategy.title[lang],kind:'candidate',tone:'good',selected:state.strategies.includes(strategy.id),content:<><p>{strategy.description[lang]}</p><button className="button" onClick={()=>toggleStrategy(strategy.id)}>{t(state.strategies.includes(strategy.id)?'deselect':'select')}</button></>})),
+    ...warehouses.map((w):MapOverlay=>({id:w.id,point:point(w.anchor),offset:w.anchor==='city:AEDXB'?[-16,-12]:undefined,label:anchors[w.anchor].name[lang],node:anchorGraphNode(anchors[w.anchor]),kind:'warehouse',tone:result.after[w.id]<=w.safetyStock?'critical':result.after[w.id]<w.safetyStock+4?'high':'good',content:<><p>{t('inventory')} <strong className="code">{result.before[w.id]} → {result.after[w.id]} DOS</strong></p><p>{t('safety')} {w.safetyStock} DOS · {t('exposure')} {w.exposure}%</p></>})),
+    ...strategies.map((strategy):MapOverlay=>({id:strategy.id,point:point(strategy.anchor),label:strategy.title[lang],node:anchorGraphNode(anchors[strategy.anchor]),kind:'candidate',tone:'good',selected:state.strategies.includes(strategy.id),content:<><p>{strategy.description[lang]}</p><button className="button" onClick={()=>toggleStrategy(strategy.id)}>{t(state.strategies.includes(strategy.id)?'deselect':'select')}</button></>})),
   ]
   const resilienceMetrics=<div className="resilience-metrics">
     <Metric label={t('resilience')} value={`${result.score} → ${result.afterScore}`} tone="good" icon={<Shield size={16}/>}/>

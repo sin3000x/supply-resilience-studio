@@ -2,8 +2,16 @@ import { anchors, endpointAnchor } from '../data/demoScenario'
 import { routeSignature } from '../map/compare-model'
 import type { MapRoute } from '../map/canvas-renderer'
 import { routingModes, type GraphNode, type Route } from '../map/types'
-import type { Coordinates, Language, Mode, ReferenceLane, RouteRole } from '../types'
+import type { Anchor, Coordinates, Language, Mode, ReferenceLane, RouteRole } from '../types'
 import { multimodalDataService, nodeIdMap } from './multimodalDataService'
+
+export function anchorGraphNode(anchor: Anchor | undefined): GraphNode | undefined {
+  if (!anchor || anchor.lon === null || anchor.lat === null) return
+  const { unlocode, iata } = anchor.codes
+  const code = typeof unlocode === 'string' ? unlocode : typeof iata === 'string' ? iata : undefined
+  return { id: anchor.id, type: anchor.kind, code, lon: anchor.lon, lat: anchor.lat,
+    name_zh: anchor.name.zh, name_en: anchor.name.en }
+}
 
 export function laneRouteNodes(nodes: GraphNode[]) {
   const ids = nodeIdMap(nodes)
@@ -13,9 +21,7 @@ export function laneRouteNodes(nodes: GraphNode[]) {
     if (anchor?.kind === 'country') return
     const node = graph.get(ids.router(id))
     if (node) return node
-    if (anchor && anchor.lon !== null && anchor.lat !== null) {
-      return { id, type: anchor.kind, lon: anchor.lon, lat: anchor.lat, name_zh: anchor.name.zh, name_en: anchor.name.en }
-    }
+    return anchorGraphNode(anchor)
   }
   return { ...ids, point }
 }

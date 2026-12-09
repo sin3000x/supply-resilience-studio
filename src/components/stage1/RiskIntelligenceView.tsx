@@ -8,7 +8,7 @@ import type { AppState, Channel, NewsSource, RiskEvent, SourceCategory, Watchlis
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
 import { MultimodalMapCanvas, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
 import { multimodalDataService, nodeName, useMapResource } from '../../services/multimodalDataService'
-import { loadRiskLaneRoutes, routeRoleLabel } from '../../services/laneRoutes'
+import { anchorGraphNode, loadRiskLaneRoutes, routeRoleLabel } from '../../services/laneRoutes'
 import { formatDeltaDays } from '../../map/compare-model'
 import { modeTitle } from '../../map/mode-labels'
 import { layerName, useGraphLayers } from '../atlas/graphLayers'
@@ -103,8 +103,8 @@ export function RiskIntelligenceView({state,toggleEvent,goNext,setSources,setWat
     if(space&&!affectedAirspaces.includes(space))affectedAirspaces.push(space)
   }
   const markers:MapOverlay[] = [
-    ...(showChokes?avoidanceIds:[]).filter(id=>id!==avoidanceIds[3]).map(id=>({id,point:[anchors[id].lon,anchors[id].lat] as [number,number],label:anchors[id].name[language],kind:'choke' as const,tone:'high' as const})),
-    ...extraMapHubs.map(id=>({id,point:[anchors[id].lon,anchors[id].lat] as [number,number],label:anchors[id].name[language],kind:'hub' as const,short:anchors[id].name[language],tone:'guarded' as const,offset:hubOffsets[id]})),
+    ...(showChokes?avoidanceIds:[]).filter(id=>id!==avoidanceIds[3]).map(id=>({id,point:[anchors[id].lon,anchors[id].lat] as [number,number],label:anchors[id].name[language],node:anchorGraphNode(anchors[id]),kind:'choke' as const,tone:'high' as const})),
+    ...extraMapHubs.map(id=>({id,point:[anchors[id].lon,anchors[id].lat] as [number,number],label:anchors[id].name[language],node:anchorGraphNode(anchors[id]),kind:'hub' as const,tone:'guarded' as const,offset:hubOffsets[id]})),
     ...filtered.map((event):MapOverlay=>{
       const index=events.indexOf(event)
       const selected=selectedEventIds.includes(event.id)

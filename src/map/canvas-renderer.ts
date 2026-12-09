@@ -35,7 +35,8 @@ export interface MapHit {
   id: string
   point: Coordinates
   title: string
-  marker?: MapMarker
+  marker?: MapMarker & { labelBox?: Box }
+  node?: GraphNode
   route?: MapRoute
   leg?: MapLeg
   cluster?: Coordinates
@@ -46,7 +47,7 @@ export interface MapHit {
 }
 type Path = MercatorRing
 type MapLink = GraphLink & { path: Path }
-type Marker = MapMarker & { mx: number; my: number; pointPx: Coordinates; radius: number; count?: number }
+type Marker = MapMarker & { mx: number; my: number; pointPx: Coordinates; radius: number; count?: number; labelBox?: Box }
 type PaintTokens = ReturnType<typeof readMapTokens>
 type PreparedSpace = { item: AirspaceGeometry; rings: MercatorRing[] }
 type PreparedRoute = { route: MapRoute; legs: { leg: MapLeg; path: Path; blocked: Path[] }[] }
@@ -219,7 +220,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
         ctx.textAlign = 'center'
         ctx.fillStyle = state === 'avoided' ? tokens.baseline : tokens.mapLabel
         ctx.fillText(title,...point)
-        if (!isFir) hits.push({id:item.id,point,title,shape:shapes})
+        if (!isFir) hits.push({id:item.id,point,title,shape:shapes,node:{...item,type:'airspace'}})
       }
     }
   }
@@ -359,8 +360,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
   }
   for (const {marker,mx,my,count} of cells.values()) addMarker(marker,mx / count,my / count,count > 1 ? count : undefined)
   for (const marker of scene.markers) addMarker(marker,...toMercator(marker.point))
-  markers.sort((a,b) => Number(a.selected || a.id === scene.hovered) - Number(b.selected || b.id === scene.hovered))
-  for (const marker of markers) {
+  const paintOrder = [...markers].sort((a,b) => Number(a.selected || a.id === scene.hovered) - Number(b.selected || b.id === scene.hovered))
+  for (const marker of paintOrder) {
     const {pointPx:[x,y],radius,count} = marker
     const highlighted = marker.selected || marker.id === scene.hovered
     const color = marker.tone ? tokens.tones[marker.tone] : marker.node?.type === 'airport' ? tokens.modes.air : marker.node?.type === 'port' ? tokens.modes.sea : tokens.accent
@@ -409,7 +410,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       ctx.textBaseline = 'alphabetic'
       const title = language === 'zh' ? `${count} 个节点` : `${count} nodes`
       hits.push({id:`cluster:${marker.mx}:${marker.my}`,title,point:marker.pointPx,cluster:[marker.mx,marker.my],radius:radius+4})
-    } else hits.push({id:marker.id,title:marker.label,point:marker.pointPx,marker,radius:radius+5})
+    } else hits.push({id:marker.id,title:marker.label,point:marker.pointPx,marker,node:marker.node,radius:radius+5})
   }
   drawLabels(ctx,markers,scene)
   return hits
@@ -431,6 +432,7 @@ function placeGraphLabel(item: Marker, w:number, h:number, scene:Scene, placed:B
 function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene) {
   const ordered = [...markers].reverse().filter(marker => !marker.count &&
     (marker.kind !== 'node' || marker.selected || marker.id === scene.hovered || scene.view.zoom >= 3 && marker.node?.featured || scene.view.zoom >= 10))
+    .sort((a,b) => Number(Boolean(b.selected)) - Number(Boolean(a.selected)))
   const placed:Box[] = []
   const markerBoxes = markers.map(({pointPx:[x,y],radius}) => ({x:x-radius,y:y-radius,w:radius*2,h:radius*2}))
   ctx.font = '600 13px system-ui, sans-serif'
@@ -441,6 +443,7 @@ function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene)
     const text = label.length > 38 ? label.slice(0,36)+'…' : label
     const box = placeGraphLabel(marker,ctx.measureText(text).width+10,19,scene,placed,markerBoxes)
     if (!box) continue
+    marker.labelBox = box
     placed.push(box)
     const target = [Math.max(box.x,Math.min(x,box.x+box.w)),Math.max(box.y,Math.min(y,box.y+box.h))] as Coordinates
     const distance = Math.hypot(target[0]-x,target[1]-y)
@@ -477,6 +480,8 @@ export function hitTest(hits:MapHit[], x:number,y:number,radius:number) {
   let distance = radius
   for (let i=hits.length-1;i>=0;i--) {
     const hit=hits[i]
+    const box=hit.marker?.labelBox
+    if (box && x>=box.x && x<=box.x+box.w && y>=box.y && y<=box.y+box.h) return hit
     if (hit.radius && Math.hypot(hit.point[0]-x,hit.point[1]-y) <= hit.radius) return hit
     if (!hit.line) continue
     if (hit.extent) {
