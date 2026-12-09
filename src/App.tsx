@@ -4,6 +4,7 @@ import { RiskIntelligenceView } from './components/stage1/RiskIntelligenceView'
 import { NetworkImpactView } from './components/stage2/NetworkImpactView'
 import { DecisionLabView } from './components/stage3/DecisionLabView'
 import { buildCopilotReply, CopilotPanel } from './components/CopilotPanel'
+import { readBrowserLanes, readProjectLanes } from './services/laneCatalogStorage'
 import { topLanes, uniqueLanes } from './data/demoScenario'
 import { deriveAvoidanceAnchors, deriveSelectedImpacts, riskIntelligenceService } from './services/riskIntelligenceService'
 import { mirofishSimulationService } from './services/mirofishSimulationService'
@@ -12,22 +13,25 @@ import { buildCompareModel } from './map/compare-model'
 import { decisionSignature, planKey } from './services/routeDecisions'
 import { routingModes, type CompareRoute, type RouteQuery } from './map/types'
 import { translator } from './i18n'
-import type { AgentPersona, AppState, CopilotAction, Stage, Theme } from './types'
+import type { AgentPersona, AppState, CopilotAction, ReferenceLane, Stage, Theme } from './types'
 
 const NetworkAtlasView = lazy(() => import('./components/atlas/NetworkAtlasView').then(module => ({ default:module.NetworkAtlasView })))
 const readPreference=(key:string)=>localStorage.getItem('resilflow:'+key)
 function initialState():AppState{
   const savedTheme=readPreference('theme')
-  const feed=riskIntelligenceService.getSnapshot()
+  const lanes=readBrowserLanes()
+  const feed=riskIntelligenceService.getSnapshot(lanes)
   const initialEvents=feed.events.slice(0,2).map(event=>event.id)
   return {stage:1,language:readPreference('language')==='en'?'en':'zh',theme:savedTheme==='light'||savedTheme==='system'?savedTheme:'dark',
     copilotOpen:false,events:feed.events,feedWindow:feed.window,feedSourceMode:feed.sourceMode,
     selectedEventIds:initialEvents,ontology:null,personas:[],sources:feed.sources,watchlist:feed.watchlist,
     simulation:null,branchId:'r3-baseline',runProgress:null,personasDirty:false,simulationStatus:'loading',simulationError:null,
-    decisionView:'routes',routeSelection:{modes:routingModes,via:[]},laneId:topLanes[0],avoidedAnchors:deriveAvoidanceAnchors(feed.events,initialEvents),adoptedRoutes:{},strategies:[],messages:[]}
+    decisionView:'routes',routeSelection:{modes:routingModes,via:[]},lanes,laneId:topLanes.find(id=>lanes.some(lane=>lane.id===id))??lanes[0]?.id??'',avoidedAnchors:deriveAvoidanceAnchors(feed.events,initialEvents),adoptedRoutes:{},strategies:[],messages:[]}
 }
 export default function App() {
   const [state,setState]=useState(initialState)
+  const [laneEtag,setLaneEtag]=useState<string|null>(null)
+  const [catalogLoading,setCatalogLoading]=useState(true)
   const [atlasOpen,setAtlasOpen]=useState(false)
   const [atlasVisited,setAtlasVisited]=useState(false)
   const latest=useRef(state)
@@ -40,6 +44,23 @@ export default function App() {
   const t=translator(state.language)
   const [visited,setVisited]=useState<Stage[]>([1])
   const patch=(values:Partial<AppState>)=>setState(current=>({...current,...values}))
+  const commitLanes=(lanes:ReferenceLane[],etag:string|null)=>{
+    setLaneEtag(etag)
+    const feed=riskIntelligenceService.getSnapshot(lanes)
+    setState(current=>({
+      ...current,lanes,events:feed.events,
+      laneId:lanes.some(lane=>lane.id===current.laneId)?current.laneId:lanes[0]?.id??'',
+    }))
+  }
+  useEffect(()=>{
+    const controller=new AbortController()
+    void readProjectLanes(controller.signal).then(project=>{
+      if(project&&!controller.signal.aborted)commitLanes(project.lanes,project.etag)
+    }).catch(()=>{}).finally(()=>{
+      if(!controller.signal.aborted)setCatalogLoading(false)
+    })
+    return ()=>controller.abort()
+  },[])
   useEffect(()=>{
     const preference=window.matchMedia('(prefers-color-scheme: dark)')
     const apply=()=>{
@@ -130,7 +151,7 @@ export default function App() {
   const setRouteSelection=(changes:Partial<AppState['routeSelection']>)=>setState(current=>({...current,routeSelection:{...current.routeSelection,...changes}}))
   const adopt=(query:RouteQuery,option:CompareRoute,force=false)=>{
     if(option.compareGroup!=='disrupted')return
-    const lane=planKey(query)
+    const lane=planKey(query,state.lanes)
     setState(current=>{
       const adoptedRoutes={...current.adoptedRoutes}
       if(!force&&adoptedRoutes[lane]&&decisionSignature(adoptedRoutes[lane].option)===decisionSignature(option))delete adoptedRoutes[lane]
@@ -173,7 +194,9 @@ export default function App() {
       {visited.includes(2)&&<div hidden={state.stage!==2||atlasOpen}><NetworkImpactView state={state} go={go} toggleEvent={toggleEvent} run={run} setBranch={branchId=>patch({branchId})} updatePersona={updatePersona}/></div>}
       {visited.includes(3)&&<div hidden={state.stage!==3||atlasOpen}><DecisionLabView state={state} setView={decisionView=>patch({decisionView})} setLane={setLane} setRouteSelection={setRouteSelection} toggleAvoid={toggleAvoid} adopt={adopt} toggleStrategy={toggleStrategy}/></div>}
       {atlasVisited&&<div hidden={!atlasOpen}><Suspense fallback={<p role="status">{state.language==='zh'?'正在加载全球航网…':'Loading Network Atlas…'}</p>}>
-        <NetworkAtlasView language={state.language} avoidedAnchors={state.avoidedAnchors} toggleAvoid={toggleAvoid} setEndpoint={(end,id)=>{
+        <NetworkAtlasView language={state.language} lanes={state.lanes} laneEtag={laneEtag} catalogLoading={catalogLoading} onSaveLanes={commitLanes} avoidedAnchors={state.avoidedAnchors} toggleAvoid={toggleAvoid}
+          openLane={laneId=>{setLane(laneId);go(3);patch({decisionView:'routes'})}}
+          setEndpoint={(end,id)=>{
           go(3)
           setRouteSelection({[end]:id})
           patch({decisionView:'routes'})
