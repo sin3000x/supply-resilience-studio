@@ -2,13 +2,14 @@ import { pair } from '../i18n'
 import type { EntityType, Language, Localized, OntologyGraph, OntologyNode, RiskEvent, SimulationResult } from '../types'
 
 export const entityTypeLabels: Record<EntityType, Localized> = {
-  supply: pair('供应中心', 'Supply center'),
-  delivery: pair('交付中心', 'Delivery center'),
+  factory: pair('供应中心', 'Factory'),
+  port: pair('口岸', 'Port'),
+  hub: pair('交付中心', 'Hub'),
   warehouse: pair('仓库', 'Warehouse'),
-  carrier: pair('承运商', 'Carrier'),
-  clearance: pair('清关资源', 'Clearance'),
-  hub: pair('港口与机场', 'Port & airport'),
-  bottleneck: pair('咽喉与空域', 'Chokepoint & FIR'),
+  product: pair('产品', 'Product'),
+  logistics_service: pair('物流服务', 'Logistics Service'),
+  chokepoint: pair('海峡运河', 'Chokepoint'),
+  airspace: pair('空域', 'Airspace'),
 }
 
 export const simulationTracks = {
@@ -22,9 +23,10 @@ export const inventoryLabels = {
   healthy: pair('健康', 'Healthy'), warning: pair('预警', 'Warning'), redline: pair('触及红线', 'At safety floor'),
 }
 export const stanceLabels = {
-  conservative: pair('保守守底线', 'Conservative'),
-  balanced: pair('稳健平衡', 'Balanced'),
-  aggressive: pair('激进抢先手', 'Aggressive'),
+  supportive: pair('积极协同 (supportive)', 'Supportive'),
+  neutral: pair('稳健中立 (neutral)', 'Neutral'),
+  opposing: pair('保守谨慎 (opposing)', 'Opposing'),
+  observer: pair('观察等待 (observer)', 'Observer'),
 }
 export const activeBranch = (result: SimulationResult | null, id: string) =>
   result?.rounds.flatMap(round => round.branches).find(branch => branch.id === id)
@@ -43,19 +45,29 @@ export function networkExposure(graph: OntologyGraph, events: RiskEvent[]) {
   const anchors = new Set(events.flatMap(event => [...event.anchors, ...event.avoidance]))
   const direct = new Set(graph.nodes.filter(node => node.anchors.some(anchor => anchors.has(anchor))).map(node => node.id))
   const affected = new Set(direct)
-  // Exposure runs from the bottleneck back to its operator or hub. Replenishment follows cargo flow.
+  // Exposure runs from chokepoint/airspace back to exposed ports.
   for (const edge of graph.edges) {
     if (edge.type === 'EXPOSED_TO' && direct.has(edge.target)) affected.add(edge.source)
   }
-  const freight = graph.edges.filter(edge => edge.type === 'REPLENISHES' || edge.type === 'TRANSFERS_TO')
+  // Freight flows downstream via SUPPLIES edges.
+  const supplies = graph.edges.filter(edge => edge.type === 'SUPPLIES')
   let changed = true
   while (changed) {
     changed = false
-    for (const edge of freight) {
+    for (const edge of supplies) {
       if (affected.has(edge.source) && !affected.has(edge.target)) {
         affected.add(edge.target)
         changed = true
       }
+    }
+  }
+  // Operational dependencies and stocked products propagate one hop from affected ports/hubs/warehouses.
+  for (const edge of graph.edges) {
+    if ((edge.type === 'DEPENDS_ON' || edge.type === 'OPERATED_BY') && affected.has(edge.source)) {
+      affected.add(edge.target)
+    }
+    if (edge.type === 'STOCKS' && affected.has(edge.source)) {
+      affected.add(edge.target)
     }
   }
   return { direct, affected }

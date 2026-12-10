@@ -43,20 +43,21 @@ const LIGHT_PALETTE: ThemePalette = {
   shell: 0x94a3b8,
   dropLine: 0x94a3b8,
   entity: {
-    supply: 0x059669,
-    delivery: 0x0d9488,
+    factory: 0x059669,
+    port: 0x2563eb,
+    hub: 0x0d9488,
     warehouse: 0xd97706,
-    carrier: 0x4f46e5,
-    clearance: 0x7c3aed,
-    hub: 0x2563eb,
-    bottleneck: 0xe11d48,
+    product: 0x8b5cf6,
+    logistics_service: 0x4f46e5,
+    chokepoint: 0xe11d48,
+    airspace: 0xf43f5e,
   },
   relation: {
-    REPLENISHES: 0x2563eb,
-    TRANSFERS_TO: 0x059669,
-    OPERATES_ON: 0x64748b,
-    CLEARS_AT: 0x6366f1,
-    FALLBACK_FOR: 0xd97706,
+    SUPPLIES: 0x2563eb,
+    STOCKS: 0x8b5cf6,
+    OPERATED_BY: 0x0d9488,
+    DEPENDS_ON: 0x64748b,
+    CONTRACTS: 0x059669,
     EXPOSED_TO: 0xe11d48,
   },
   direct: 0xe11d48,
@@ -73,20 +74,21 @@ const DARK_PALETTE: ThemePalette = {
   shell: 0x3b5278,
   dropLine: 0x475569,
   entity: {
-    supply: 0x34d399,
-    delivery: 0x2dd4bf,
+    factory: 0x34d399,
+    port: 0x38bdf8,
+    hub: 0x2dd4bf,
     warehouse: 0xfbbf24,
-    carrier: 0x818cf8,
-    clearance: 0xa78bfa,
-    hub: 0x38bdf8,
-    bottleneck: 0xfb7185,
+    product: 0xc084fc,
+    logistics_service: 0x818cf8,
+    chokepoint: 0xfb7185,
+    airspace: 0xfda4af,
   },
   relation: {
-    REPLENISHES: 0x60a5fa,
-    TRANSFERS_TO: 0x34d399,
-    OPERATES_ON: 0x94a3b8,
-    CLEARS_AT: 0xa5b4fc,
-    FALLBACK_FOR: 0xfbbf24,
+    SUPPLIES: 0x60a5fa,
+    STOCKS: 0xc084fc,
+    OPERATED_BY: 0x2dd4bf,
+    DEPENDS_ON: 0x94a3b8,
+    CONTRACTS: 0x34d399,
     EXPOSED_TO: 0xfb7185,
   },
   direct: 0xfb7185,
@@ -97,21 +99,22 @@ const DARK_PALETTE: ThemePalette = {
 }
 
 const EDGE_DASH: Partial<Record<RelationType, { dashSize: number; gapSize: number }>> = {
-  TRANSFERS_TO: { dashSize: 1.15, gapSize: 0.55 },
-  OPERATES_ON: { dashSize: 0.28, gapSize: 0.52 },
-  CLEARS_AT: { dashSize: 0.85, gapSize: 0.45 },
-  FALLBACK_FOR: { dashSize: 1.6, gapSize: 0.75 },
+  STOCKS: { dashSize: 0.9, gapSize: 0.45 },
+  OPERATED_BY: { dashSize: 1.2, gapSize: 0.5 },
+  DEPENDS_ON: { dashSize: 0.32, gapSize: 0.5 },
+  CONTRACTS: { dashSize: 1.5, gapSize: 0.65 },
   EXPOSED_TO: { dashSize: 0.48, gapSize: 0.42 },
 }
 
 const LAYER_Y: Record<EntityType, number> = {
-  bottleneck: 4.8,
-  hub: 1.35,
-  supply: 0.65,
-  delivery: 0.65,
-  warehouse: 0.15,
-  carrier: -1.1,
-  clearance: -1.75,
+  airspace: 5.2,
+  chokepoint: 4.5,
+  port: 1.5,
+  factory: 0.7,
+  hub: 0.7,
+  warehouse: 0.1,
+  logistics_service: -1.1,
+  product: -1.8,
 }
 
 const GROUND_Y = -3.1
@@ -144,9 +147,10 @@ function computeLayouts(graph: OntologyGraph, agentNodeIds: Set<string>) {
     const ly = LAYER_Y[node.type]
     layered.set(node.id, new THREE.Vector3(lx, ly, lz))
 
+    const isRiskLayer = node.type === 'chokepoint' || node.type === 'airspace'
     const theta = (u - 0.5) * Math.PI * 1.72 + ((idx % 3) - 1) * 0.1
-    const phi = (0.5 - v) * Math.PI * 0.62 + (node.type === 'bottleneck' ? 0.1 : 0)
-    const radius = node.type === 'bottleneck' || agentNodeIds.has(node.id) ? 14.8 : 13.6
+    const phi = (0.5 - v) * Math.PI * 0.62 + (isRiskLayer ? 0.1 : 0)
+    const radius = isRiskLayer || agentNodeIds.has(node.id) ? 14.8 : 13.6
     const cosPhi = Math.cos(phi)
     sphere.set(
       node.id,
@@ -163,18 +167,19 @@ function computeLayouts(graph: OntologyGraph, agentNodeIds: Set<string>) {
 
 function createNodeGeometry(type: EntityType): THREE.BufferGeometry {
   switch (type) {
-    case 'bottleneck':
+    case 'chokepoint':
+    case 'airspace':
       return new THREE.OctahedronGeometry(0.95, 0)
-    case 'hub':
+    case 'port':
       return new THREE.CylinderGeometry(0.84, 0.84, 0.42, 24)
-    case 'supply':
-    case 'delivery':
+    case 'factory':
+    case 'hub':
       return new THREE.CylinderGeometry(0.82, 0.82, 0.44, 6)
     case 'warehouse':
       return new THREE.BoxGeometry(1.18, 0.56, 1.18)
-    case 'carrier':
+    case 'logistics_service':
       return new THREE.SphereGeometry(0.72, 20, 16)
-    case 'clearance':
+    case 'product':
       return new THREE.CylinderGeometry(0.76, 0.76, 0.34, 4)
   }
 }
@@ -408,7 +413,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
       const mesh = new THREE.Mesh(geo, mat)
       mesh.scale.setScalar(baseScale)
-      if (item.type === 'clearance') mesh.rotation.y = Math.PI / 4
+      if (item.type === 'product') mesh.rotation.y = Math.PI / 4
       mesh.userData.entityId = item.id
       group.add(mesh)
       pickables.push(mesh)
@@ -433,7 +438,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
       let dropLine: THREE.Line | undefined
       let dropMat: THREE.LineBasicMaterial | undefined
-      if (item.type === 'bottleneck') {
+      if (item.type === 'chokepoint' || item.type === 'airspace') {
         const dropGeo = new THREE.BufferGeometry().setFromPoints([
           new THREE.Vector3(0, -0.9, 0),
           new THREE.Vector3(0, GROUND_Y - initPos.y, 0),
@@ -676,7 +681,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       const riskNodes = new Set<string>([...exp.direct, ...exp.affected])
       if (rOnly) {
         for (const e of edgeRecords) {
-          if (e.type === 'FALLBACK_FOR' && (riskNodes.has(e.target) || riskNodes.has(e.source))) {
+          if ((e.type === 'OPERATED_BY' || e.type === 'DEPENDS_ON' || e.type === 'EXPOSED_TO') && (riskNodes.has(e.target) || riskNodes.has(e.source))) {
             riskNodes.add(e.source)
             riskNodes.add(e.target)
           }

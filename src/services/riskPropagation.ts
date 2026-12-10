@@ -196,12 +196,12 @@ export function buildRiskPropagation(
   }
   for (const edge of ontology.edges) {
     if (edge.type === 'EXPOSED_TO') {
-      // Risk flows from bottleneck (target) -> operator/hub (source)
+      // Risk flows from chokepoint/airspace (target) -> port (source)
       addForward(edge.target, edge.source)
-    } else if (edge.type === 'REPLENISHES' || edge.type === 'TRANSFERS_TO') {
+    } else if (edge.type === 'SUPPLIES') {
       addForward(edge.source, edge.target)
-    } else if (edge.type === 'OPERATES_ON') {
-      addForward(edge.source, edge.target)
+    } else if (edge.type === 'OPERATED_BY' || edge.type === 'DEPENDS_ON') {
+      addForward(edge.target, edge.source)
     }
   }
 
@@ -229,13 +229,13 @@ export function buildRiskPropagation(
     }
   }
 
-  // 3. Mid-tier: exposed bottlenecks, hubs, and carriers (prioritizing hubs & bottlenecks that directly carry risk)
-  const midTypeOrder: Record<string, number> = { bottleneck: 0, hub: 1, carrier: 2, clearance: 3 }
+  // 3. Mid-tier: exposed chokepoints, airspaces, ports, and logistics services
+  const midTypeOrder: Record<string, number> = { chokepoint: 0, airspace: 1, port: 2, logistics_service: 3 }
   const exposedMidNodes = ontology.nodes
     .filter(
       node =>
         exposure.affected.has(node.id) &&
-        (node.type === 'bottleneck' || node.type === 'hub' || node.type === 'carrier'),
+        (node.type === 'chokepoint' || node.type === 'airspace' || node.type === 'port' || node.type === 'logistics_service'),
     )
     .sort((a, b) => {
       const directDiff = Number(exposure.direct.has(b.id)) - Number(exposure.direct.has(a.id))
@@ -252,7 +252,7 @@ export function buildRiskPropagation(
     lanes: [...(nodeLanesMap.get(node.id) ?? [])],
   }))
 
-  // 4. Outcome tier: exposed warehouses and delivery centers
+  // 4. Outcome tier: exposed warehouses and hubs
   const levelRank: Record<InventoryLevel | 'exposed', number> = {
     redline: 3,
     warning: 2,
@@ -261,7 +261,7 @@ export function buildRiskPropagation(
   }
 
   const exposedOutcomes = ontology.nodes
-    .filter(node => exposure.affected.has(node.id) && (node.type === 'warehouse' || node.type === 'delivery'))
+    .filter(node => exposure.affected.has(node.id) && (node.type === 'warehouse' || node.type === 'hub'))
     .map((node): PropagationOutcomeItem => {
       const impact = warehouseImpactById.get(node.id)
       const staleHealthy = simulationPending && impact?.level === 'healthy'
@@ -347,8 +347,8 @@ export function buildRiskPropagation(
           }
           // Continue BFS from warehouse/delivery so downstream hubs/warehouses (e.g. jafza -> gulf -> riyadh) also connect
           queue.push(next)
-        } else if (!midIdSet.has(next) || nodeById.get(current)?.type === 'bottleneck') {
-          // Traverse through intermediate nodes (e.g. bottleneck -> hub -> warehouse)
+        } else if (!midIdSet.has(next) || nodeById.get(current)?.type === 'chokepoint' || nodeById.get(current)?.type === 'airspace') {
+          // Traverse through intermediate nodes (e.g. chokepoint -> port -> warehouse)
           queue.push(next)
         }
       }

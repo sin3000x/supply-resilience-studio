@@ -3,8 +3,9 @@ import { fir, hormuz, mandeb, suez } from '../data/demoScenario'
 import { pair as p } from '../i18n'
 import { createId } from '../id'
 import type {
-  AgentPersona, AgentStance, CostPressure, Likelihood, Localized, OntologyGraph, RiskEvent,
-  SimulationBranch, SimulationResult, SimulationRound, SimulationTrack, WarehouseImpact,
+  AgentPersona, AgentStance, CostPressure, Likelihood, Localized, OasisActionType, OasisPost,
+  OasisRoundMetric, OasisSimulationTrace, OntologyGraph, RiskEvent, SimulationBranch,
+  SimulationResult, SimulationRound, SimulationTrack, WarehouseImpact,
 } from '../types'
 import { networkExposure, nodeLanes } from './simulationContext'
 
@@ -30,7 +31,7 @@ const tracks: SimulationTrack[] = ['baseline', 'proactive', 'compound']
 const windows = ['T+48h', 'T+7d', 'T+14d']
 const titles = [p('首轮冲击', 'Initial shock'), p('级联传导', 'Cascading impact'), p('网络演化', 'Network outcome')]
 const activeNodes = demoPersonas.map(persona => persona.id)
-const stanceIndex: Record<AgentStance, number> = { conservative: 0, balanced: 1, aggressive: 2 }
+const stanceIndex: Record<AgentStance, number> = { opposing: 0, observer: 0, neutral: 1, supportive: 2 }
 const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
   signal?.throwIfAborted()
   const cancel = () => {
@@ -60,8 +61,10 @@ function scenarioFacts(events: RiskEvent[], graph: OntologyGraph) {
       const node = graph.nodes.find(item => item.id === id)!
       return exposure.affected.has(id) || nodeLanes(graph, node).some(lane => laneIds.has(lane))
     },
-    fallbackOpen: (targetId: string) => graph.edges.some(edge =>
-      edge.type === 'FALLBACK_FOR' && edge.target === targetId && !exposure.affected.has(edge.source)),
+    fallbackOpen: (portId: string) =>
+      graph.nodes.some(node => node.id === portId && node.type === 'port' && node.props?.outside_hormuz === true && !exposure.affected.has(node.id)),
+    outsideHormuzOpen: () =>
+      graph.nodes.some(node => node.type === 'port' && node.props?.outside_hormuz === true && !exposure.affected.has(node.id)),
   }
 }
 type ScenarioFacts = ReturnType<typeof scenarioFacts>
@@ -116,43 +119,44 @@ function simulateBranch(graph: OntologyGraph, request: SimulationRequest, facts:
   const enabled = request.personas.filter(persona => persona.enabled && graph.nodes.some(node => node.id === persona.entityId))
   const affectedNodes = enabled.filter(persona => request.events.length && (
     facts.exposed(persona.entityId) || facts.warehouseAffected(persona.entityId) ||
-    persona.entityId === 'south' ||
-    (persona.entityId === 'yantian' || persona.entityId === 'sea-fast') && (facts.redSea || facts.gulf || facts.port) ||
-    persona.entityId === 'gulf-air' && (facts.air || facts.redSea || facts.gulf) ||
-    persona.entityId === 'jeddah' && (facts.redSea || facts.port) ||
-    (persona.entityId === 'fujairah' || persona.entityId === 'salalah') && (facts.gulf || facts.redSea)
+    persona.entityId === 'FAC_SZ' || persona.entityId === 'LSP_GLOBAL_COORD' ||
+    (persona.entityId === 'LSP_SEA_MAIN' || persona.entityId === 'LSP_CN_EXP_CUS') && (facts.redSea || facts.gulf || facts.port) ||
+    persona.entityId === 'LSP_AIR_CARGO' && (facts.air || facts.redSea || facts.gulf) ||
+    (persona.entityId === 'LSP_GCC_DIST' || persona.entityId === 'LSP_UAE_IMP_CUS' || persona.entityId === 'WH_GCC_OMN') && (facts.gulf || facts.redSea) ||
+    (persona.entityId === 'HUB_DXB_JAFZA' || persona.entityId === 'LSP_JAFZA_YARD') && (facts.gulf || facts.air) ||
+    persona.entityId === 'HUB_RUH_DC' && (facts.redSea || facts.gulf)
   ))
   const priorActions = new Map(previous?.decisions.map(decision => [decision.personaId, decision.action]))
-  const alternativeOpen = facts.fallbackOpen('jebel') || facts.fallbackOpen('gulf-air') || facts.fallbackOpen('sea-watch')
+  const alternativeOpen = facts.fallbackOpen('PORT_FJR') || facts.fallbackOpen('PORT_SLL') || facts.outsideHormuzOpen()
   const decisionInputs = affectedNodes.map(persona => {
     const stance = stanceIndex[persona.stance]
     // The first playbook item is the hold action. A previous hold does not count as a capacity commitment.
     const prior = priorActions.get(persona.id)
     const committed = !!prior && prior.en !== persona.actionSpace[0].en
-    const blocked = ((persona.entityId === 'jafza' || persona.entityId === 'jebel') && !facts.fallbackOpen('jebel')) ||
-      (persona.entityId === 'sea-fast' && !facts.fallbackOpen('sea-watch')) ||
-      ((persona.entityId === 'gulf-air' || persona.entityId === 'dxb') && track === 'compound' && facts.air)
+    const blocked = ((persona.entityId === 'WH_UAE_DXB' || persona.entityId === 'HUB_DXB_JAFZA') && !facts.fallbackOpen('PORT_FJR') && !facts.fallbackOpen('PORT_SLL')) ||
+      (persona.entityId === 'LSP_SEA_MAIN' && !facts.outsideHormuzOpen()) ||
+      (persona.entityId === 'LSP_AIR_CARGO' && track === 'compound' && facts.air)
     let actionIndex = stance
     if (blocked || track === 'compound' && stance === 1 && round === 3) actionIndex = 0
     if (track === 'baseline' && round === 1 && stance === 1) actionIndex = 0
-    if (track === 'proactive' && committed && !blocked && (persona.entityId === 'sea-fast' || persona.entityId === 'gulf-air' || persona.entityId === 'fujairah' || persona.entityId === 'salalah')) actionIndex = 2
+    if (track === 'proactive' && committed && !blocked && (persona.entityId === 'LSP_GLOBAL_COORD' || persona.entityId === 'LSP_SEA_MAIN' || persona.entityId === 'LSP_AIR_CARGO' || persona.entityId === 'LSP_GCC_DIST' || persona.entityId === 'WH_GCC_OMN')) actionIndex = 2
     const action = persona.actionSpace[actionIndex] ?? persona.actionSpace[0]
     return { persona, action, actionIndex, blocked }
   })
   const initiative = decisionInputs.some(item => item.actionIndex === 2)
   const acts = (entityId: string) => decisionInputs.some(item => item.persona.entityId === entityId && item.actionIndex > 0)
-  const relief = (facts.redSea || facts.air) && (acts('sea-fast') || acts('gulf-air')) ||
-    facts.gulf && (acts('jafza') || acts('fujairah') || acts('salalah') || acts('gulf-air'))
+  const relief = (facts.redSea || facts.air) && (acts('LSP_SEA_MAIN') || acts('LSP_AIR_CARGO')) ||
+    facts.gulf && (acts('WH_UAE_DXB') || acts('LSP_GCC_DIST') || acts('WH_GCC_OMN') || acts('LSP_AIR_CARGO'))
   const handoffNodes = facts.redSea
-    ? ['south', 'sea-fast', 'jeddah', 'salalah']
-    : facts.gulf ? ['south', 'jafza', 'fujairah', 'gulf-air']
-    : facts.air ? ['south', 'dxb', 'gulf-air']
-    : ['south', 'yantian', 'durban']
+    ? ['FAC_SZ', 'LSP_SEA_MAIN', 'HUB_RUH_DC', 'WH_GCC_OMN']
+    : facts.gulf ? ['FAC_SZ', 'WH_UAE_DXB', 'LSP_GCC_DIST', 'LSP_AIR_CARGO']
+    : facts.air ? ['FAC_SZ', 'HUB_DXB_JAFZA', 'LSP_AIR_CARGO']
+    : ['FAC_SZ', 'LSP_SEA_MAIN', 'HUB_DXB_JAFZA']
   const candidatePlan = alternativeOpen && handoffNodes.every(acts) && (relief || facts.port)
-  const gulfSlots = facts.gulf && (acts('jafza') || acts('fujairah') || acts('salalah')) && facts.fallbackOpen('jebel')
-  const ready = candidatePlan && (acts('jeddah') || acts('durban') || gulfSlots || acts('yantian')) && (round > 1 || initiative)
+  const gulfSlots = facts.gulf && (acts('WH_UAE_DXB') || acts('LSP_GCC_DIST') || acts('WH_GCC_OMN')) && facts.fallbackOpen('PORT_FJR')
+  const ready = candidatePlan && (acts('HUB_RUH_DC') || acts('HUB_DXB_JAFZA') || gulfSlots || acts('LSP_GLOBAL_COORD')) && (round > 1 || initiative)
   const compoundExposure = [facts.redSea, facts.gulf, facts.air].filter(Boolean).length > 1 || (facts.market && facts.port)
-  const needed = new Set([...handoffNodes, ...(facts.gulf ? ['jebel', 'jafza'] : []), ...(facts.redSea ? ['jeddah'] : [])])
+  const needed = new Set([...handoffNodes, ...(facts.gulf ? ['HUB_DXB_JAFZA', 'WH_UAE_DXB'] : []), ...(facts.redSea ? ['HUB_RUH_DC', 'WH_SA_RUH'] : [])])
   const staffed = [...needed].every(entityId => enabled.some(persona => persona.entityId === entityId))
   const likelihood: Likelihood = !request.events.length ? (track === 'baseline' ? 'high' : 'low')
     : track === 'baseline' ? (ready || candidatePlan && initiative || compoundExposure && !staffed ? 'medium' : 'high')
@@ -203,22 +207,262 @@ function simulateBranch(graph: OntologyGraph, request: SimulationRequest, facts:
   const nodes = new Set(decisions.map(decision => decision.personaId))
   const hasNegotiation = decisions.length > 1
   const negotiation = hasNegotiation ? {
-    conflict: track === 'compound' && (nodes.has('jafza') || nodes.has('jebel')) && (nodes.has('fujairah') || nodes.has('salalah'))
+    conflict: track === 'compound' && (nodes.has('WH_UAE_DXB') || nodes.has('HUB_DXB_JAFZA')) && (nodes.has('LSP_GCC_DIST') || nodes.has('WH_GCC_OMN'))
       ? p('迪拜 JAFZA 保税仓要求优先补货，但霍尔木兹受限叠加湾外缓冲仓与跨境车队时窗收紧。', 'Dubai JAFZA bonded warehouse requires priority replenishment while Hormuz limits tighten outside-Gulf buffer slots and cross-border trucking windows.')
-      : nodes.has('jeddah') || nodes.has('durban')
-        ? p('出口港与绕航船司希望尽早装船，吉达/德班卸港泊位、清关查验队列及内陆公路接驳仍需错峰协调。', 'Origin ports and diversion carriers push for early loading while Jeddah/Durban discharge berths, customs queues and inland relays require slot coordination.')
-        : p('上游供应节点希望尽快发运，下游枢纽港口与承运节点仍需核对可用舱位、空域批复及单证窗口。', 'Upstream supply nodes push for immediate dispatch while destination hubs and carriers verify slots, airspace permits and customs windows.'),
+      : nodes.has('HUB_RUH_DC') || nodes.has('WH_SA_RUH')
+        ? p('出口港与绕航船司希望尽早装船，吉达/塞拉莱卸港泊位、清关查验队列及内陆公路接驳仍需错峰协调。', 'Origin ports and diversion carriers push for early loading while Jeddah/Salalah discharge berths, customs queues and inland relays require slot coordination.')
+        : p('上游供应节点希望尽快发运，下游交付中心与物流服务节点仍需核对可用舱位、空域批复及单证窗口。', 'Upstream supply nodes push for immediate dispatch while destination hubs and logistics services verify slots, airspace permits and customs windows.'),
     resolution: ready && track === 'proactive'
-      ? p('仅将齐单核心 SKU 批次分配至已确认的绕航与湾外接驳通道，常规货保留原长约船期排队。', 'Route only documented critical SKU lots onto confirmed diversion and outside-Gulf relay slots while retaining contracted sailings for routine cargo.')
+      ? p('仅将齐单核心 P1 SKU 批次分配至 SW_GCC_DIRECT / SW_SA_DIRECT 与绕飞全货机通道，常规货保留原长约船期排队。', 'Route only documented critical P1 SKU lots onto SW_GCC_DIRECT / SW_SA_DIRECT and detour freighters while retaining contracted sailings for routine cargo.')
       : p('优先守住各仓安全库存红线与核心承诺订单；未获保险航段、超限空域及未确认转关节点继续等待窗口。', 'Protect warehouse safety-stock floors and committed core orders; hold uninsured legs, restricted airspace and unconfirmed bonded transfers until windows clear.'),
   } : undefined
   const costPressure: CostPressure = !request.events.length ? 'low' : track === 'compound' && (compoundExposure || facts.market)
     ? 'extreme' : facts.redSea || (track === 'proactive' && ready) || facts.market ? 'high' : facts.gulf || facts.air || facts.port ? 'medium' : 'low'
   return {
-    id, track, likelihood, ...timing(facts, track, ready && acts('gulf-air')), costPressure,
+    id, track, likelihood, ...timing(facts, track, ready && acts('LSP_AIR_CARGO')), costPressure,
     assessment: request.events.length ? assessment : undefined,
     warehouses: warehouseImpacts(graph, facts, track, round, ready), summary, decisions, negotiation,
   }
+}
+
+const STANCE_SENTIMENT: Record<AgentStance, number> = {
+  supportive: 0.38,
+  neutral: 0.02,
+  opposing: -0.45,
+  observer: -0.12,
+}
+
+function buildOasisTrace(
+  graph: OntologyGraph,
+  request: SimulationRequest,
+  facts: ScenarioFacts,
+  rounds: SimulationRound[],
+): OasisSimulationTrace {
+  const enabled = request.personas.filter(persona => persona.enabled && graph.nodes.some(node => node.id === persona.entityId))
+  const nodeTypeById = new Map(graph.nodes.map(node => [node.id, node.type]))
+  const byId = new Map(enabled.map(persona => [persona.entityId, persona]))
+  const posts: OasisPost[] = []
+  const roundMetrics: OasisRoundMetric[] = []
+  const snapshotId = enabled[0]?.snapshotId ?? 'snap_22f33fa3e873'
+  const simulationId = `oasis_${snapshotId.replace(/^snap_/, '')}`
+
+  const activeTags = [
+    facts.gulf && '#Hormuz',
+    facts.redSea && '#RedSea',
+    facts.air && '#MiddleEastFIR',
+    facts.gulf && '#SW_GCC_DIRECT',
+    facts.redSea && '#SW_SA_DIRECT',
+    !request.events.length && '#BaselineOps',
+  ].filter((tag): tag is string => Boolean(tag))
+
+  const clampSentiment = (value: number) => Number(Math.max(-1, Math.min(1, value)).toFixed(2))
+  const evTags = (persona: AgentPersona) => (persona.resolvedEvidence ?? []).slice(0, 2).map(ev => `[E${ev.index}]`)
+  const hourAt = (persona: AgentPersona, idx: number) => {
+    const hours = persona.scenarioOverlay?.active_hours
+    const h = hours?.length ? hours[idx % hours.length] : 8 + idx * 2
+    return `${String(h).padStart(2, '0')}:00 UTC`
+  }
+
+  const pushPost = (
+    round: number,
+    window: string,
+    persona: AgentPersona,
+    actionType: OasisActionType,
+    content: Localized,
+    stance: AgentStance,
+    sentimentDelta: number,
+    replyTo?: OasisPost,
+    extraTags: string[] = [],
+  ) => {
+    const baseBias = persona.scenarioOverlay?.sentiment_bias ?? STANCE_SENTIMENT[stance]
+    const post: OasisPost = {
+      id: `oasis_r${round}_${posts.length + 1}_${persona.id}`,
+      round,
+      window,
+      timestamp: `R${round} · ${hourAt(persona, posts.length)}`,
+      authorId: persona.entityId,
+      authorName: persona.role,
+      userName: persona.userName ?? persona.id.toLowerCase(),
+      entityType: nodeTypeById.get(persona.entityId) ?? 'logistics_service',
+      mbti: persona.mbti,
+      stance,
+      actionType,
+      replyToPostId: replyTo?.id,
+      replyToUserName: replyTo?.userName,
+      content,
+      evidenceTags: evTags(persona),
+      hashtags: [...new Set([...extraTags, ...activeTags.slice(0, 2)])],
+      sentiment: clampSentiment(baseBias + sentimentDelta),
+      likes: actionType === 'endorse' ? 7 : actionType === 'post' ? 5 : 3,
+      reposts: actionType === 'post' ? 4 : actionType === 'veto' ? 3 : 1,
+    }
+    posts.push(post)
+    return post
+  }
+
+  const r1Posts: OasisPost[] = []
+  const round1 = rounds[0]
+  if (round1 && enabled.length) {
+    // Round 1: Initial signal broadcast by exposed / key operational agents
+    const r1Seeds = ['LSP_SEA_MAIN', 'LSP_AIR_CARGO', 'WH_UAE_DXB', 'WH_SA_RUH', 'FAC_SZ', 'LSP_GLOBAL_COORD']
+      .map(id => byId.get(id))
+      .filter((persona): persona is AgentPersona => Boolean(persona))
+    const r1Actors = r1Seeds.length ? r1Seeds : enabled.slice(0, 5)
+
+    for (const persona of r1Actors) {
+      const msg = !request.events.length
+        ? p(`当前无高危外部中断，维持基线排班与安全库存巡检。`, `No active disruption signals; maintaining baseline schedule and safety-stock checks.`)
+        : persona.entityId === 'LSP_SEA_MAIN'
+          ? p(
+              `高风险水道战争险核保收紧，已暂停无有效批单的直航订舱，建议评估改靠富查伊拉（PORT_FJR）与塞拉莱（PORT_SLL）。`,
+              `War-risk underwriting tightened on exposed straits; pausing unendorsed direct bookings and flagging Fujairah (PORT_FJR) / Salalah (PORT_SLL) diversions.`,
+            )
+          : persona.entityId === 'LSP_AIR_CARGO'
+            ? p(
+                `受中东 FIR 绕飞通告影响，全货机可用运力折减至 72%（capacity_multiplier=0.72），将优先保障 P1 非带电光模块与 RRU。`,
+                `Middle East FIR detours cut available freighter capacity to 72%; prioritizing P1 non-DG optical kits and RRU.`,
+              )
+            : persona.entityId === 'WH_UAE_DXB'
+              ? p(
+                  `迪拜 JAFZA 保税仓周需求 185 箱，已收紧常规出库配额以守住安全库存红线，申请评估 SW_GCC_DIRECT 应急直供。`,
+                  `Dubai JAFZA warehouse (185 boxes/wk demand) tightening routine dispatch to protect safety floors; requesting SW_GCC_DIRECT evaluation.`,
+                )
+              : persona.entityId === 'FAC_SZ'
+                ? p(
+                    `深圳供应中心已对 P1 紧急订单启动单证拆单，等待控制塔确认盐田湾外航次与香港全货机配载窗口。`,
+                    `Shenzhen Supply Center initiated export split for P1 orders, awaiting Control Tower confirmation on outside-Gulf sailings and HKG freighters.`,
+                  )
+                : p(
+                    `已收到风险事件广播，正在核对节点库存、清关封签与替代通道可用运力。`,
+                    `Received disruption broadcast; verifying node buffers, bonded seals, and alternate corridor capacity.`,
+                  )
+      r1Posts.push(pushPost(1, round1.window, persona, 'post', msg, persona.stance, -0.15))
+    }
+  }
+
+  const r2Posts: OasisPost[] = []
+  const round2 = rounds[1]
+  if (round2 && enabled.length) {
+    // Round 2: Threaded replies, endorsements, and vetoes around fallback playbooks
+    const coord = byId.get('LSP_GLOBAL_COORD') ?? enabled[0]
+    const anchorPost = r1Posts[0]
+    const coordProposal = pushPost(
+      2,
+      round2.window,
+      coord,
+      'reply',
+      request.events.length
+        ? p(
+            `发起协同提案：激活 SW_GCC_DIRECT（富查伊拉 24h 短驳迪拜）与 SW_SA_DIRECT（塞拉莱—利雅得跨境陆运），P1 急单走 HKG→DXB 绕飞货机。`,
+            `Coordinating fallback proposal: activate SW_GCC_DIRECT (Fujairah 24h relay) & SW_SA_DIRECT (Salalah–Riyadh road), plus HKG→DXB detour freighters for P1 SKUs.`,
+          )
+        : p(
+            `各节点保持标准补货节奏，维持常规海空运力配比。`,
+            `All nodes maintain standard replenishment cadence and contracted ocean/air capacity mix.`,
+          ),
+      coord.stance,
+      0.15,
+      anchorPost,
+      ['#SW_GCC_DIRECT', '#SW_SA_DIRECT'],
+    )
+    r2Posts.push(coordProposal)
+
+    const debaters = ['LSP_GCC_DIST', 'WH_GCC_OMN', 'LSP_UAE_IMP_CUS', 'WH_EG_CAI', 'HUB_DXB_JAFZA', 'LSP_CN_EXP_CUS']
+      .map(id => byId.get(id))
+      .filter((persona): persona is AgentPersona => Boolean(persona))
+
+    for (const persona of debaters) {
+      const action: OasisActionType =
+        persona.stance === 'opposing'
+          ? 'veto'
+          : persona.stance === 'supportive'
+            ? 'endorse'
+            : 'reply'
+      const msg =
+        action === 'veto'
+          ? p(
+              `触发风控否决：${persona.strategicRedLines[0].zh} 未核销替代保税通道前暂缓释放常规配额。`,
+              `Red-line veto: ${persona.strategicRedLines[0].en} Holding routine allocations until bonded alternate windows clear.`,
+            )
+          : action === 'endorse'
+            ? p(
+                `附议控制塔方案：已预留应急库容与跨境车队循环班次，可立即承接湾外改靠分流货柜。`,
+                `Endorsing proposal: overflow bays and cross-border shuttle loops are reserved for outside-Gulf diverted containers.`,
+              )
+            : p(
+                `补充约束：${persona.constraints[0].zh} 需按批次核验单证与边境查验时窗。`,
+                `Operational note: ${persona.constraints[0].en} Batch verification of customs filings and border slots required.`,
+              )
+      r2Posts.push(pushPost(2, round2.window, persona, action, msg, persona.stance, action === 'endorse' ? 0.2 : -0.1, coordProposal))
+    }
+  }
+
+  const r3Posts: OasisPost[] = []
+  const round3 = rounds[2]
+  if (round3 && enabled.length) {
+    // Round 3: Consensus convergence & final commitments
+    const fallbackViable = facts.fallbackOpen('PORT_FJR') || facts.fallbackOpen('PORT_SLL') || facts.outsideHormuzOpen()
+    const closers = ['LSP_GLOBAL_COORD', 'HUB_DXB_JAFZA', 'HUB_RUH_DC', 'WH_UAE_DXB', 'WH_SA_RUH', 'LSP_JAFZA_YARD']
+      .map(id => byId.get(id))
+      .filter((persona): persona is AgentPersona => Boolean(persona))
+    const finalActors = closers.length ? closers : enabled.slice(0, 4)
+    const refPost = r2Posts[0] ?? r1Posts[0]
+
+    for (const persona of finalActors) {
+      const convergedStance: AgentStance =
+        persona.stance === 'opposing' && fallbackViable && request.events.length ? 'neutral' : persona.stance
+      const action: OasisActionType = fallbackViable && convergedStance !== 'observer' ? 'endorse' : 'reply'
+      const msg = !request.events.length
+        ? p(`本轮社交模拟收敛：全网维持常规稳态运行。`, `Simulation converged: network remains in routine steady-state operation.`)
+        : fallbackViable
+          ? p(
+              `共识已达成：锁定富查伊拉/塞拉莱湾外接驳与 P1 空运优先级，守住核心仓安全库存红线。`,
+              `Consensus reached: locked Fujairah/Salalah outside-Gulf relays and P1 airfreight priority while protecting warehouse safety floors.`,
+            )
+          : p(
+              `替代口岸窗口受限，继续维持安全库存防守配给并等待下一轮窗口开启。`,
+              `Alternate port windows constrained; maintaining defensive safety-stock rationing until next window clears.`,
+            )
+      r3Posts.push(pushPost(3, round3.window, persona, action, msg, convergedStance, fallbackViable ? 0.25 : -0.2, refPost))
+    }
+  }
+
+  const roundList = [
+    { round: 1, window: 'T+48h', title: p('突发信号广播与初始表态', 'Signal broadcast & initial stances'), items: r1Posts },
+    { round: 2, window: 'T+7d', title: p('多方博弈与预案辩论', 'Multi-agent debate & fallback negotiation'), items: r2Posts },
+    { round: 3, window: 'T+14d', title: p('共识收敛与协同执行', 'Consensus convergence & execution'), items: r3Posts },
+  ]
+
+  for (const r of roundList) {
+    const stanceCounts: Record<AgentStance, number> = { supportive: 0, neutral: 0, opposing: 0, observer: 0 }
+    for (const post of r.items) stanceCounts[post.stance]++
+    const avgSentiment = r.items.length
+      ? Number((r.items.reduce((sum, post) => sum + post.sentiment, 0) / r.items.length).toFixed(2))
+      : 0
+    const headline = r.round === 1
+      ? p(`${r.items.length} 个核心 Agent 发布初始风险研判与[E#]证据引用`, `${r.items.length} core agents broadcast initial risk assessments with [E#] citations`)
+      : r.round === 2
+        ? p(`围绕湾外直供与红线约束产生 ${r.items.filter(i => i.actionType === 'endorse').length} 次附议 / ${r.items.filter(i => i.actionType === 'veto').length} 次否决`, `${r.items.filter(i => i.actionType === 'endorse').length} endorsements & ${r.items.filter(i => i.actionType === 'veto').length} vetoes on fallback playbooks`)
+        : p(`立场向协同/稳健收敛，平均情绪指数 ${avgSentiment >= 0 ? '+' : ''}${avgSentiment}`, `Stances converged toward coordinated execution (avg sentiment ${avgSentiment >= 0 ? '+' : ''}${avgSentiment})`)
+    roundMetrics.push({
+      round: r.round,
+      window: r.window,
+      title: r.title,
+      stanceCounts,
+      avgSentiment,
+      postCount: r.items.length,
+      headline,
+    })
+  }
+
+  const consensus = !request.events.length
+    ? p('当前未勾选外部风险事件，OASIS 群体模拟显示各 Agent 维持常规补货与基线排班。', 'No risk events selected; OASIS simulation shows all agents maintaining routine replenishment.')
+    : p(
+        `经 3 轮 OASIS 社交博弈（${posts.length} 条交互），控制塔、跨境车队与塞拉莱前置仓对启用 SW_GCC_DIRECT / SW_SA_DIRECT 达成多数共识；船司与迪拜保税仓坚持战争险批单与安全库存底线，建议仅对 P1 齐单核心 SKU 放行空运与湾外快驳。`,
+        `Across 3 OASIS rounds (${posts.length} interactions), Control Tower, GCC trucking, and Salalah hub reached majority consensus on SW_GCC_DIRECT / SW_SA_DIRECT; ocean carrier and Dubai bonded warehouse enforce war-risk and safety-floor red lines, prioritizing documented P1 SKUs.`,
+      )
+
+  return { simulationId, snapshotId, posts, roundMetrics, consensus }
 }
 
 export class DemoMirofishProvider implements MirofishSimulationProvider {
@@ -236,7 +480,45 @@ export class DemoMirofishProvider implements MirofishSimulationProvider {
       rounds.push({ round, window, title: titles[index], branches })
       onProgress?.(round)
     }
-    return { sessionId: createId(), rounds }
+    const oasis = buildOasisTrace(demoOntology, request, facts, rounds)
+    return { sessionId: createId(), rounds, oasis }
+  }
+
+  async interrogateAgent(_sessionId: string, agentId: string, question: string, signal?: AbortSignal): Promise<AgentInterview> {
+    await wait(120, signal)
+    const persona = demoPersonas.find(item => item.id === agentId || item.entityId === agentId)
+    if (!persona) {
+      return { answer: p(`未找到 Agent ${agentId} 的人设快照。`, `No persona snapshot found for agent ${agentId}.`) }
+    }
+    const q = question.toLowerCase()
+    const topEvidence = persona.resolvedEvidence?.[0]
+    const evZh = topEvidence ? `（参考 [E${topEvidence.index}] ${topEvidence.item.title}）` : ''
+    const evEn = topEvidence ? ` (citing [E${topEvidence.index}] ${topEvidence.item.title})` : ''
+
+    if (/红线|底线|风险|red|risk|veto|block/.test(q)) {
+      return {
+        answer: p(
+          `[${persona.role.zh} · ${persona.stance}] 我的核心底线是：${persona.strategicRedLines[0].zh}。当前执行约束：${persona.constraints[0].zh}${evZh}`,
+          `[${persona.role.en} · ${persona.stance}] My strategic red line is: ${persona.strategicRedLines[0].en}. Current constraint: ${persona.constraints[0].en}${evEn}`,
+        ),
+      }
+    }
+    if (/建议|动作|预案|方案|action|plan|fallback|switch/.test(q)) {
+      const actionIdx = stanceIndex[persona.stance]
+      const act = persona.actionSpace[actionIdx] ?? persona.actionSpace[0]
+      return {
+        answer: p(
+          `[${persona.role.zh} · ${persona.mbti ?? 'Agent'}] 基于当前 ${persona.stance} 立场，我建议执行：「${act.zh}」。${evZh}`,
+          `[${persona.role.en} · ${persona.mbti ?? 'Agent'}] Given my ${persona.stance} stance, I recommend: "${act.en}".${evEn}`,
+        ),
+      }
+    }
+    return {
+      answer: p(
+        `[${persona.role.zh} · @${persona.userName ?? persona.id}] ${persona.personaText ?? persona.historicalBasis.zh} 若需协同切换，我将优先遵守：${persona.strategicRedLines[0].zh}`,
+        `[${persona.role.en} · @${persona.userName ?? persona.id}] ${persona.historicalBasis.en} For any coordinated switch, I will enforce: ${persona.strategicRedLines[0].en}`,
+      ),
+    }
   }
 }
 

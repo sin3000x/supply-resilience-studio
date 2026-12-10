@@ -1,4 +1,17 @@
 import type { CompareRoute, RouteQuery } from './map/types'
+import type {
+  MirofishAgentEntityType,
+  MirofishEdgeType,
+  MirofishEvidenceItem,
+  MirofishEvidencePackage,
+  MirofishMbti,
+  MirofishMeta,
+  MirofishNodeType,
+  MirofishQuality,
+  MirofishScenarioOverlay,
+  MirofishStance,
+  StudioEntityType,
+} from './types/mirofish'
 
 export type Language = 'zh' | 'en'
 export type Localized = Record<Language, string>
@@ -38,22 +51,46 @@ export interface RiskFeedSnapshot {
 }
 export interface NewsSource { name: string; url: string; category: SourceCategory; enabled: boolean }
 export interface WatchlistKeyword { id: string; label: Localized; enabled: boolean; anchor?: string; eventIds: string[]; count: number }
-export type EntityType = 'supply' | 'delivery' | 'warehouse' | 'carrier' | 'clearance' | 'hub' | 'bottleneck'
-export type RelationType = 'REPLENISHES' | 'TRANSFERS_TO' | 'OPERATES_ON' | 'CLEARS_AT' | 'FALLBACK_FOR' | 'EXPOSED_TO'
+export type EntityType = StudioEntityType
+export type RelationType = MirofishEdgeType
 export interface OntologyNode {
   id: string
   type: EntityType
+  rawType?: MirofishNodeType
   name: Localized
   country: Localized
   capability: Localized
   constraint: Localized
+  summary?: string
+  props?: Record<string, unknown>
+  isAgentEligible?: boolean
   anchors: string[]
   position?: Coordinates
   inventoryAnchor?: string
 }
-export interface OntologyEdge { source: string; target: string; type: RelationType; lanes: string[] }
-export interface OntologyGraph { nodes: OntologyNode[]; edges: OntologyEdge[] }
-export type AgentStance = 'conservative' | 'balanced' | 'aggressive'
+export interface OntologyEdge {
+  id?: string
+  source: string
+  target: string
+  type: RelationType
+  fact?: string
+  props?: Record<string, unknown>
+  lanes: string[]
+}
+export interface OntologyGraph {
+  nodes: OntologyNode[]
+  edges: OntologyEdge[]
+  meta?: MirofishMeta
+  graphFingerprint?: string
+  evidencePackage?: MirofishEvidencePackage
+  fictionalDisclaimer?: string
+}
+export type AgentStance = MirofishStance
+export interface ResolvedEvidenceRef {
+  index: number
+  ref: string
+  item: MirofishEvidenceItem
+}
 export interface AgentPersona {
   id: string
   entityId: string
@@ -65,6 +102,25 @@ export interface AgentPersona {
   constraints: Localized[]
   actionSpace: Localized[]
   enabled: boolean
+  agentId?: number
+  entityKey?: string
+  entityUuid?: string
+  rawEntityType?: MirofishAgentEntityType
+  snapshotId?: string
+  promptVersion?: string
+  userName?: string
+  mbti?: MirofishMbti
+  profession?: string
+  bio?: string
+  personaText?: string
+  interestedTopics?: string[]
+  evidenceRefs?: string[]
+  resolvedEvidence?: ResolvedEvidenceRef[]
+  scenarioOverlay?: MirofishScenarioOverlay
+  quality?: MirofishQuality
+  cacheHit?: boolean
+  source?: string
+  originSource?: string
 }
 export type SimulationTrack = 'baseline' | 'proactive' | 'compound'
 export type Likelihood = 'high' | 'medium' | 'low'
@@ -98,8 +154,46 @@ export interface SimulationBranch {
   decisions: AgentDecision[]
   negotiation?: { conflict: Localized; resolution: Localized }
 }
+export type OasisActionType = 'post' | 'reply' | 'endorse' | 'veto'
+export interface OasisPost {
+  id: string
+  round: number
+  window: string
+  timestamp: string
+  authorId: string
+  authorName: Localized
+  userName: string
+  entityType: EntityType
+  mbti?: MirofishMbti
+  stance: AgentStance
+  actionType: OasisActionType
+  replyToPostId?: string
+  replyToUserName?: string
+  content: Localized
+  evidenceTags: string[]
+  hashtags: string[]
+  sentiment: number
+  likes: number
+  reposts: number
+}
+export interface OasisRoundMetric {
+  round: number
+  window: string
+  title: Localized
+  stanceCounts: Record<AgentStance, number>
+  avgSentiment: number
+  postCount: number
+  headline: Localized
+}
+export interface OasisSimulationTrace {
+  simulationId: string
+  snapshotId: string
+  posts: OasisPost[]
+  roundMetrics: OasisRoundMetric[]
+  consensus: Localized
+}
 export interface SimulationRound { round: number; window: string; title: Localized; branches: SimulationBranch[] }
-export interface SimulationResult { sessionId: string; rounds: SimulationRound[] }
+export interface SimulationResult { sessionId: string; rounds: SimulationRound[]; oasis?: OasisSimulationTrace }
 export interface WarehouseBaseline { id: string; anchor: string; dos: number; safetyStock: number; dailyOutbound: number; exposure: number }
 export interface NodeStrategy { id: string; anchor: string; title: Localized; description: Localized; coverage: Record<string, number>; resilience: number; delay: number; quarterlyCost: number; investment: number }
 export type CopilotAction =
