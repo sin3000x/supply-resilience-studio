@@ -83,7 +83,6 @@ export function RiskIntelligenceView({
   const [signalsOpen, setSignalsOpen] = useState(false)
   const [watchlistOpen, setWatchlistOpen] = useState(false)
   const [period, setPeriod] = useState<typeof periods[number]['id']>('7d')
-  const [dayIndex, setDayIndex] = useState(Math.max(0, timelineDates.length - 1))
   const [sourceOpen, setSourceOpen] = useState(false)
   const [sourceCategory, setSourceCategory] = useState<'all' | SourceCategory>('all')
   const [query, setQuery] = useState('')
@@ -94,18 +93,17 @@ export function RiskIntelligenceView({
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<string[]>([])
 
-  const clampedDayIndex = Math.min(dayIndex, Math.max(0, timelineDates.length - 1))
-  const selectedDate = timelineDates[clampedDayIndex] ?? feedWindow.end
+  const latestDate = timelineDates[timelineDates.length - 1] ?? feedWindow.end
   const periodDays = periods.find(item => item.id === period)!.days
   const startDate = periodDays === Infinity
     ? timelineDates[0] ?? feedWindow.start
-    : timelineDates[Math.max(0, clampedDayIndex - periodDays + 1)] ?? feedWindow.start
+    : timelineDates[Math.max(0, timelineDates.length - periodDays)] ?? feedWindow.start
   const keyword = watchlist.find(item => item.id === activeKeyword && item.enabled)
 
   const filtered = events.filter(event => {
     const eventDate = eventDateKey(event.date)
     return (
-      eventDate <= selectedDate &&
+      eventDate <= latestDate &&
       eventDate >= startDate &&
       (channel === 'all' || event.channel === channel || (channel === 'maritime' && event.channel === 'policy')) &&
       (!keyword || keyword.eventIds.includes(event.id))
@@ -495,36 +493,6 @@ export function RiskIntelligenceView({
                   {modeTitle(mode, language)}
                 </span>
               ))}
-            </div>
-
-            <div className="timeline">
-              <div className="timeline-label">
-                <CalendarDays size={14} />
-                <span>{t('timeline')}</span>
-                <strong className="tnum">{selectedDate.slice(5).replace('-', ' / ')}</strong>
-              </div>
-              <div className="timeline-control">
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(0, timelineDates.length - 1)}
-                  value={clampedDayIndex}
-                  aria-label={t('timeline')}
-                  onChange={event => setDayIndex(Number(event.target.value))}
-                />
-                <div className="timeline-dates">
-                  {timelineDates.map((date, index) => (
-                    <button
-                      key={date}
-                      onClick={() => setDayIndex(index)}
-                      className={clampedDayIndex === index ? 'active' : ''}
-                      aria-pressed={clampedDayIndex === index}
-                    >
-                      {date.slice(5).replace('-', '/')}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
           </section>
 
