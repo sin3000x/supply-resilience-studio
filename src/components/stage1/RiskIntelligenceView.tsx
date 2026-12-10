@@ -36,7 +36,7 @@ import { RiskPropagationFlow } from './RiskPropagationFlow'
 
 const categories: SourceCategory[] = ['world', 'regional', 'trade', 'shipping', 'official', 'weather', 'market']
 const periods = [{ id: '24h', days: 1 }, { id: '3d', days: 3 }, { id: '7d', days: 8 }, { id: 'all', days: Infinity }] as const
-const riskMapExtent: Coordinates[] = [[14, -35], [122, 43]]
+const riskMapExtent: Coordinates[] = [[16, -28], [120, 41]]
 const iconByChannel = { maritime: Waves, policy: ShieldAlert, weather: Wind, market: ChartNoAxesCombined }
 const channelStyle = { maritime: 'guarded', policy: 'critical', weather: 'high', market: 'violet' }
 const markerOffsets: [number, number][] = [[23, -14], [-14, 20], [-11, -21], [30, 17], [-15, 2], [-19, -8]]
@@ -434,7 +434,7 @@ export function RiskIntelligenceView({
               language={language}
               routes={routes}
               markers={markers}
-              height={310}
+              height={340}
               fitPoints={selectedGeometry?.length ? selectedGeometry : riskMapExtent}
               fitKey={selectedLane ?? 'risk-context'}
               hoveredId={hovered}
@@ -480,22 +480,22 @@ export function RiskIntelligenceView({
                   </>
                 )
               }}
-            >
-              <div className="map-legend">
-                <span><i className="legend-dot critical" />{t('critical')}</span>
-                <span><i className="legend-dot high" />{t('high')}</span>
-                <span><i className="legend-diamond" />{t('chokepoint')}</span>
-                <span><i className="legend-line neutral primary" />{zh ? '主路线（实线）' : 'Primary (solid)'}</span>
-                <span><i className="legend-line neutral" />{zh ? '备选路线（虚线）' : 'Alternate (dashed)'}</span>
-                {hasDisrupted && <span><i className="legend-line primary baseline" />{zh ? '受阻线路' : 'Disrupted lane'}</span>}
-                {routeModes.map(mode => (
-                  <span key={mode}>
-                    <i className="legend-line primary" style={{ borderColor: `var(--map-${mode})` }} />
-                    {modeTitle(mode, language)}
-                  </span>
-                ))}
-              </div>
-            </MultimodalMapCanvas>
+            />
+
+            <div className="map-legend map-legend-bar">
+              <span><i className="legend-dot critical" />{t('critical')}</span>
+              <span><i className="legend-dot high" />{t('high')}</span>
+              <span><i className="legend-diamond" />{t('chokepoint')}</span>
+              <span><i className="legend-line neutral primary" />{zh ? '主路线（实线）' : 'Primary (solid)'}</span>
+              <span><i className="legend-line neutral" />{zh ? '备选路线（虚线）' : 'Alternate (dashed)'}</span>
+              {hasDisrupted && <span><i className="legend-line primary baseline" />{zh ? '受阻线路' : 'Disrupted lane'}</span>}
+              {routeModes.map(mode => (
+                <span key={mode}>
+                  <i className="legend-line primary" style={{ borderColor: `var(--map-${mode})` }} />
+                  {modeTitle(mode, language)}
+                </span>
+              ))}
+            </div>
 
             <div className="timeline">
               <div className="timeline-label">

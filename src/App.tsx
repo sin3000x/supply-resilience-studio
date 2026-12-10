@@ -6,7 +6,11 @@ import { DecisionLabView } from './components/stage3/DecisionLabView'
 import { buildCopilotReply, CopilotPanel } from './components/CopilotPanel'
 import { readBrowserLanes, readProjectLanes } from './services/laneCatalogStorage'
 import { topLanes, uniqueLanes } from './data/demoScenario'
-import { deriveAvoidanceAnchors, deriveSelectedImpacts, riskIntelligenceService } from './services/riskIntelligenceService'
+import {
+  deriveAvoidanceAnchors,
+  deriveSelectedImpacts,
+  riskIntelligenceService,
+} from './services/riskIntelligenceService'
 import { mirofishSimulationService } from './services/mirofishSimulationService'
 import { multimodalDataService } from './services/multimodalDataService'
 import { buildCompareModel } from './map/compare-model'
@@ -16,197 +20,406 @@ import { translator } from './i18n'
 import { createId } from './id'
 import type { AgentPersona, AppState, CopilotAction, ReferenceLane, Stage, Theme } from './types'
 
-const NetworkAtlasView = lazy(() => import('./components/atlas/NetworkAtlasView').then(module => ({ default:module.NetworkAtlasView })))
-const readPreference=(key:string)=>localStorage.getItem('resilflow:'+key)
-function initialState():AppState{
-  const savedTheme=readPreference('theme')
-  const lanes=readBrowserLanes()
-  const feed=riskIntelligenceService.getSnapshot(lanes)
-  const initialEvents=feed.events.slice(0,2).map(event=>event.id)
-  return {stage:1,language:readPreference('language')==='en'?'en':'zh',theme:savedTheme==='light'||savedTheme==='dark'?savedTheme:'system',
-    copilotOpen:false,events:feed.events,feedWindow:feed.window,feedSourceMode:feed.sourceMode,
-    selectedEventIds:initialEvents,ontology:null,personas:[],sources:feed.sources,watchlist:feed.watchlist,
-    simulation:null,branchId:'r3-baseline',runProgress:null,personasDirty:false,simulationStatus:'loading',simulationError:null,
-    decisionView:'routes',routeSelection:{modes:routingModes,via:[]},lanes,laneId:topLanes.find(id=>lanes.some(lane=>lane.id===id))??lanes[0]?.id??'',avoidedAnchors:deriveAvoidanceAnchors(feed.events,initialEvents),adoptedRoutes:{},strategies:[],messages:[]}
+const NetworkAtlasView = lazy(() =>
+  import('./components/atlas/NetworkAtlasView').then((module) => ({ default: module.NetworkAtlasView })),
+)
+const readPreference = (key: string) => localStorage.getItem('resilflow:' + key)
+function initialState(): AppState {
+  const savedTheme = readPreference('theme')
+  const lanes = readBrowserLanes()
+  const feed = riskIntelligenceService.getSnapshot(lanes)
+  const initialEvents = feed.events.slice(0, 2).map((event) => event.id)
+  return {
+    stage: 1,
+    language: readPreference('language') === 'en' ? 'en' : 'zh',
+    theme: savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system',
+    copilotOpen: false,
+    events: feed.events,
+    feedWindow: feed.window,
+    feedSourceMode: feed.sourceMode,
+    selectedEventIds: initialEvents,
+    ontology: null,
+    personas: [],
+    sources: feed.sources,
+    watchlist: feed.watchlist,
+    simulation: null,
+    branchId: 'r3-baseline',
+    runProgress: null,
+    personasDirty: false,
+    simulationStatus: 'loading',
+    simulationError: null,
+    decisionView: 'routes',
+    routeSelection: { modes: routingModes, via: [] },
+    lanes,
+    laneId: topLanes.find((id) => lanes.some((lane) => lane.id === id)) ?? lanes[0]?.id ?? '',
+    avoidedAnchors: deriveAvoidanceAnchors(feed.events, initialEvents),
+    adoptedRoutes: {},
+    strategies: [],
+    messages: [],
+  }
 }
 export default function App() {
-  const [state,setState]=useState(initialState)
-  const [laneEtag,setLaneEtag]=useState<string|null>(null)
-  const [catalogLoading,setCatalogLoading]=useState(true)
-  const [atlasOpen,setAtlasOpen]=useState(false)
-  const [atlasVisited,setAtlasVisited]=useState(false)
-  const latest=useRef(state)
-  latest.current=state
-  const appliedPersonas=useRef<AgentPersona[]>([])
-  const [catalogRetry,setCatalogRetry]=useState(0)
-  const [manualRun,setManualRun]=useState<{ personas: AgentPersona[] } | null>(null)
-  const consumedRun=useRef<typeof manualRun>(null)
-  const main=useRef<HTMLElement>(null)
-  const t=translator(state.language)
-  const [visited,setVisited]=useState<Stage[]>([1])
-  const patch=(values:Partial<AppState>)=>setState(current=>({...current,...values}))
-  const commitLanes=(lanes:ReferenceLane[],etag:string|null)=>{
+  const [state, setState] = useState(initialState)
+  const [laneEtag, setLaneEtag] = useState<string | null>(null)
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [atlasOpen, setAtlasOpen] = useState(false)
+  const [atlasVisited, setAtlasVisited] = useState(false)
+  const latest = useRef(state)
+  latest.current = state
+  const appliedPersonas = useRef<AgentPersona[]>([])
+  const [catalogRetry, setCatalogRetry] = useState(0)
+  const [manualRun, setManualRun] = useState<{ personas: AgentPersona[] } | null>(null)
+  const consumedRun = useRef<typeof manualRun>(null)
+  const main = useRef<HTMLElement>(null)
+  const t = translator(state.language)
+  const [visited, setVisited] = useState<Stage[]>([1])
+  const patch = (values: Partial<AppState>) => setState((current) => ({ ...current, ...values }))
+  const commitLanes = (lanes: ReferenceLane[], etag: string | null) => {
     setLaneEtag(etag)
-    const feed=riskIntelligenceService.getSnapshot(lanes)
-    setState(current=>({
-      ...current,lanes,events:feed.events,
-      laneId:lanes.some(lane=>lane.id===current.laneId)?current.laneId:lanes[0]?.id??'',
+    const feed = riskIntelligenceService.getSnapshot(lanes)
+    setState((current) => ({
+      ...current,
+      lanes,
+      events: feed.events,
+      laneId: lanes.some((lane) => lane.id === current.laneId) ? current.laneId : (lanes[0]?.id ?? ''),
     }))
   }
-  useEffect(()=>{
-    const controller=new AbortController()
-    void readProjectLanes(controller.signal).then(project=>{
-      if(project&&!controller.signal.aborted)commitLanes(project.lanes,project.etag)
-    }).catch(()=>{}).finally(()=>{
-      if(!controller.signal.aborted)setCatalogLoading(false)
-    })
-    return ()=>controller.abort()
-  },[])
-  useEffect(()=>{
-    const preference=window.matchMedia('(prefers-color-scheme: dark)')
-    const apply=()=>{
-      const actual=state.theme==='system'?(preference.matches?'dark':'light'):state.theme
-      document.documentElement.dataset.theme=actual
-      document.documentElement.classList.toggle('dark',actual==='dark')
+  useEffect(() => {
+    const controller = new AbortController()
+    void readProjectLanes(controller.signal)
+      .then((project) => {
+        if (project && !controller.signal.aborted) commitLanes(project.lanes, project.etag)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setCatalogLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const actual = state.theme === 'system' ? (preference.matches ? 'dark' : 'light') : state.theme
+      document.documentElement.dataset.theme = actual
+      document.documentElement.classList.toggle('dark', actual === 'dark')
     }
     apply()
-    preference.addEventListener('change',apply)
-    localStorage.setItem('resilflow:theme',state.theme)
-    return ()=>preference.removeEventListener('change',apply)
-  },[state.theme])
-  useEffect(()=>{
-    document.documentElement.lang=state.language==='zh'?'zh-CN':'en'
-    document.title=`ResilFlow · ${translator(state.language)('studio')}`
-    localStorage.setItem('resilflow:language',state.language)
-  },[state.language])
-  useEffect(()=>{main.current?.scrollTo({top:0});window.scrollTo(0,0)},[state.stage,atlasOpen])
-  useEffect(()=>{
+    preference.addEventListener('change', apply)
+    localStorage.setItem('resilflow:theme', state.theme)
+    return () => preference.removeEventListener('change', apply)
+  }, [state.theme])
+  useEffect(() => {
+    document.documentElement.lang = state.language === 'zh' ? 'zh-CN' : 'en'
+    document.title = `ResilFlow · ${translator(state.language)('studio')}`
+    localStorage.setItem('resilflow:language', state.language)
+  }, [state.language])
+  useEffect(() => {
+    main.current?.scrollTo({ top: 0 })
+    window.scrollTo(0, 0)
+  }, [state.stage, atlasOpen])
+  useEffect(() => {
     const controller = new AbortController()
     Promise.all([
       mirofishSimulationService.getOntologyGraph(controller.signal),
       mirofishSimulationService.getAgentPersonas(controller.signal),
-    ]).then(([ontology,personas])=>{
-      if(controller.signal.aborted)return
-      appliedPersonas.current=personas
-      patch({ontology,personas})
-    }).catch(error=>{
-      if(!controller.signal.aborted)patch({simulationStatus:'error',simulationError:String(error)})
-    })
-    return ()=>controller.abort()
-  },[catalogRetry])
+    ])
+      .then(([ontology, personas]) => {
+        if (controller.signal.aborted) return
+        appliedPersonas.current = personas
+        patch({ ontology, personas })
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) patch({ simulationStatus: 'error', simulationError: String(error) })
+      })
+    return () => controller.abort()
+  }, [catalogRetry])
 
-  useEffect(()=>{
-    if(!state.ontology)return
+  useEffect(() => {
+    if (!state.ontology) return
     const controller = new AbortController()
-    const input = manualRun && manualRun!==consumedRun.current ? manualRun.personas : appliedPersonas.current
+    const input =
+      manualRun && manualRun !== consumedRun.current ? manualRun.personas : appliedPersonas.current
     const selected = new Set(state.selectedEventIds)
-    const events=state.events.filter(event=>selected.has(event.id))
-    patch({runProgress:0,simulationStatus:'loading',simulationError:null})
-    void mirofishSimulationService.runSimulation({events,personas:input},{
-      signal:controller.signal,
-      onProgress:runProgress=>{if(!controller.signal.aborted)patch({runProgress})},
-    }).then(simulation=>{
-      if(controller.signal.aborted)return
-      consumedRun.current=manualRun
-      appliedPersonas.current=input
-      setState(current=>({...current,simulation,runProgress:null,simulationStatus:'ready',personasDirty:current.personas!==input}))
-    }).catch(error=>{
-      if(controller.signal.aborted)return
-      consumedRun.current=manualRun
-      patch({runProgress:null,simulationStatus:'error',simulationError:String(error)})
-    })
-    return ()=>controller.abort()
-  },[state.ontology,state.selectedEventIds,state.events,manualRun])
+    const events = state.events.filter((event) => selected.has(event.id))
+    patch({ runProgress: 0, simulationStatus: 'loading', simulationError: null })
+    void mirofishSimulationService
+      .runSimulation(
+        { events, personas: input },
+        {
+          signal: controller.signal,
+          onProgress: (runProgress) => {
+            if (!controller.signal.aborted) patch({ runProgress })
+          },
+        },
+      )
+      .then((simulation) => {
+        if (controller.signal.aborted) return
+        consumedRun.current = manualRun
+        appliedPersonas.current = input
+        setState((current) => ({
+          ...current,
+          simulation,
+          runProgress: null,
+          simulationStatus: 'ready',
+          personasDirty: current.personas !== input,
+        }))
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        consumedRun.current = manualRun
+        patch({ runProgress: null, simulationStatus: 'error', simulationError: String(error) })
+      })
+    return () => controller.abort()
+  }, [state.ontology, state.selectedEventIds, state.events, manualRun])
 
-  const setEventIds=(ids:string[])=>{
-    const before=deriveAvoidanceAnchors(state.events,state.selectedEventIds)
-    const after=deriveAvoidanceAnchors(state.events,ids)
-    const nextAvoided=[...new Set([...state.avoidedAnchors.filter(id=>!before.includes(id)||after.includes(id)),...after.filter(id=>!before.includes(id))])]
-    const avoidedAnchors=nextAvoided.length===state.avoidedAnchors.length&&nextAvoided.every((id,i)=>id===state.avoidedAnchors[i])
-      ? state.avoidedAnchors : nextAvoided
-    const affected=uniqueLanes(deriveSelectedImpacts(state.events,ids))
-    const laneId=affected.length&&!affected.includes(state.laneId)?topLanes.find(id=>affected.includes(id))??affected[0]:state.laneId
-    patch({selectedEventIds:ids,avoidedAnchors,laneId,...(laneId!==state.laneId&&{routeSelection:{modes:state.routeSelection.modes,via:[]}}),simulationError:null,simulationStatus:state.ontology?'loading':state.simulationStatus})
+  const setEventIds = (ids: string[]) => {
+    const before = deriveAvoidanceAnchors(state.events, state.selectedEventIds)
+    const after = deriveAvoidanceAnchors(state.events, ids)
+    const nextAvoided = [
+      ...new Set([
+        ...state.avoidedAnchors.filter((id) => !before.includes(id) || after.includes(id)),
+        ...after.filter((id) => !before.includes(id)),
+      ]),
+    ]
+    const avoidedAnchors =
+      nextAvoided.length === state.avoidedAnchors.length &&
+      nextAvoided.every((id, i) => id === state.avoidedAnchors[i])
+        ? state.avoidedAnchors
+        : nextAvoided
+    const affected = uniqueLanes(deriveSelectedImpacts(state.events, ids))
+    const laneId =
+      affected.length && !affected.includes(state.laneId)
+        ? (topLanes.find((id) => affected.includes(id)) ?? affected[0])
+        : state.laneId
+    patch({
+      selectedEventIds: ids,
+      avoidedAnchors,
+      laneId,
+      ...(laneId !== state.laneId && { routeSelection: { modes: state.routeSelection.modes, via: [] } }),
+      simulationError: null,
+      simulationStatus: state.ontology ? 'loading' : state.simulationStatus,
+    })
   }
-  const toggleEvent=(id:string)=>setEventIds(state.selectedEventIds.includes(id)?state.selectedEventIds.filter(item=>item!==id):[...state.selectedEventIds,id])
-  const go=(stage:Stage)=>{setAtlasOpen(false);setVisited(current=>current.includes(stage)?current:[...current,stage]);patch({stage})}
-  const setTheme=(theme:Theme)=>patch({theme})
-  const run=()=>{
-    if(state.runProgress!==null || state.simulationStatus==='loading')return false
-    if(!state.ontology){
-      patch({simulationStatus:'loading',simulationError:null})
-      setCatalogRetry(count=>count+1)
+  const toggleEvent = (id: string) =>
+    setEventIds(
+      state.selectedEventIds.includes(id)
+        ? state.selectedEventIds.filter((item) => item !== id)
+        : [...state.selectedEventIds, id],
+    )
+  const go = (stage: Stage) => {
+    setAtlasOpen(false)
+    setVisited((current) => (current.includes(stage) ? current : [...current, stage]))
+    patch({ stage })
+  }
+  const setTheme = (theme: Theme) => patch({ theme })
+  const run = () => {
+    if (state.runProgress !== null || state.simulationStatus === 'loading') return false
+    if (!state.ontology) {
+      patch({ simulationStatus: 'loading', simulationError: null })
+      setCatalogRetry((count) => count + 1)
       return true
     }
-    setManualRun({personas:state.personas})
-    patch({runProgress:0,simulationStatus:'loading'})
+    setManualRun({ personas: state.personas })
+    patch({ runProgress: 0, simulationStatus: 'loading' })
     return true
   }
-  const updatePersona=(id:string,changes:Partial<Pick<AgentPersona,'stance'|'enabled'>>)=>patch({personas:state.personas.map(persona=>persona.id===id?{...persona,...changes}:persona),personasDirty:true})
-  const toggleAtlas=()=>{
+  const updatePersona = (id: string, changes: Partial<Pick<AgentPersona, 'stance' | 'enabled'>>) =>
+    patch({
+      personas: state.personas.map((persona) => (persona.id === id ? { ...persona, ...changes } : persona)),
+      personasDirty: true,
+    })
+  const toggleAtlas = () => {
     setAtlasVisited(true)
-    setAtlasOpen(open=>!open)
+    setAtlasOpen((open) => !open)
   }
-  const openAtlas=()=>{setAtlasVisited(true);setAtlasOpen(true)}
-  const setLane=(laneId:string)=>patch({laneId,routeSelection:{modes:state.routeSelection.modes,via:[]}})
-  const toggleAvoid=(id:string)=>setState(current=>({...current,avoidedAnchors:current.avoidedAnchors.includes(id)
-    ? current.avoidedAnchors.filter(item=>item!==id) : [...current.avoidedAnchors,id]}))
-  const setRouteSelection=(changes:Partial<AppState['routeSelection']>)=>setState(current=>({...current,routeSelection:{...current.routeSelection,...changes}}))
-  const adopt=(query:RouteQuery,option:CompareRoute,force=false)=>{
-    if(!matchesRouteQuery(option,query))return
-    const lane=planKey(query,state.lanes)
-    setState(current=>{
-      const adoptedRoutes={...current.adoptedRoutes}
-      if(!force&&adoptedRoutes[lane]&&decisionSignature(adoptedRoutes[lane].option)===decisionSignature(option))delete adoptedRoutes[lane]
-      else adoptedRoutes[lane]={query,option}
-      return {...current,adoptedRoutes}
+  const openAtlas = () => {
+    setAtlasVisited(true)
+    setAtlasOpen(true)
+  }
+  const setLane = (laneId: string) =>
+    patch({ laneId, routeSelection: { modes: state.routeSelection.modes, via: [] } })
+  const toggleAvoid = (id: string) =>
+    setState((current) => ({
+      ...current,
+      avoidedAnchors: current.avoidedAnchors.includes(id)
+        ? current.avoidedAnchors.filter((item) => item !== id)
+        : [...current.avoidedAnchors, id],
+    }))
+  const setRouteSelection = (changes: Partial<AppState['routeSelection']>) =>
+    setState((current) => ({ ...current, routeSelection: { ...current.routeSelection, ...changes } }))
+  const adopt = (query: RouteQuery, option: CompareRoute, force = false) => {
+    if (!matchesRouteQuery(option, query)) return
+    const lane = planKey(query, state.lanes)
+    setState((current) => {
+      const adoptedRoutes = { ...current.adoptedRoutes }
+      if (
+        !force &&
+        adoptedRoutes[lane] &&
+        decisionSignature(adoptedRoutes[lane].option) === decisionSignature(option)
+      )
+        delete adoptedRoutes[lane]
+      else adoptedRoutes[lane] = { query, option }
+      return { ...current, adoptedRoutes }
     })
   }
-  const toggleStrategy=(id:string)=>patch({strategies:state.strategies.includes(id)?state.strategies.filter(item=>item!==id):[...state.strategies,id]})
-  const send=(question:string,intent?:string)=>{
-    const userId=createId()
-    const replyId=createId()
-    setState(current=>({...current,messages:[...current.messages,{id:userId,role:'user',text:question},{id:replyId,role:'assistant',text:state.language==='zh'?'正在查询…':'Looking up…'}]}))
-    void buildCopilotReply(state,question,intent).catch(()=>({
-      role:'assistant' as const,text:state.language==='zh'?'路线数据加载失败，请重试。':'Route data could not load. Please try again.',
-    })).then(reply=>setState(current=>({...current,messages:current.messages.map(message=>message.id===replyId?{...reply,id:replyId}:message)})))
+  const toggleStrategy = (id: string) =>
+    patch({
+      strategies: state.strategies.includes(id)
+        ? state.strategies.filter((item) => item !== id)
+        : [...state.strategies, id],
+    })
+  const send = (question: string, intent?: string) => {
+    const userId = createId()
+    const replyId = createId()
+    setState((current) => ({
+      ...current,
+      messages: [
+        ...current.messages,
+        { id: userId, role: 'user', text: question },
+        { id: replyId, role: 'assistant', text: state.language === 'zh' ? '正在查询…' : 'Looking up…' },
+      ],
+    }))
+    void buildCopilotReply(state, question, intent)
+      .catch(() => ({
+        role: 'assistant' as const,
+        text:
+          state.language === 'zh'
+            ? '路线数据加载失败，请重试。'
+            : 'Route data could not load. Please try again.',
+      }))
+      .then((reply) =>
+        setState((current) => ({
+          ...current,
+          messages: current.messages.map((message) =>
+            message.id === replyId ? { ...reply, id: replyId } : message,
+          ),
+        })),
+      )
   }
-  const execute=async(action:CopilotAction):Promise<boolean>=>{
-    switch(action.type){
-      case 'events':setEventIds([...new Set([...state.selectedEventIds,...action.ids])]);return true
-      case 'stage':go(action.stage);return true
-      case 'run':return run()
+  const execute = async (action: CopilotAction): Promise<boolean> => {
+    switch (action.type) {
+      case 'events':
+        setEventIds([...new Set([...state.selectedEventIds, ...action.ids])])
+        return true
+      case 'stage':
+        go(action.stage)
+        return true
+      case 'run':
+        return run()
       case 'route': {
-        const avoid=latest.current.avoidedAnchors
-        const query={...action.query,avoid}
-        const comparison=await multimodalDataService.compare(query).catch(()=>undefined)
-        if(!comparison)return false
-        const option=buildCompareModel(comparison).disruptedRoutes.find(route=>matchesRouteQuery(route,query)&&decisionSignature(route)===action.option)
-        if(!option||latest.current.avoidedAnchors!==avoid)return false
-        adopt(query,option,true)
+        const avoid = latest.current.avoidedAnchors
+        const query = { ...action.query, avoid }
+        const comparison = await multimodalDataService.compare(query).catch(() => undefined)
+        if (!comparison) return false
+        const option = buildCompareModel(comparison).disruptedRoutes.find(
+          (route) => matchesRouteQuery(route, query) && decisionSignature(route) === action.option,
+        )
+        if (!option || latest.current.avoidedAnchors !== avoid) return false
+        adopt(query, option, true)
         go(3)
-        patch({decisionView:'routes',routeSelection:{from:query.from,to:query.to,modes:query.modes,via:query.via}})
+        patch({
+          decisionView: 'routes',
+          routeSelection: { from: query.from, to: query.to, modes: query.modes, via: query.via },
+        })
         return true
       }
-      case 'node':if(!state.strategies.includes(action.id))toggleStrategy(action.id);go(3);patch({decisionView:'nodes'});return true
+      case 'node':
+        if (!state.strategies.includes(action.id)) toggleStrategy(action.id)
+        go(3)
+        patch({ decisionView: 'nodes' })
+        return true
     }
   }
-  return <div className={`app ${state.copilotOpen?'copilot-open':''}`}>
-    <TopBar state={state} atlasOpen={atlasOpen} toggleAtlas={toggleAtlas} go={go} setTheme={setTheme} toggleLanguage={()=>patch({language:state.language==='zh'?'en':'zh'})} toggleCopilot={()=>patch({copilotOpen:!state.copilotOpen})}/>
-    <main ref={main} className="workspace" aria-label={t('studio')}>
-      <div hidden={state.stage!==1||atlasOpen}><RiskIntelligenceView state={state} toggleEvent={toggleEvent} openAtlas={openAtlas} goNext={()=>go(2)} goDecision={()=>{go(3);patch({decisionView:'routes'})}} openLane={laneId=>{setLane(laneId);go(3);patch({decisionView:'routes'})}} setSources={sources=>patch({sources})} setWatchlist={watchlist=>patch({watchlist})}/></div>
-      {visited.includes(2)&&<div hidden={state.stage!==2||atlasOpen}><NetworkImpactView state={state} go={go} toggleEvent={toggleEvent} run={run} setBranch={branchId=>patch({branchId})} updatePersona={updatePersona}/></div>}
-      {visited.includes(3)&&<div hidden={state.stage!==3||atlasOpen}><DecisionLabView state={state} setView={decisionView=>patch({decisionView})} setLane={setLane} setRouteSelection={setRouteSelection} toggleAvoid={toggleAvoid} adopt={adopt} toggleStrategy={toggleStrategy}/></div>}
-      {atlasVisited&&<div hidden={!atlasOpen}><Suspense fallback={<p role="status">{state.language==='zh'?'正在加载全球航网…':'Loading Network Atlas…'}</p>}>
-        <NetworkAtlasView language={state.language} lanes={state.lanes} laneEtag={laneEtag} catalogLoading={catalogLoading} onSaveLanes={commitLanes} avoidedAnchors={state.avoidedAnchors} toggleAvoid={toggleAvoid}
-          openLane={laneId=>{setLane(laneId);go(3);patch({decisionView:'routes'})}}
-          setEndpoint={(end,id)=>{
-          go(3)
-          setRouteSelection({[end]:id})
-          patch({decisionView:'routes'})
-        }}/>
-      </Suspense></div>}
-    </main>
-    <CopilotPanel state={state} close={()=>patch({copilotOpen:false})} send={send} execute={execute}/>
-  </div>
+  return (
+    <div className={`app ${state.copilotOpen ? 'copilot-open' : ''}`}>
+      <TopBar
+        state={state}
+        atlasOpen={atlasOpen}
+        toggleAtlas={toggleAtlas}
+        go={go}
+        setTheme={setTheme}
+        toggleLanguage={() => patch({ language: state.language === 'zh' ? 'en' : 'zh' })}
+        toggleCopilot={() => patch({ copilotOpen: !state.copilotOpen })}
+      />
+      <main ref={main} className="workspace" aria-label={t('studio')}>
+        <div hidden={state.stage !== 1 || atlasOpen}>
+          <RiskIntelligenceView
+            state={state}
+            toggleEvent={toggleEvent}
+            openAtlas={openAtlas}
+            goNext={() => go(2)}
+            goDecision={() => {
+              go(3)
+              patch({ decisionView: 'routes' })
+            }}
+            openLane={(laneId) => {
+              setLane(laneId)
+              go(3)
+              patch({ decisionView: 'routes' })
+            }}
+            setSources={(sources) => patch({ sources })}
+            setWatchlist={(watchlist) => patch({ watchlist })}
+          />
+        </div>
+        {visited.includes(2) && (
+          <div hidden={state.stage !== 2 || atlasOpen}>
+            <NetworkImpactView
+              state={state}
+              isManualRun={manualRun !== null}
+              go={go}
+              toggleEvent={toggleEvent}
+              run={run}
+              setBranch={(branchId) => patch({ branchId })}
+              updatePersona={updatePersona}
+            />
+          </div>
+        )}
+        {visited.includes(3) && (
+          <div hidden={state.stage !== 3 || atlasOpen}>
+            <DecisionLabView
+              state={state}
+              setView={(decisionView) => patch({ decisionView })}
+              setLane={setLane}
+              setRouteSelection={setRouteSelection}
+              toggleAvoid={toggleAvoid}
+              adopt={adopt}
+              toggleStrategy={toggleStrategy}
+            />
+          </div>
+        )}
+        {atlasVisited && (
+          <div hidden={!atlasOpen}>
+            <Suspense
+              fallback={
+                <p role="status">
+                  {state.language === 'zh' ? '正在加载全球航网…' : 'Loading Network Atlas…'}
+                </p>
+              }
+            >
+              <NetworkAtlasView
+                language={state.language}
+                lanes={state.lanes}
+                laneEtag={laneEtag}
+                catalogLoading={catalogLoading}
+                onSaveLanes={commitLanes}
+                avoidedAnchors={state.avoidedAnchors}
+                toggleAvoid={toggleAvoid}
+                openLane={(laneId) => {
+                  setLane(laneId)
+                  go(3)
+                  patch({ decisionView: 'routes' })
+                }}
+                setEndpoint={(end, id) => {
+                  go(3)
+                  setRouteSelection({ [end]: id })
+                  patch({ decisionView: 'routes' })
+                }}
+              />
+            </Suspense>
+          </div>
+        )}
+      </main>
+      <CopilotPanel state={state} close={() => patch({ copilotOpen: false })} send={send} execute={execute} />
+    </div>
+  )
 }

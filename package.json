@@ -12,6 +12,8 @@
     "preview": "vite preview",
     "pretypecheck": "npm run data:sync",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write src scripts",
     "service:start": "bash scripts/service.sh start",
     "service:stop": "bash scripts/service.sh stop",
     "service:restart": "bash scripts/service.sh restart",
@@ -31,8 +33,10 @@
     "@types/react-dom": "^19.1.2",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.4.1",
+    "prettier": "^3.10.2",
     "tailwindcss": "^4.1.4",
     "typescript": "~5.8.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "vitest": "^5.1.2"
   }
 }

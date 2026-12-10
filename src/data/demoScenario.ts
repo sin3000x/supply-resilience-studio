@@ -59,6 +59,6 @@ export function computeResilience(strategyIds: string[], dos: Record<string,numb
   const cost = sum('quarterlyCost')
   const net = (original-remaining)*20+delay*108000-cost
   const sla = Math.max(65,roundTo(99-disruptionDelay*1.35))
-  return {before,after,score,afterScore:Math.min(99,score+sum('resilience')),delay,stockout:original?Math.round((remaining-original)/original*100):0,
+  return {before,after,score,afterScore:Math.min(99,score+sum('resilience')),delay,stockout:original?Math.max(-85,Math.round((remaining-original)/original*100)):0,
     sla,afterSla:Math.min(99.5,roundTo(sla+delay*1.23)),roi:cost?Math.round(net/cost*100):0,payback:net>0?roundTo(sum('investment')/net*3):null, quarterlyNet:Math.round(net)}
 }

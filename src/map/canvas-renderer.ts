@@ -185,6 +185,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
 
   const active = scene.routes.find(({route}) => route.routeId === scene.selected)?.route
   const states = airspaceStates(scene.avoided,active)
+  const airspaceLabels: AirspaceLabel[] = []
   for (const [catalog,isFir] of [[scene.fir,true],[scene.spaces,false]] as const) {
     for (const {item,rings} of catalog) {
       const state = isFir ? undefined : states.get(item.id)
@@ -216,10 +217,12 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       if (center && (!isFir || view.zoom >= 4)) {
         const point = project(nearestCopyMx(center[0],view.centerMx),center[1])
         const title = nodeName(item,language)
-        ctx.font = '600 13px system-ui, sans-serif'
-        ctx.textAlign = 'center'
-        ctx.fillStyle = state === 'avoided' ? tokens.baseline : tokens.mapLabel
-        ctx.fillText(title,...point)
+        airspaceLabels.push({
+          text: title,
+          point,
+          color: state === 'avoided' ? tokens.baseline : tokens.mapLabel,
+          priority: state === 'avoided' ? 2 : isFir ? 0 : 1,
+        })
         if (!isFir) hits.push({id:item.id,point,title,shape:shapes,node:{...item,type:'airspace'}})
       }
     }
@@ -412,27 +415,37 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       hits.push({id:`cluster:${marker.mx}:${marker.my}`,title,point:marker.pointPx,cluster:[marker.mx,marker.my],radius:radius+4})
     } else hits.push({id:marker.id,title:marker.label,point:marker.pointPx,marker,node:marker.node,radius:radius+5})
   }
-  drawLabels(ctx,markers,scene)
+  drawLabels(ctx,markers,scene,airspaceLabels)
   return hits
 }
 
 interface Box { x:number; y:number; w:number; h:number }
+interface AirspaceLabel { text: string; point: Coordinates; color: string; priority: number }
 function overlaps(a:Box,b:Box) {
   return a.x < b.x+b.w+3 && a.x+a.w+3 > b.x && a.y < b.y+b.h+3 && a.y+a.h+3 > b.y
 }
 function placeGraphLabel(item: Marker, w:number, h:number, scene:Scene, placed:Box[], markerBoxes:Box[]) {
   const [x,y] = item.pointPx
   const gap = item.radius + 5
-  const offsets:Coordinates[] = [[gap,-gap-h/2],[-w-gap,-gap-h/2],[gap,gap-h/2],[-w-gap,gap-h/2],[gap,-h/2],[-w-gap,-h/2],[-w/2,-h-gap],[-w/2,gap]]
+  const ring2 = gap + 15
+  const offsets:Coordinates[] = [
+    [gap,-gap-h/2],[-w-gap,-gap-h/2],[gap,gap-h/2],[-w-gap,gap-h/2],
+    [gap,-h/2],[-w-gap,-h/2],[-w/2,-h-gap],[-w/2,gap],
+    [ring2,-ring2-h/2],[-w-ring2,-ring2-h/2],[ring2,ring2-h/2],[-w-ring2,ring2-h/2],
+    [-w/2,-h-ring2],[-w/2,ring2],
+  ]
   if (item.offset) offsets.unshift(item.offset)
   return offsets.map(([dx,dy]) => ({x:x+dx,y:y+dy,w,h})).find(box =>
-    box.x >= 4 && box.y >= 4 && box.x + w < scene.width - 52 && box.y + h < scene.height - 42 &&
+    box.x >= 4 && box.y >= 4 && box.x + w < scene.width - 52 && box.y + h < scene.height - 16 &&
     !placed.some(other => overlaps(box,other)) && !markerBoxes.some(other => overlaps(box,other)))
 }
-function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene) {
+const markerPriority = (kind: MapMarker['kind']) =>
+  kind === 'risk' ? 4 : kind === 'choke' ? 3 : kind === 'warehouse' || kind === 'candidate' ? 2 : kind === 'hub' ? 1 : 0
+function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene, airspaceLabels:AirspaceLabel[]) {
   const ordered = [...markers].reverse().filter(marker => !marker.count &&
     (marker.kind !== 'node' || marker.selected || marker.id === scene.hovered || scene.view.zoom >= 3 && marker.node?.featured || scene.view.zoom >= 10))
-    .sort((a,b) => Number(Boolean(b.selected)) - Number(Boolean(a.selected)))
+    .sort((a,b) => Number(Boolean(b.selected || b.id === scene.hovered)) - Number(Boolean(a.selected || a.id === scene.hovered))
+      || markerPriority(b.kind) - markerPriority(a.kind))
   const placed:Box[] = []
   const markerBoxes = markers.map(({pointPx:[x,y],radius}) => ({x:x-radius,y:y-radius,w:radius*2,h:radius*2}))
   ctx.font = '600 13px system-ui, sans-serif'
@@ -459,6 +472,20 @@ function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene)
     ctx.fillRect(box.x,box.y,box.w,box.h)
     ctx.fillStyle = scene.tokens.label
     ctx.fillText(text,box.x+5,box.y+14)
+  }
+  ctx.textAlign = 'center'
+  for (const item of [...airspaceLabels].sort((a,b) => b.priority - a.priority)) {
+    const w = ctx.measureText(item.text).width + 8
+    const h = 16
+    const offsets = [0, -14, 14]
+    const slot = offsets
+      .map(dy => ({ x: item.point[0] - w / 2, y: item.point[1] + dy - 12, w, h, dy }))
+      .find(box => box.x >= 4 && box.y >= 4 && box.x + w < scene.width - 52 && box.y + h < scene.height - 16
+        && !placed.some(other => overlaps(box, other)))
+    if (!slot) continue
+    placed.push(slot)
+    ctx.fillStyle = item.color
+    ctx.fillText(item.text, item.point[0], item.point[1] + slot.dy)
   }
 }
 

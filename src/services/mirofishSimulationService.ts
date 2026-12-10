@@ -213,7 +213,7 @@ function simulateBranch(graph: OntologyGraph, request: SimulationRequest, facts:
         ? p('出口港与绕航船司希望尽早装船，吉达/塞拉莱卸港泊位、清关查验队列及内陆公路接驳仍需错峰协调。', 'Origin ports and diversion carriers push for early loading while Jeddah/Salalah discharge berths, customs queues and inland relays require slot coordination.')
         : p('上游供应节点希望尽快发运，下游交付中心与物流服务节点仍需核对可用舱位、空域批复及单证窗口。', 'Upstream supply nodes push for immediate dispatch while destination hubs and logistics services verify slots, airspace permits and customs windows.'),
     resolution: ready && track === 'proactive'
-      ? p('仅将齐单核心 P1 SKU 批次分配至 SW_GCC_DIRECT / SW_SA_DIRECT 与绕飞全货机通道，常规货保留原长约船期排队。', 'Route only documented critical P1 SKU lots onto SW_GCC_DIRECT / SW_SA_DIRECT and detour freighters while retaining contracted sailings for routine cargo.')
+      ? p('仅将齐单核心 P1 SKU 批次分配至海湾直供、沙特陆路直供预案与绕飞全货机通道，常规货保留原长约船期排队。', 'Route only documented critical P1 SKU lots onto Gulf/Saudi direct fallback corridors and detour freighters while retaining contracted sailings for routine cargo.')
       : p('优先守住各仓安全库存红线与核心承诺订单；未获保险航段、超限空域及未确认转关节点继续等待窗口。', 'Protect warehouse safety-stock floors and committed core orders; hold uninsured legs, restricted airspace and unconfirmed bonded transfers until windows clear.'),
   } : undefined
   const costPressure: CostPressure = !request.events.length ? 'low' : track === 'compound' && (compoundExposure || facts.market)
@@ -247,12 +247,12 @@ function buildOasisTrace(
   const simulationId = `oasis_${snapshotId.replace(/^snap_/, '')}`
 
   const activeTags = [
-    facts.gulf && '#Hormuz',
-    facts.redSea && '#RedSea',
-    facts.air && '#MiddleEastFIR',
-    facts.gulf && '#SW_GCC_DIRECT',
-    facts.redSea && '#SW_SA_DIRECT',
-    !request.events.length && '#BaselineOps',
+    facts.gulf && '#霍尔木兹海峡',
+    facts.redSea && '#红海航道',
+    facts.air && '#中东空域绕飞',
+    facts.gulf && '#海湾湾外接驳',
+    facts.redSea && '#沙特跨境陆运',
+    !request.events.length && '#常规基线巡检',
   ].filter((tag): tag is string => Boolean(tag))
 
   const clampSentiment = (value: number) => Number(Math.max(-1, Math.min(1, value)).toFixed(2))
@@ -275,6 +275,13 @@ function buildOasisTrace(
     extraTags: string[] = [],
   ) => {
     const baseBias = persona.scenarioOverlay?.sentiment_bias ?? STANCE_SENTIMENT[stance]
+    const idx = posts.length
+    const hashSeed = persona.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) + idx * 5 + round * 3
+    const baseLikes = actionType === 'endorse' ? 8 : actionType === 'post' ? 6 : actionType === 'veto' ? 5 : 3
+    const baseReposts = actionType === 'post' ? 4 : actionType === 'veto' ? 3 : actionType === 'endorse' ? 2 : 1
+    const rotatedTags = activeTags.length
+      ? [activeTags[idx % activeTags.length], activeTags[(idx + 1) % activeTags.length]]
+      : []
     const post: OasisPost = {
       id: `oasis_r${round}_${posts.length + 1}_${persona.id}`,
       round,
@@ -291,10 +298,10 @@ function buildOasisTrace(
       replyToUserName: replyTo?.userName,
       content,
       evidenceTags: evTags(persona),
-      hashtags: [...new Set([...extraTags, ...activeTags.slice(0, 2)])],
+      hashtags: [...new Set([...extraTags, ...rotatedTags])].slice(0, 3),
       sentiment: clampSentiment(baseBias + sentimentDelta),
-      likes: actionType === 'endorse' ? 7 : actionType === 'post' ? 5 : 3,
-      reposts: actionType === 'post' ? 4 : actionType === 'veto' ? 3 : 1,
+      likes: baseLikes + (hashSeed % 9),
+      reposts: baseReposts + (hashSeed % 5),
     }
     posts.push(post)
     return post
@@ -314,18 +321,18 @@ function buildOasisTrace(
         ? p(`当前无高危外部中断，维持基线排班与安全库存巡检。`, `No active disruption signals; maintaining baseline schedule and safety-stock checks.`)
         : persona.entityId === 'LSP_SEA_MAIN'
           ? p(
-              `高风险水道战争险核保收紧，已暂停无有效批单的直航订舱，建议评估改靠富查伊拉（PORT_FJR）与塞拉莱（PORT_SLL）。`,
-              `War-risk underwriting tightened on exposed straits; pausing unendorsed direct bookings and flagging Fujairah (PORT_FJR) / Salalah (PORT_SLL) diversions.`,
+              `高风险水道战争险核保收紧，已暂停无有效批单的直航订舱，建议评估改靠富查伊拉港与塞拉莱港。`,
+              `War-risk underwriting tightened on exposed straits; pausing unendorsed direct bookings and flagging Fujairah / Salalah diversions.`,
             )
           : persona.entityId === 'LSP_AIR_CARGO'
             ? p(
-                `受中东 FIR 绕飞通告影响，全货机可用运力折减至 72%（capacity_multiplier=0.72），将优先保障 P1 非带电光模块与 RRU。`,
+                `受中东空域绕飞通告影响，全货机可用运力折减至 72%，将优先保障 P1 非带电光模块与 RRU。`,
                 `Middle East FIR detours cut available freighter capacity to 72%; prioritizing P1 non-DG optical kits and RRU.`,
               )
             : persona.entityId === 'WH_UAE_DXB'
               ? p(
-                  `迪拜 JAFZA 保税仓周需求 185 箱，已收紧常规出库配额以守住安全库存红线，申请评估 SW_GCC_DIRECT 应急直供。`,
-                  `Dubai JAFZA warehouse (185 boxes/wk demand) tightening routine dispatch to protect safety floors; requesting SW_GCC_DIRECT evaluation.`,
+                  `迪拜 JAFZA 保税仓周需求 185 箱，已收紧常规出库配额以守住安全库存红线，申请评估海湾应急直供预案。`,
+                  `Dubai JAFZA warehouse (185 boxes/wk demand) tightening routine dispatch to protect safety floors; requesting Gulf direct-supply evaluation.`,
                 )
               : persona.entityId === 'FAC_SZ'
                 ? p(
@@ -353,8 +360,8 @@ function buildOasisTrace(
       'reply',
       request.events.length
         ? p(
-            `发起协同提案：激活 SW_GCC_DIRECT（富查伊拉 24h 短驳迪拜）与 SW_SA_DIRECT（塞拉莱—利雅得跨境陆运），P1 急单走 HKG→DXB 绕飞货机。`,
-            `Coordinating fallback proposal: activate SW_GCC_DIRECT (Fujairah 24h relay) & SW_SA_DIRECT (Salalah–Riyadh road), plus HKG→DXB detour freighters for P1 SKUs.`,
+            `发起协同提案：激活海湾直供预案（富查伊拉 24h 短驳迪拜）与沙特陆路直供预案（塞拉莱—利雅得跨境陆运），P1 急单走香港→迪拜绕飞货机。`,
+            `Coordinating fallback proposal: activate Gulf direct relay (Fujairah 24h) & Saudi land bridge (Salalah–Riyadh road), plus HKG→DXB detour freighters for P1 SKUs.`,
           )
         : p(
             `各节点保持标准补货节奏，维持常规海空运力配比。`,
@@ -363,7 +370,7 @@ function buildOasisTrace(
       coord.stance,
       0.15,
       anchorPost,
-      ['#SW_GCC_DIRECT', '#SW_SA_DIRECT'],
+      ['#海湾直供预案', '#沙特陆路直供'],
     )
     r2Posts.push(coordProposal)
 
@@ -458,8 +465,8 @@ function buildOasisTrace(
   const consensus = !request.events.length
     ? p('当前未勾选外部风险事件，OASIS 群体模拟显示各 Agent 维持常规补货与基线排班。', 'No risk events selected; OASIS simulation shows all agents maintaining routine replenishment.')
     : p(
-        `经 3 轮 OASIS 社交博弈（${posts.length} 条交互），控制塔、跨境车队与塞拉莱前置仓对启用 SW_GCC_DIRECT / SW_SA_DIRECT 达成多数共识；船司与迪拜保税仓坚持战争险批单与安全库存底线，建议仅对 P1 齐单核心 SKU 放行空运与湾外快驳。`,
-        `Across 3 OASIS rounds (${posts.length} interactions), Control Tower, GCC trucking, and Salalah hub reached majority consensus on SW_GCC_DIRECT / SW_SA_DIRECT; ocean carrier and Dubai bonded warehouse enforce war-risk and safety-floor red lines, prioritizing documented P1 SKUs.`,
+        `经 3 轮 OASIS 社交博弈（${posts.length} 条交互），控制塔、跨境车队与塞拉莱前置仓对启用海湾直供与沙特陆路直供预案达成多数共识；船司与迪拜保税仓坚持战争险批单与安全库存底线，建议仅对 P1 齐单核心 SKU 放行空运与湾外快驳。`,
+        `Across 3 OASIS rounds (${posts.length} interactions), Control Tower, GCC trucking, and Salalah hub reached majority consensus on Gulf/Saudi direct fallback corridors; ocean carrier and Dubai bonded warehouse enforce war-risk and safety-floor red lines, prioritizing documented P1 SKUs.`,
       )
 
   return { simulationId, snapshotId, posts, roundMetrics, consensus }

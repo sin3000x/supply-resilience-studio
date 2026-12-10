@@ -307,7 +307,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     const height = container.clientHeight || 560
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 240)
-    camera.position.set(0, 27, 44)
+    camera.position.set(0, 21, 40)
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -551,7 +551,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
     function modeCameraPose(m: GraphViewMode): { pos: THREE.Vector3; target: THREE.Vector3 } {
       if (m === 'layered') {
-        return { pos: new THREE.Vector3(0, 27, 44), target: new THREE.Vector3(0, 0.5, 1.2) }
+        return { pos: new THREE.Vector3(0, 21, 40), target: new THREE.Vector3(0, 0.2, 0.5) }
       }
       if (m === 'sphere') {
         return { pos: new THREE.Vector3(0, 5, 45), target: new THREE.Vector3(0, 0, 0) }
@@ -559,17 +559,78 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       return { pos: new THREE.Vector3(0, 52, 0.02), target: new THREE.Vector3(0, 0, 0) }
     }
 
+    const projVec = new THREE.Vector3()
     function renderFrame() {
-      const isSphere = stateRef.current.mode === 'sphere'
+      const { mode: curMode, selectedId: selId, lang: curLang, exposure: exp } = stateRef.current
+      const isSphere = curMode === 'sphere'
+      const viewW = renderer.domElement.clientWidth || width
+      const viewH = renderer.domElement.clientHeight || height
       camDir.copy(camera.position).normalize()
+
+      const candidates: {
+        rec: NodeRecord
+        x: number
+        y: number
+        w: number
+        h: number
+        priority: number
+        dist: number
+        alwaysShow: boolean
+      }[] = []
+
       for (const rec of nodeRecords.values()) {
-        if (isSphere) {
-          nodeDir.copy(rec.currentPos).normalize()
-          rec.labelEl.dataset.back = String(nodeDir.dot(camDir) < -0.08)
-        } else if (rec.labelEl.dataset.back === 'true') {
-          rec.labelEl.dataset.back = 'false'
+        const isBack = isSphere && nodeDir.copy(rec.currentPos).normalize().dot(camDir) < -0.08
+        rec.labelEl.dataset.back = String(isBack)
+        if (isBack || rec.labelEl.dataset.dim === 'true') {
+          rec.labelEl.dataset.occluded = 'false'
+          continue
+        }
+        projVec.copy(rec.currentPos).project(camera)
+        if (projVec.z > 1) {
+          rec.labelEl.dataset.occluded = 'true'
+          continue
+        }
+        const sx = (projVec.x * 0.5 + 0.5) * viewW
+        const sy = (-projVec.y * 0.5 + 0.5) * viewH
+        const name = rec.node.name[curLang]
+        const w = Math.min(180, name.length * 11 + (rec.hasAgent ? 36 : 18))
+        const h = 24
+        const id = rec.node.id
+        const isSelected = selId === id
+        const isHovered = hoveredId === id
+        const isDirect = exp.direct.has(id)
+        const isDownstream = !isDirect && exp.affected.has(id)
+        const priority = isSelected ? 5 : isHovered ? 4 : isDirect ? 3 : rec.hasAgent ? 2 : isDownstream ? 1 : 0
+        candidates.push({
+          rec,
+          x: sx - w / 2,
+          y: sy - h / 2,
+          w,
+          h,
+          priority,
+          dist: rec.currentPos.distanceToSquared(camera.position),
+          alwaysShow: isSelected || isHovered,
+        })
+      }
+
+      candidates.sort((a, b) => b.priority - a.priority || a.dist - b.dist)
+      const placed: { x: number; y: number; w: number; h: number }[] = []
+      for (const item of candidates) {
+        const collides = placed.some(
+          box =>
+            item.x < box.x + box.w + 4 &&
+            item.x + item.w + 4 > box.x &&
+            item.y < box.y + box.h + 4 &&
+            item.y + item.h + 4 > box.y,
+        )
+        if (!item.alwaysShow && collides) {
+          item.rec.labelEl.dataset.occluded = 'true'
+        } else {
+          item.rec.labelEl.dataset.occluded = 'false'
+          placed.push({ x: item.x, y: item.y, w: item.w, h: item.h })
         }
       }
+
       renderer.render(scene, camera)
       labelRenderer.render(scene, camera)
     }

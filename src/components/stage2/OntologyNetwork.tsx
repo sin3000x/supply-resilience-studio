@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Bot, Flame, Globe2, Layers, LayoutGrid, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react'
 import { pair as p } from '../../i18n'
 import { entityTypeLabels, networkExposure, nodeLanes } from '../../services/simulationContext'
 import { laneLabel } from '../../data/demoScenario'
 import type { AgentPersona, EntityType, Language, OntologyGraph, RelationType, RiskEvent } from '../../types'
 import { Badge } from '../ui'
-import { OntologyGraph3D, type GraphViewMode } from './OntologyGraph3D'
+import type { GraphViewMode } from './OntologyGraph3D'
+
+const OntologyGraph3D = lazy(() => import('./OntologyGraph3D').then(m => ({ default: m.OntologyGraph3D })))
 
 const entityTypes = entityTypeLabels
 
@@ -81,7 +83,6 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
   const status = node && (exposure.direct.has(node.id) ? 'direct' : exposure.affected.has(node.id) ? 'downstream' : 'clear')
   const exposedCount = exposure.affected.size
   const agentNodeCount = useMemo(() => new Set(personas.map(persona => persona.entityId)).size, [personas])
-  const fingerprintShort = graph.graphFingerprint?.slice(0, 12)
   const unitSpec = graph.meta?.units
     ? `${graph.meta.units.quantity} / ${graph.meta.units.time} / ${graph.meta.units.price}`
     : null
@@ -101,7 +102,6 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
           <h2>{title}</h2>
           <small>
             {graph.nodes.length} {p('实体', 'entities')[lang]} · {graph.edges.length} {p('关系', 'links')[lang]} · {agentNodeCount} Agent
-            {fingerprintShort && <> · <span className="code">fp:{fingerprintShort}</span></>}
             {unitSpec && <> · {unitSpec}</>}
             {exposedCount > 0 && <> · <span className="ontology-exposed-stat">{exposedCount} {p('受风险波及', 'exposed')[lang]}</span></>}
           </small>
@@ -199,20 +199,22 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
       </div>
 
       <div className="ontology-stage-wrap">
-        <OntologyGraph3D
-          graph={graph}
-          personas={personas}
-          exposure={exposure}
-          lang={lang}
-          mode={mode}
-          selectedId={selected}
-          onSelect={setSelected}
-          filterType={filter}
-          activeRelation={relation}
-          riskChainOnly={riskChainOnly}
-          resetNonce={resetNonce}
-          zoomAction={zoomAction}
-        />
+        <Suspense fallback={<div className="empty" role="status">{p('正在加载 3D 知识图谱…', 'Loading 3D ontology graph…')[lang]}</div>}>
+          <OntologyGraph3D
+            graph={graph}
+            personas={personas}
+            exposure={exposure}
+            lang={lang}
+            mode={mode}
+            selectedId={selected}
+            onSelect={setSelected}
+            filterType={filter}
+            activeRelation={relation}
+            riskChainOnly={riskChainOnly}
+            resetNonce={resetNonce}
+            zoomAction={zoomAction}
+          />
+        </Suspense>
 
         <div className="ontology-hint">{labels.hint[lang]}</div>
 
@@ -222,8 +224,7 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
               <div>
                 <h3>{node.name[lang]}</h3>
                 <p className="muted">
-                  <span className="code">{node.id}</span> · {node.country[lang]} · {node.rawType ?? entityTypes[node.type][lang]}
-                  {nodeAgents[0]?.entityKey && <> · <span className="code">{nodeAgents[0].entityKey}</span></>}
+                  <span className="code">{node.id}</span> · {node.country[lang]} · {entityTypes[node.type][lang]}
                 </p>
               </div>
               <div className="ontology-inspector-actions">
@@ -245,7 +246,7 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
             {node.props && <NodePropsStrip props={node.props} lang={lang} />}
             {incidentEdges.length > 0 && (
               <div className="ontology-inspector-facts">
-                <strong>{p('关联边事实 (fact)', 'Connected edge facts')[lang]}</strong>
+                <strong>{p('关联关系说明', 'Connected relationships')[lang]}</strong>
                 <ul>
                   {incidentEdges.slice(0, 4).map(edge => (
                     <li key={edge.id ?? `${edge.type}_${edge.source}_${edge.target}`}>
@@ -289,36 +290,38 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
   )
 }
 
-const INSPECTOR_PROP_KEYS = [
-  'capacity_per_week',
-  'throughput_per_week',
-  'weekly_demand',
-  'initial_available_stock',
-  'code_system',
-  'code',
-  'mode',
-  'outside_hormuz',
-  'fulfillment',
-  'fallback_switch',
-  'sku_code',
-  'priority',
-  'unit_price_eur',
-  'contains_battery',
-  'service_type',
-  'kind',
-  'region',
-] as const
+const INSPECTOR_PROP_LABELS: Record<string, [string, string]> = {
+  capacity_per_week: ['周产能', 'Weekly capacity'],
+  throughput_per_week: ['周吞吐能力', 'Weekly throughput'],
+  weekly_demand: ['周需求', 'Weekly demand'],
+  initial_available_stock: ['期初可用库存', 'Initial available stock'],
+  code_system: ['编码标准', 'Code system'],
+  code: ['标准代码', 'Code'],
+  mode: ['运输方式', 'Mode'],
+  outside_hormuz: ['湾外直靠', 'Outside Hormuz'],
+  fulfillment: ['履约模式', 'Fulfillment'],
+  fallback_switch: ['应急切换预案', 'Fallback playbook'],
+  sku_code: ['物料编码', 'SKU code'],
+  priority: ['保障优先级', 'Priority'],
+  unit_price_eur: ['单价 (EUR)', 'Unit price (EUR)'],
+  contains_battery: ['含锂电池', 'Contains battery'],
+  service_type: ['服务类型', 'Service type'],
+  kind: ['类别', 'Kind'],
+  region: ['所属区域', 'Region'],
+}
+
+const INSPECTOR_PROP_KEYS = Object.keys(INSPECTOR_PROP_LABELS)
 
 function NodePropsStrip({ props, lang }: { props: Record<string, unknown>; lang: Language }) {
   const entries = INSPECTOR_PROP_KEYS.filter(key => props[key] !== undefined && props[key] !== null && props[key] !== '')
   if (!entries.length) return null
   return (
     <div className="ontology-inspector-props">
-      <strong>{p('节点属性 (props)', 'Node props')[lang]}</strong>
+      <strong>{p('节点业务属性', 'Node attributes')[lang]}</strong>
       <div className="chip-row">
         {entries.map(key => (
           <Badge key={key} tone="plain">
-            <span className="code">{key}</span>: {String(props[key])}
+            {INSPECTOR_PROP_LABELS[key][lang === 'zh' ? 0 : 1]}: {String(props[key])}
           </Badge>
         ))}
       </div>

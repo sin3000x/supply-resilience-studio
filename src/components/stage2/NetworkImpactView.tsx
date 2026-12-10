@@ -54,8 +54,8 @@ const labels = {
 }
 type PersonaEdit = Partial<Pick<AgentPersona, 'stance' | 'enabled'>>
 
-export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, updatePersona }: {
-  state: AppState; go: (stage: Stage) => void; toggleEvent: (id: string) => void; run: () => void;
+export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent, run, setBranch, updatePersona }: {
+  state: AppState; isManualRun?: boolean; go: (stage: Stage) => void; toggleEvent: (id: string) => void; run: () => void;
   setBranch: (id: string) => void; updatePersona: (id: string, patch: PersonaEdit) => void
 }) {
   const t = translator(state.language)
@@ -148,13 +148,12 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
   const enabledPersonas = state.personas.filter(persona => persona.enabled)
   const enabledCount = enabledPersonas.length
   const totalNodes = state.ontology?.nodes.length ?? 29
-  const snapshotTag = state.personas[0]?.snapshotId ?? 'snap_22f33fa3e873'
-  const promptVersion = state.personas[0]?.promptVersion ?? 'profile_prompt_v9'
   const busy = state.simulationStatus === 'loading'
   const resultMessage = state.simulationStatus === 'error' ? labels.failed[lang] : labels.loading[lang]
   const reportCaption = branch && <>{round?.window} · {simulationTracks[branch.track][lang]} · {labels.likelihood[lang]} {likelihoodLabels[branch.likelihood][lang]}</>
 
   const activeInterviewId = interviewAgentId || enabledPersonas[0]?.entityId || ''
+  const roleByUserName = new Map(state.personas.filter(p => p.userName).map(p => [p.userName!, p.role]))
   const filteredPosts = (oasis?.posts ?? []).filter(post =>
     (roundFilter === 'all' || post.round === roundFilter) &&
     (actionFilter === 'all' || post.actionType === actionFilter) &&
@@ -169,7 +168,11 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
         <p>{p('按「知识图谱与本体 → 节点人设 → OASIS 社交模拟」顺序检查输入并运行多智能体群体推演。', 'Inspect the knowledge graph and node personas first, then launch the OASIS multi-agent social simulation.')[lang]}</p>
       </div>
       <div className="chip-row">
-        <Badge tone="plain"><span className="code" title={state.ontology?.fictionalDisclaimer}>fictional=true · {snapshotTag} · {promptVersion}</span></Badge>
+        <Badge tone="plain">
+          <span title={state.ontology?.fictionalDisclaimer}>
+            {p(isManualRun ? '实时推演结果' : '情景推演快照', isManualRun ? 'Live simulation' : 'Scenario snapshot')[lang]}
+          </span>
+        </Badge>
         <Badge tone="guarded"><GitFork size={14} />{labels.demo[lang]}</Badge>
       </div>
     </div>
@@ -185,8 +188,8 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
         </div>
       </div>
       <div className="control-row simulation-status">
-        {state.simulationStatus !== 'error' && <Badge tone={busy ? 'guarded' : 'good'}>
-          {busy ? t('running') : t('completed')} {state.runProgress ?? rounds.length}/3 {t('rounds')}
+        {state.simulationStatus !== 'error' && <Badge tone={busy ? 'guarded' : isManualRun ? 'good' : 'plain'}>
+          {busy ? t('running') : isManualRun ? t('completed') : p('预置基线推演', 'Baseline snapshot')[lang]} {state.runProgress ?? rounds.length}/3 {t('rounds')}
         </Badge>}
         <button className="button primary" disabled={busy} onClick={startOasisSimulation}><Play size={14} />{t('run')}</button>
       </div>
@@ -223,7 +226,7 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
               </button>)}
             </div>
             <div className="chip-row">
-              <small>{state.personas.length}/{totalNodes} {p('节点挂载 Agent (entity_types 过滤)', 'nodes with Agents (entity_types filter)')[lang]} · {enabledCount} {p('已启用', 'enabled')[lang]}</small>
+              <small>{state.personas.length}/{totalNodes} {p('个节点已挂载智能体', 'nodes with Agents')[lang]} · {enabledCount} {p('已启用', 'enabled')[lang]}</small>
               <button className="button primary" disabled={busy} onClick={startOasisSimulation}>
                 <Play size={14} />{p('开始 OASIS 社交模拟', 'Start OASIS simulation')[lang]}
               </button>
@@ -234,33 +237,11 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
               <div className="persona-top"><div><h3>{persona.role[lang]}</h3><small>{persona.organization[lang]}{persona.profession ? ` · ${persona.profession}` : ''}</small></div>
                 <Toggle checked={persona.enabled} label={persona.role[lang]} onChange={() => updatePersona(persona.id, { enabled: !persona.enabled })} />
               </div>
-              {(persona.entityKey || persona.mbti || persona.quality) && (
-                <div className="chip-row persona-meta-chips">
-                  {persona.entityKey && <Badge tone="plain"><span className="code">{persona.entityKey}</span></Badge>}
-                  {persona.userName && <Badge tone="plain"><span className="code">@{persona.userName}</span></Badge>}
-                  {persona.mbti && <Badge tone="guarded">{persona.mbti}</Badge>}
-                  {persona.quality && (
-                    <Badge tone={persona.quality.passed ? 'good' : 'critical'}>
-                      Q {Math.round(persona.quality.score * 100)}%
-                    </Badge>
-                  )}
-                  {persona.cacheHit !== undefined && (
-                    <Badge tone="plain">{persona.cacheHit ? 'cache_hit' : 'generated'}</Badge>
-                  )}
-                </div>
-              )}
               <label className="persona-stance"><span>{labels.stance[lang]}</span>
                 <select value={persona.stance} onChange={event => updatePersona(persona.id, { stance: event.target.value as AgentStance })}>
                   {Object.entries(stanceLabels).map(([key, label]) => <option key={key} value={key}>{label[lang]}</option>)}
                 </select>
               </label>
-              {persona.scenarioOverlay && (
-                <div className="chip-row persona-overlay-chips">
-                  <Badge tone="plain">bias {persona.scenarioOverlay.sentiment_bias >= 0 ? '+' : ''}{persona.scenarioOverlay.sentiment_bias.toFixed(2)}</Badge>
-                  <Badge tone="plain">activity {Math.round(persona.scenarioOverlay.activity_level * 100)}%</Badge>
-                  <Badge tone="plain">hours {persona.scenarioOverlay.active_hours[0]}–{persona.scenarioOverlay.active_hours.at(-1)}h</Badge>
-                </div>
-              )}
               <section className="persona-history">
                 <h4>{labels.history[lang]}</h4>
                 {persona.bio && <p className="persona-bio">{persona.bio}</p>}
@@ -268,11 +249,11 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
               </section>
               {persona.resolvedEvidence && persona.resolvedEvidence.length > 0 && (
                 <section className="persona-evidence">
-                  <h4>{p('证据引用 (按 event_date 降序)', 'Evidence refs (by event_date desc)')[lang]}</h4>
+                  <h4>{p('证据引用', 'Evidence refs')[lang]}</h4>
                   <ul>
                     {persona.resolvedEvidence.map(ev => (
                       <li key={ev.ref}>
-                        <span className="code">[E{ev.index}]</span> {ev.item.title} <small className="muted">({ev.item.event_date} · {ev.item.impact.severity})</small>
+                        <span className="code">[E{ev.index}]</span> {ev.item.title} <small className="muted">({ev.item.event_date})</small>
                       </li>
                     ))}
                   </ul>
@@ -293,7 +274,7 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
             <div className="oasis-header-top">
               <div>
                 <strong><Users size={15} /> {p('OASIS 群体社交模拟流', 'OASIS Multi-Agent Social Simulation')[lang]}</strong>
-                <small className="code">{oasis.simulationId} · {oasis.snapshotId} · {enabledCount} Agents · {oasis.posts.length} {p('条交互', 'posts')[lang]}</small>
+                <small>{enabledCount} {p('个参与智能体', 'Agents')[lang]} · {oasis.posts.length} {p('条博弈记录', 'posts')[lang]} · {p(isManualRun ? '实时推演结果' : '预置基线推演快照', isManualRun ? 'Live run' : 'Baseline snapshot')[lang]}</small>
               </div>
               <div className="chip-row">
                 <button className="button" onClick={() => setView('personas')}><Bot size={14} />{p('调整人设', 'Edit personas')[lang]}</button>
@@ -345,7 +326,7 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
                   <select aria-label={p('选择访谈 Agent', 'Select agent')[lang]} value={activeInterviewId} onChange={e => setInterviewAgentId(e.target.value)}>
                     {enabledPersonas.map(persona => (
                       <option key={persona.entityId} value={persona.entityId}>
-                        {persona.role[lang]} (@{persona.userName ?? persona.id})
+                        {persona.role[lang]}
                       </option>
                     ))}
                   </select>
@@ -393,7 +374,7 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
               <select aria-label={p('按 Agent 筛选', 'Filter by agent')[lang]} value={authorFilter} onChange={e => setAuthorFilter(e.target.value)}>
                 <option value="">{p('全部 Agent', 'All Agents')[lang]}</option>
                 {enabledPersonas.map(persona => (
-                  <option key={persona.entityId} value={persona.entityId}>@{persona.userName ?? persona.id} · {persona.role[lang]}</option>
+                  <option key={persona.entityId} value={persona.entityId}>{persona.role[lang]}</option>
                 ))}
               </select>
               <button className="button" aria-pressed={interviewOpen} onClick={() => setInterviewOpen(open => !open)}>
@@ -403,7 +384,7 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
           </div>
 
           <div className="oasis-feed">
-            {filteredPosts.map(post => <OasisPostCard key={post.id} post={post} lang={lang} onInterview={() => void askAgent(post.authorId, p('你的战略红线和否决条件是什么？', 'What are your red lines and veto conditions?')[lang])} onOpenPersona={() => showPersona(post.authorId)} />)}
+            {filteredPosts.map(post => <OasisPostCard key={post.id} post={post} lang={lang} replyToRole={post.replyToUserName ? roleByUserName.get(post.replyToUserName)?.[lang] : undefined} onInterview={() => void askAgent(post.authorId, p('你的战略红线和否决条件是什么？', 'What are your red lines and veto conditions?')[lang])} onOpenPersona={() => showPersona(post.authorId)} />)}
           </div>
         </div> : <p className="surface simulation-message" role="status">{resultMessage}</p>)}
 
@@ -437,8 +418,8 @@ export function NetworkImpactView({ state, go, toggleEvent, run, setBranch, upda
   </div>
 }
 
-function OasisPostCard({ post, lang, onInterview, onOpenPersona }: {
-  post: OasisPost; lang: AppState['language']; onInterview: () => void; onOpenPersona: () => void
+function OasisPostCard({ post, lang, replyToRole, onInterview, onOpenPersona }: {
+  post: OasisPost; lang: AppState['language']; replyToRole?: string; onInterview: () => void; onOpenPersona: () => void
 }) {
   return (
     <article className={`surface oasis-post action-${post.actionType}`}>
@@ -447,16 +428,15 @@ function OasisPostCard({ post, lang, onInterview, onOpenPersona }: {
           <button className="text-button oasis-author-btn" onClick={onOpenPersona}>
             <strong>{post.authorName[lang]}</strong>
           </button>
-          <small className="code">@{post.userName}</small>
         </div>
         <div className="chip-row">
           <Badge tone={actionTones[post.actionType]}>{actionLabels[post.actionType][lang]}</Badge>
-          <Badge tone={stanceTones[post.stance]}>{post.stance}</Badge>
+          <Badge tone={stanceTones[post.stance]}>{stanceLabels[post.stance][lang]}</Badge>
           <small className="code">{post.timestamp}</small>
         </div>
       </div>
-      {post.replyToUserName && (
-        <div className="oasis-reply-pill code">↳ {p('回复', 'Replying to')[lang]} @{post.replyToUserName}</div>
+      {(replyToRole || post.replyToUserName) && (
+        <div className="oasis-reply-pill">↳ {p('回复', 'Replying to')[lang]} {replyToRole ?? post.replyToUserName}</div>
       )}
       <p className="oasis-post-body">{post.content[lang]}</p>
       <div className="oasis-post-footer">

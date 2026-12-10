@@ -1468,7 +1468,7 @@ const profileSeeds: Record<string, ProfileSeed> = {
     activityLevel: 0.89,
     activeHours: [7, 9, 11, 13, 15, 18, 20],
     bio: '掌管富查伊拉—迪拜 24 小时短驳车队及阿曼—沙特跨境保税重卡运力。',
-    personaSummary: '全力配合 SW_GCC_DIRECT 与 SW_SA_DIRECT 预案，按边境口岸查验时窗编组发车。',
+    personaSummary: '全力配合海湾直供与沙特陆路直供预案，按边境口岸查验时窗编组发车。',
     topics: ['富查伊拉短驳', '阿曼沙特边境', '保税重卡'],
     score: 0.93,
   },

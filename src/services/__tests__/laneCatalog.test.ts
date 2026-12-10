@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { recomputeAnchorExposure, validateLaneCatalog } from '../laneCatalogService'
+
+describe('laneCatalogService', () => {
+  it('recomputes anchor exposure across primary and alternate paths', () => {
+    const exposure = recomputeAnchorExposure([
+      { id: 'p1', role: 'primary', anchors: ['port:CNSZX', 'choke:HORMUZ', 'port:AEJEA'] },
+      { id: 'p2', role: 'primary', anchors: ['port:CNSZX', 'port:AEJEA'] },
+      { id: 'a1', role: 'alternate', anchors: ['port:CNSZX', 'port:OMSLL', 'port:AEJEA'] },
+    ])
+    expect(exposure).toEqual({
+      'choke:HORMUZ': 'main',
+      'port:AEJEA': 'must',
+      'port:CNSZX': 'must',
+      'port:OMSLL': 'alt_only',
+    })
+  })
+
+  it('validates a well-formed lane catalog and rejects duplicate OD pairs', () => {
+    const valid = validateLaneCatalog([
+      {
+        id: 'CNSNZ-AEDXB',
+        origin: 'site:CNSNZ',
+        destination: 'site:AEDXB',
+        basis: 'verified',
+        modes: {
+          sea: {
+            confidence: 'high',
+            anchor_exposure: {},
+            paths: [{ id: 'p1', role: 'primary', anchors: ['port:CNSZX', 'port:AEJEA'] }],
+          },
+        },
+      },
+    ])
+    expect(valid).toHaveLength(1)
+    expect(valid[0].modes.sea?.anchor_exposure).toEqual({
+      'port:AEJEA': 'must',
+      'port:CNSZX': 'must',
+    })
+
+    expect(() =>
+      validateLaneCatalog([valid[0], { ...valid[0], id: 'DUP-ID' }]),
+    ).toThrow('duplicate lane')
+  })
+
+  it('rejects unknown endpoints or anchors when references are provided', () => {
+    expect(() =>
+      validateLaneCatalog(
+        [
+          {
+            id: 'BAD-LANE',
+            origin: 'site:UNKNOWN',
+            destination: 'site:AEDXB',
+            basis: 'reference',
+            modes: {
+              sea: {
+                confidence: 'medium',
+                anchor_exposure: {},
+                paths: [{ id: 'p1', role: 'primary', anchors: ['port:CNSZX'] }],
+              },
+            },
+          },
+        ],
+        {
+          anchors: new Set(['port:CNSZX']),
+          endpoints: new Set(['site:AEDXB']),
+        },
+      ),
+    ).toThrow('endpoint')
+  })
+})

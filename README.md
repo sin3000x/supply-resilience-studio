@@ -11,8 +11,8 @@ An interactive end-to-end supply chain resilience workbench demo that unifies **
    - Synthesized key event cards displaying real affected lanes & exposure levels (`must / main / shared`), with business multi-select checkboxes to carry selected events into Stage 2.
 
 2. **02 仓网影响推演 (Network Impact · MiroFish)**
-   - Connects selected events to a draggable business ontology of supply and delivery centers, warehouses, carriers, clearance resources, hubs and bottlenecks. Attached agents have bilingual histories, red lines, constraints and action spaces.
-   - Runs baseline, proactive and compound scenarios over T+48h, T+7d and T+14d. Compare qualitative likelihood, lead-time ranges, cost pressure, warehouse inventory levels and negotiated actions. Change an agent's stance or participation and rerun.
+   - Connects selected events to an interactive **3D Knowledge Graph / Ontology** (`three.js` + `CSS2DRenderer`, lazy-loaded) with layered, sphere, and top-down views, covering factories, ports, hubs, warehouses, logistics services, products, chokepoints, and airspaces.
+   - Attached **Node Agent Personas** have bilingual histories, red lines, constraints, and action spaces. Edit stances or participation and run a 3-round **OASIS Multi-Agent Social Simulation** (`POST / REPLY / ENDORSE / VETO` + live Agent interview).
    - The printable impact assessment and Copilot read the selected scenario. Node Planning converts lead-time ranges and inventory levels to explicit planning assumptions for its numeric comparison.
 
 3. **03 决策推演 (Decision Lab · Route & Node Optimization)**
@@ -31,23 +31,32 @@ An interactive end-to-end supply chain resilience workbench demo that unifies **
 
 ## Quick Start
 
-Use Node.js 24 or later. The default setup expects a sibling `multimodal-router` checkout with `data/compiled/graph.json` and `data/compiled/precomputed.json`.
+Use Node.js 24 or later (Node 22 also works for local dev). See [AGENTS.md](AGENTS.md) for the demo prototype positioning and accepted trade-offs.
 
-Start the Router from its checkout in a separate terminal.
+The default setup expects a sibling `multimodal-router` checkout with compiled graph data (`data/compiled/graph.json` and `data/compiled/precomputed.json`):
+
+1. **Prepare Router data** (first-time setup in `../multimodal-router`):
 
 ```bash
+cd ../multimodal-router
 npm install
+npm run fetch:data
+```
+
+2. **Start the Router** in a separate terminal:
+
+```bash
 npm start
 ```
 
-Then run the Studio from its checkout.
+3. **Start the Studio** from this checkout:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5178` (listens on `0.0.0.0:5178` by default for LAN access).
+Open `http://127.0.0.1:5178` (listens on `0.0.0.0:5178` by default for LAN demo access; see `.env.example` for optional overrides).
 
 ### Background Service Management
 
@@ -63,11 +72,13 @@ Manage the background server (PID and logs stored under `.run/`):
 
 Configure via `STUDIO_MODE=dev|preview` (default `dev`, which enables `/api/lanes` persistence), `STUDIO_HOST` (default `0.0.0.0`), and `STUDIO_PORT` (default `5178`).
 
-## Build & Typecheck
+## Build, Test & Typecheck
 
 ```bash
 npm run typecheck
+npm test
 npm run build
+npm run format
 ```
 
 ## Map and reference data
