@@ -1,6 +1,6 @@
 # ResilFlow · Supply Resilience Studio (供应链韧性推演中枢)
 
-An interactive end-to-end supply chain resilience workbench demo that unifies **Risk Intelligence**, **Multi-Agent Network Impact Simulation (MiroFish architecture)**, and **Multimodal Route & Node Decision Optimization** into a single cohesive workflow, powered by real geographic anchors, lanes, chokepoints, and simplified world GeoJSON from `supply-network-reference`.
+An interactive end-to-end supply chain resilience workbench demo that unifies **Risk Intelligence**, **Multi-Agent Network Impact Simulation (MiroFish architecture)**, and **Multimodal Route & Node Decision Optimization** using Studio's local reference and business data and the Router's multimodal network.
 
 ## Story & Capabilities
 
@@ -31,7 +31,7 @@ An interactive end-to-end supply chain resilience workbench demo that unifies **
 
 ## Quick Start
 
-Use Node.js 24 or later. The default setup expects sibling `multimodal-router` and `supply-network-reference` checkouts, with the reference repository built to `dist`.
+Use Node.js 24 or later. The default setup expects a sibling `multimodal-router` checkout with `data/compiled/graph.json` and `data/compiled/precomputed.json`.
 
 Start the Router from its checkout in a separate terminal.
 
@@ -76,11 +76,13 @@ Node pickers use the Router’s `GET /v1/nodes` search. Studio sends route queri
 
 Vite dev and preview forward `/api/router/v1/nodes` and `/api/router/v1/routes/compare` to `http://127.0.0.1:4180` by default. Set `MULTIMODAL_ROUTER_URL` in the Studio server environment or its Vite `.env` file to use another upstream. When serving `dist` on a static host, forward both paths to the Router with the `/api/router` prefix removed, or build with `VITE_MULTIMODAL_ROUTER_BASE_URL` set to a browser-accessible Router base URL. Use HTTPS for a cross-origin Router when serving Studio over HTTPS.
 
-`npm run reference:sync` exports the node catalog and map layers from the Router's compiled data and the business reference bundle from `supply-network-reference` v1.5.2. The sync uses local files, so the Router service only needs to run when querying routes. Dev, typecheck, and build run the sync automatically. `src/data/generated` and `public/data` are generated and Git-ignored.
+`data/official/` holds the static geographic baseline, `data/internal/` holds sites, lanes and custom anchors, and `data/config/` holds news source defaults. See the [data maintenance guide](data/README.md) for asset ownership and production integration.
 
-Set `MULTIMODAL_ROUTER_DIR` to override the Router checkout, `MULTIMODAL_COMPILED_DIR` to use the graph and precomputed metadata matching the deployed Router, or `SUPPLY_REF_DIR` to point to an installed v1.5.2 reference pack.
+`npm run data:sync` generates the business reference bundle in `src/data/generated/` and publishes the country GeoJSON, Router node catalog and map layers under `public/data/`. Both output directories are Git-ignored. Dev, typecheck, and build run the sync automatically. The sync reads local files, so the Router service only needs to run for live node search and route queries.
 
-Studio maintains its business lanes in `src/data/lanes.json`. Use Network Atlas to review an OD, edit ordered anchors and path roles, or add a Router candidate. Saving in Vite dev mode writes the catalog and refreshes Risk Intelligence. In a static build, saved edits stay in the current browser and can be exported as `lanes.json`.
+Set `MULTIMODAL_ROUTER_DIR` to override the Router checkout or `MULTIMODAL_COMPILED_DIR` to use the compiled graph and snapshot matching the deployed Router.
+
+Studio maintains its business lanes in `data/internal/lanes.json`. Use Network Atlas to review an OD, edit ordered anchors and path roles, or add a Router candidate. Saving in Vite dev mode writes the catalog and refreshes Risk Intelligence. In a static build, saved edits stay in the current browser and can be exported as `lanes.json`.
 
 ### MiroFish simulation provider
 

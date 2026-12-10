@@ -92,7 +92,7 @@ start_service() {
   if [[ "$MODE" == "preview" ]]; then
     npm run build
   else
-    npm run reference:sync
+    npm run data:sync
   fi
 
   # Job control gives the background service its own process group.

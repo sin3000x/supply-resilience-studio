@@ -1,0 +1,342 @@
+[
+  {
+    "id": "origin:CNSNZ",
+    "role": "origin",
+    "anchor": "city:CNSNZ",
+    "name": {
+      "zh": "深圳",
+      "en": "Shenzhen"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:AEDXB",
+    "role": "destination",
+    "anchor": "city:AEDXB",
+    "name": {
+      "zh": "迪拜",
+      "en": "Dubai"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:NLAMS",
+    "role": "destination",
+    "anchor": "city:NLAMS",
+    "name": {
+      "zh": "阿姆斯特丹",
+      "en": "Amsterdam"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:HUBUD",
+    "role": "destination",
+    "anchor": "city:HUBUD",
+    "name": {
+      "zh": "布达佩斯",
+      "en": "Budapest"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:TRIST",
+    "role": "destination",
+    "anchor": "city:TRIST",
+    "name": {
+      "zh": "伊斯坦布尔",
+      "en": "Istanbul"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:GBLON",
+    "role": "destination",
+    "anchor": "city:GBLON",
+    "name": {
+      "zh": "伦敦",
+      "en": "London"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:ESMAD",
+    "role": "destination",
+    "anchor": "city:ESMAD",
+    "name": {
+      "zh": "马德里",
+      "en": "Madrid"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:ITROM",
+    "role": "destination",
+    "anchor": "city:ITROM",
+    "name": {
+      "zh": "罗马",
+      "en": "Rome"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:PLWAW",
+    "role": "destination",
+    "anchor": "city:PLWAW",
+    "name": {
+      "zh": "华沙",
+      "en": "Warsaw"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:ZAJNB",
+    "role": "destination",
+    "anchor": "city:ZAJNB",
+    "name": {
+      "zh": "约翰内斯堡",
+      "en": "Johannesburg"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:SARUH",
+    "role": "destination",
+    "anchor": "city:SARUH",
+    "name": {
+      "zh": "利雅得",
+      "en": "Riyadh"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:EGCAI",
+    "role": "destination",
+    "anchor": "city:EGCAI",
+    "name": {
+      "zh": "开罗",
+      "en": "Cairo"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:KWKWI",
+    "role": "destination",
+    "anchor": "city:KWKWI",
+    "name": {
+      "zh": "科威特城",
+      "en": "Kuwait City"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:QADOH",
+    "role": "destination",
+    "anchor": "city:QADOH",
+    "name": {
+      "zh": "多哈",
+      "en": "Doha"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:MXMEX",
+    "role": "destination",
+    "anchor": "city:MXMEX",
+    "name": {
+      "zh": "墨西哥城",
+      "en": "Mexico City"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:COBOG",
+    "role": "destination",
+    "anchor": "city:COBOG",
+    "name": {
+      "zh": "波哥大",
+      "en": "Bogota"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:CLSCL",
+    "role": "destination",
+    "anchor": "city:CLSCL",
+    "name": {
+      "zh": "圣地亚哥",
+      "en": "Santiago"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:PELIM",
+    "role": "destination",
+    "anchor": "city:PELIM",
+    "name": {
+      "zh": "利马",
+      "en": "Lima"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:BRSAO",
+    "role": "destination",
+    "anchor": "city:BRSAO",
+    "name": {
+      "zh": "圣保罗",
+      "en": "Sao Paulo"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:RUMOW",
+    "role": "destination",
+    "anchor": "city:RUMOW",
+    "name": {
+      "zh": "莫斯科",
+      "en": "Moscow"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:MYKUL",
+    "role": "destination",
+    "anchor": "city:MYKUL",
+    "name": {
+      "zh": "吉隆坡",
+      "en": "Kuala Lumpur"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:PHMNL",
+    "role": "destination",
+    "anchor": "city:PHMNL",
+    "name": {
+      "zh": "马尼拉",
+      "en": "Manila"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:THBKK",
+    "role": "destination",
+    "anchor": "city:THBKK",
+    "name": {
+      "zh": "曼谷",
+      "en": "Bangkok"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:IDJKT",
+    "role": "destination",
+    "anchor": "city:IDJKT",
+    "name": {
+      "zh": "雅加达",
+      "en": "Jakarta"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:JPTYO",
+    "role": "destination",
+    "anchor": "city:JPTYO",
+    "name": {
+      "zh": "东京",
+      "en": "Tokyo"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:HKHKG",
+    "role": "destination",
+    "anchor": "city:HKHKG",
+    "name": {
+      "zh": "香港",
+      "en": "Hong Kong"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:IDBTM",
+    "role": "destination",
+    "anchor": "city:IDBTM",
+    "name": {
+      "zh": "巴淡岛",
+      "en": "Batam"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "origin:HKHKG",
+    "role": "origin",
+    "anchor": "city:HKHKG",
+    "name": {
+      "zh": "香港",
+      "en": "Hong Kong"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "origin:CNGGZ",
+    "role": "origin",
+    "anchor": "city:CNGGZ",
+    "name": {
+      "zh": "广州",
+      "en": "Guangzhou"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:OMMCT",
+    "role": "destination",
+    "anchor": "city:OMMCT",
+    "name": {
+      "zh": "马斯喀特",
+      "en": "Muscat"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:ETADD",
+    "role": "destination",
+    "anchor": "city:ETADD",
+    "name": {
+      "zh": "亚的斯亚贝巴",
+      "en": "Addis Ababa"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:JOAMM",
+    "role": "destination",
+    "anchor": "city:JOAMM",
+    "name": {
+      "zh": "安曼",
+      "en": "Amman"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "destination:BHAMH",
+    "role": "destination",
+    "anchor": "city:BHAMH",
+    "name": {
+      "zh": "麦纳麦",
+      "en": "Manama"
+    },
+    "granularity": "city"
+  },
+  {
+    "id": "origin:CNDGG",
+    "role": "origin",
+    "anchor": "city:CNDGG",
+    "name": {
+      "zh": "东莞",
+      "en": "Dongguan"
+    },
+    "granularity": "city"
+  }
+]

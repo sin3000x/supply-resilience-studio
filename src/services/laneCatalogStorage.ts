@@ -1,4 +1,4 @@
-import localLanes from '../data/lanes.json'
+import localLanes from '../../data/internal/lanes.json'
 import type { ReferenceLane } from '../types'
 import { validateLaneCatalog } from './laneCatalogService'
 

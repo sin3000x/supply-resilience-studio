@@ -11,41 +11,25 @@ const generated = join(studio, 'src/data/generated');
 const graphFile = join(compiled, 'graph.json');
 const snapshotFile = join(compiled, 'precomputed.json');
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const referenceVersion = '1.5.2';
-const referenceCandidates = process.env.SUPPLY_REF_DIR ? [resolve(process.env.SUPPLY_REF_DIR)] : [
-  join(routerRoot, 'data/supply-network-reference'),
-  join(routerRoot, '..', 'supply-network-reference', 'dist'),
-];
-const referenceDir = referenceCandidates.find(dir => {
-  const file = join(dir, 'manifest.json');
-  return existsSync(file) && readJson(file).version === referenceVersion;
-});
-if (!referenceDir) throw new Error(`Set SUPPLY_REF_DIR to the built supply-network-reference v${referenceVersion} directory.`);
-const manifest = readJson(join(referenceDir, 'manifest.json'));
-const laneFile = join(studio, 'src/data/lanes.json');
-function readReferenceBytes(file) {
-  const bytes = readFileSync(join(referenceDir, file));
-  const expected = manifest.files[file];
-  if (expected?.bytes !== bytes.length || expected.sha256 !== createHash('sha256').update(bytes).digest('hex')) {
-    throw new Error(`${file} does not match the supply-network-reference manifest`);
-  }
-  return bytes;
-}
-const anchors = JSON.parse(readReferenceBytes('anchors.json'));
-const sites = JSON.parse(readReferenceBytes('sites.json'));
-const regions = JSON.parse(readReferenceBytes('regions.json'));
-const countries = readReferenceBytes('geo/countries.geojson');
-const laneBytes = readFileSync(laneFile);
-const lanes = JSON.parse(laneBytes);
+const data = join(studio, 'data');
+const official = join(data, 'official');
+const internal = join(data, 'internal');
+const anchorBytes = readFileSync(join(official, 'anchors.json'));
+const regionBytes = readFileSync(join(official, 'regions.json'));
+const countries = readFileSync(join(official, 'countries.geojson'));
+const siteBytes = readFileSync(join(internal, 'sites.json'));
+const laneBytes = readFileSync(join(internal, 'lanes.json'));
+const customAnchorFile = join(internal, 'custom-anchors.json');
+const customAnchorBytes = existsSync(customAnchorFile) ? readFileSync(customAnchorFile) : Buffer.alloc(0);
 const localized = (name, id) => ({ zh: name?.zh || name?.en || id, en: name?.en || name?.zh || id });
 
 const hash = createHash('sha256');
-for (const file of [fileURLToPath(import.meta.url), graphFile, snapshotFile]) {
-  hash.update(readFileSync(file));
+for (const bytes of [
+  readFileSync(fileURLToPath(import.meta.url)), readFileSync(graphFile), readFileSync(snapshotFile),
+  anchorBytes, regionBytes, countries, siteBytes, laneBytes, customAnchorBytes,
+]) {
+  hash.update(createHash('sha256').update(bytes).digest());
 }
-hash.update(countries);
-hash.update(laneBytes);
-hash.update(JSON.stringify([manifest.version, anchors, sites, regions]));
 const revision = hash.digest('hex');
 const indexFile = join(output, 'index.json');
 const bundleFile = join(generated, 'referenceBundle.json');
@@ -56,6 +40,15 @@ if (existsSync(indexFile) && existsSync(bundleFile)) {
     process.exit(0);
   }
 }
+
+const anchorsById = new Map(JSON.parse(anchorBytes).map(anchor => [anchor.id, anchor]));
+for (const anchor of JSON.parse(customAnchorBytes.toString('utf8').trim() || '[]')) {
+  anchorsById.set(anchor.id, anchor);
+}
+const anchors = [...anchorsById.values()];
+const regions = JSON.parse(regionBytes);
+const sites = JSON.parse(siteBytes);
+const lanes = JSON.parse(laneBytes);
 
 const graph = readJson(graphFile);
 const snapshot = readJson(snapshotFile);
@@ -80,7 +73,7 @@ function writeAtomic(file, content) {
 }
 
 writeAtomic(bundleFile, JSON.stringify({
-  meta: { source: `supply-network-reference v${manifest.version}`, totalAnchors: anchors.length, totalLanes: lanes.length, verifiedLanes: lanes.filter(lane => lane.basis === 'verified').length },
+  meta: { source: 'studio-local-data', totalAnchors: anchors.length, totalLanes: lanes.length, verifiedLanes: lanes.filter(lane => lane.basis === 'verified').length },
   anchors: Object.fromEntries(anchors.map(({ id, kind, name, lon, lat, region, codes }) => [id, { id, kind, name: localized(name, id), lon: lon ?? null, lat: lat ?? null, region: region ?? null, codes: codes ?? {} }])),
   lanes,
   sites: sites.map(({ id, anchor }) => ({ id, anchor })),

@@ -1,5 +1,5 @@
 import bundle from './generated/referenceBundle.json'
-import defaultNewsSources from './newsSources.json'
+import defaultNewsSources from '../../data/config/newsSources.json'
 import { pair } from '../i18n'
 import type { Anchor, Exposure, LaneImpact, Mode, NewsSource, ReferenceLane, RiskEvent, RiskFeedWindow, WatchlistKeyword } from '../types'
 

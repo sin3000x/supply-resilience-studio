@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks: {
-            'lane-catalog': ['./src/data/lanes.json'],
+            'lane-catalog': ['./data/internal/lanes.json'],
             'supply-reference': ['./src/data/generated/referenceBundle.json'],
           },
         },

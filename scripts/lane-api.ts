@@ -14,7 +14,7 @@ export function laneApi(): Plugin {
     apply: 'serve',
     configureServer(server) {
       const root = server.config.root
-      laneFile = resolve(root, 'src/data/lanes.json')
+      laneFile = resolve(root, 'data/internal/lanes.json')
       server.middlewares.use('/api/lanes', async (req, res) => {
         const send = (status: number, body: string, etag?: string) => {
           res.statusCode = status
@@ -85,7 +85,7 @@ export function laneApi(): Plugin {
           } finally {
             rmSync(temp, { force: true })
           }
-          // The POST response updates the live catalog. reference:sync regenerates the derived snapshots.
+          // The POST response updates the live catalog. data:sync regenerates the derived snapshots.
           return send(200, content, digest(content))
         } catch {
           return error(500, 'file')

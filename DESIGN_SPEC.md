@@ -1,7 +1,7 @@
 # ResilFlow · Supply Resilience Studio — Design & Engineering Specification
 
 ## 1. Product Vision
-**ResilFlow (供应链韧性推演中枢)** is a unified, frontend-only interactive demo application that tells a complete end-to-end supply chain resilience story across 3 connected stages, backed by geographic anchors, lanes, sites, chokepoints, and world GeoJSON from `supply-network-reference`:
+**ResilFlow (供应链韧性推演中枢)** is a unified interactive demo application that tells a complete end-to-end supply chain resilience story across three connected stages, backed by Studio's local data and the Router's multimodal network.
 
 1. **Stage 1 · 风险洞察 (Risk Intelligence / X-Signal)**: Extract key supply-chain risk events from the past 7 days (Dec 1 – Dec 8, 2026) across news, maritime/airspace signals, weather, and market predictions — focused on a **Middle East & Red Sea Crisis** (Strait of Hormuz, Bab-el-Mandeb, Suez Canal, Middle East Airspace). Users configure news sources and keyword watchlists, inspect affected lanes on each event card, and check-select events to carry forward.
 2. **Stage 2 · 供应网络影响推演 (Network Impact · MiroFish Architecture)**: Takes the checked events from Stage 1 + internal **Knowledge Graph / Ontology** (warehouses, ports, airports, chokepoints, lanes, safety stock DOS) + editable **Node Agent Personas** to run a 3-round branching multi-agent simulation (Round 1 → Multi-Party Actions → Round 2 → Multi-Party Actions → Round 3) and output an **Impact Assessment Report**.
@@ -24,12 +24,15 @@
     - Accents: Primary `#2563EB`, Critical `#E11D48` (tint `#FFF1F2`), High `#D97706` (tint `#FFFBEB`), Guarded `#0284C7` (tint `#F0F9FF`), Resilient `#059669` (tint `#ECFDF5`), Copilot `#4F46E5` (tint `#EEF2FF`).
 - **Language Toggle (`中文` / `EN`)**: Chinese primary by default, preserving standard UN/LOCODE, IATA, anchor IDs, and original English news headlines; top-bar toggle switches all UI chrome, labels, and summaries cleanly between Chinese and English.
 
-## 3. Real Data Grounding (`supply-network-reference`)
-`scripts/extract-reference.mjs` reads the Router's compiled graph and precomputed lane snapshot. Studio sends route queries to the Router's `POST /v1/routes/compare` endpoint at runtime. The Router supplies network geometry, metrics and avoidance results.
-- `public/data` contains the country GeoJSON, node catalog, and six individually loadable graph layers.
-- `src/data/generated/referenceBundle.json` contains the verified reference projection used for risk exposure and the Stage 2 business ontology.
+## 3. Studio Data and Router Integration
+
+`npm run data:sync` runs `scripts/sync-data.mjs` using Studio's local data and the Router's compiled graph and precomputed snapshot. Studio sends route queries to the Router's `POST /v1/routes/compare` endpoint at runtime. The Router supplies network geometry, metrics and avoidance results.
+
+- `data/official/` holds the static geographic baseline. `data/internal/` holds sites, lanes and custom anchors. Custom anchors are applied by ID when generating the bundle. See the [data maintenance guide](data/README.md) for ownership and update procedures.
+- `public/data/` contains the country GeoJSON, the map asset index, and the Router node catalog and graph layers.
+- `src/data/generated/referenceBundle.json` contains the local reference projection used for risk exposure and the Stage 2 business ontology.
 - `src/services/multimodalDataService.ts` exposes the provider interface and Router/reference ID mapping.
-- Studio's news sources are configured in `src/data/newsSources.json` and the news snapshot module.
+- `data/config/newsSources.json` defines default news sources. `src/data/recentNewsSnapshot.ts` contains the demo events and snapshot sources.
 
 ## 4. Detailed Feature Requirements
 
