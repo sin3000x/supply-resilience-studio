@@ -150,11 +150,24 @@ export function MultimodalMapCanvas({
       if (width === 0 || height === 0) return
       const initial = dimensions.current.width === 0
       const ratio = window.devicePixelRatio || 1
+      const nextWidth = Math.round(width * ratio)
+      const nextHeight = Math.round(height * ratio)
+      const bufferChanged = element.width !== nextWidth || element.height !== nextHeight
       dimensions.current = {width,height}
-      element.width = Math.round(width*ratio)
-      element.height = Math.round(height*ratio)
-      if (initial) refit.current()
-      invalidate()
+      if (bufferChanged) {
+        element.width = nextWidth
+        element.height = nextHeight
+      }
+      if (initial) {
+        refit.current()
+        invalidate()
+      } else if (bufferChanged) {
+        if (pending.current) {
+          cancelAnimationFrame(pending.current)
+          pending.current = 0
+        }
+        render.current(performance.now())
+      }
     }
     const sizeObserver = new ResizeObserver(measure)
     const themeObserver = new MutationObserver(()=>{ tokens.current=undefined;invalidate() })

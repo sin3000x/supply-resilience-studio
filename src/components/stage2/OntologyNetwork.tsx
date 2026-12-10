@@ -46,20 +46,21 @@ const labels = {
   close: p('关闭详情', 'Close inspector'),
 }
 
-export function OntologyNetwork({ graph, personas, events, lang, title, openPersona, focusEntityId }: {
+export function OntologyNetwork({ graph, personas, events, lang, title, openPersona, focusEntityId, defaultRiskChainOnly = false }: {
   graph: OntologyGraph
   personas: AgentPersona[]
   events: RiskEvent[]
   lang: Language
   title: string
-  openPersona: (id: string) => void
+  openPersona?: (id: string) => void
   focusEntityId?: string | null
+  defaultRiskChainOnly?: boolean
 }) {
   const [mode, setMode] = useState<GraphViewMode>('layered')
   const [selected, setSelected] = useState<string | null>(null)
   const [filter, setFilter] = useState<EntityType | ''>('')
   const [relation, setRelation] = useState<RelationType | null>(null)
-  const [riskChainOnly, setRiskChainOnly] = useState(false)
+  const [riskChainOnly, setRiskChainOnly] = useState(defaultRiskChainOnly)
   const [fullscreen, setFullscreen] = useState(false)
   const [resetNonce, setResetNonce] = useState(0)
   const [zoomAction, setZoomAction] = useState<{ dir: 1 | -1; nonce: number } | null>(null)
@@ -237,7 +238,7 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
                 <small className="muted">{labels.noLanes[lang]}</small>
               )}
             </div>
-            {nodeAgents.length > 0 && (
+            {openPersona && nodeAgents.length > 0 && (
               <div className="chip-row">
                 {nodeAgents.map(persona => (
                   <button className="button" key={persona.id} onClick={() => openPersona(persona.id)}>

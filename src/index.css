@@ -644,3 +644,103 @@ small{font-size:13px}
   .atlas-map-layout.with-lane-panel{grid-template-columns:minmax(0,1fr)}
   .atlas-map-layout.with-lane-panel .atlas-map{height:54dvh!important}
 }
+
+/* Unified Stage 1: Risk Event -> Existing Routes -> Graph Propagation */
+.stage-one-heading{align-items:flex-end;flex-wrap:wrap}
+.stage-one-utilities{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stage-one-utilities .button{min-height:34px;padding:6px 11px;font-size:13px}
+.stage-one-utilities .button.active-filter{color:var(--primary-text);background:var(--primary-tint);border-color:color-mix(in srgb,var(--primary) 35%,var(--border))}
+.utility-tag{padding:1px 6px;border-radius:4px;background:var(--surface);border:1px solid var(--border);font-size:12px;color:var(--primary-text)}
+.modal-watchlist{max-height:52vh;overflow:auto;margin-top:8px}
+
+.stage-one-unified{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start}
+.risk-event-rail{position:sticky;top:calc(var(--header) + 14px);display:flex;flex-direction:column;max-height:calc(100dvh - var(--header) - 28px);overflow:hidden}
+.rail-head{padding:12px 14px 10px;border-bottom:1px solid var(--border);display:grid;gap:4px}
+.rail-title{display:flex;align-items:center;gap:7px}
+.rail-title svg{color:var(--primary-text);flex:none}
+.rail-title h2{font-size:15px;font-weight:700;margin:0}
+.rail-title .badge{margin-left:auto}
+.rail-channels{display:flex;flex-wrap:wrap;gap:5px;padding:9px 12px;border-bottom:1px solid var(--border);background:var(--elevated)}
+.rail-channel-chip{padding:3px 8px;font-size:12px;gap:5px;border-radius:6px;background:var(--surface)}
+.rail-channel-chip.active{background:var(--primary-tint);color:var(--primary-text);border-color:color-mix(in srgb,var(--primary) 35%,var(--border))}
+.rail-channel-chip small{color:var(--muted);font-size:11px}
+.rail-channel-chip.active small{color:var(--primary-text)}
+.rail-event-list{padding:10px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;flex:1;min-height:0}
+.rail-event-card{flex:none;border:1px solid var(--border);border-radius:9px;background:var(--elevated);transition:border-color .16s,background .16s,box-shadow .16s;overflow:hidden}
+.rail-event-card:hover{border-color:var(--border-strong);background:var(--surface)}
+.rail-event-card.selected{background:var(--surface);border-color:color-mix(in srgb,var(--primary) 52%,var(--border));box-shadow:0 0 0 1px color-mix(in srgb,var(--primary) 22%,transparent)}
+.rail-event-click{padding:11px 12px 9px;cursor:pointer}
+.rail-event-card h3{margin-top:7px;font-size:14px;line-height:1.38;font-weight:700}
+.rail-event-summary{margin:5px 0 8px;font-size:13px;line-height:1.48;color:var(--secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rail-event-meta-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.rail-event-meta-row .badge{font-size:12px;padding:2px 6px}
+.rail-lane-badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--primary-text);font-weight:600}
+.rail-event-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px 8px;border-top:1px solid var(--border);background:color-mix(in srgb,var(--elevated) 60%,transparent)}
+.rail-event-foot time{font-size:12px}
+.rail-event-card .evidence-list{padding:8px 12px 10px;margin-top:0;background:var(--surface)}
+
+.risk-canvas-main{min-width:0;display:grid;gap:14px;align-content:start}
+
+/* Propagation Flow Panel */
+.propagation-card{overflow:hidden}
+.propagation-head{border-bottom:1px solid var(--border);flex-wrap:wrap}
+.propagation-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.propagation-summary-bar{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:10px 16px;background:var(--elevated);border-bottom:1px solid var(--border);font-size:13px}
+.propagation-summary-steps{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--secondary)}
+.prop-step{display:inline-flex;align-items:center;gap:5px}
+.prop-step strong{font-size:15px;color:var(--text);font-weight:700}
+.prop-arrow{color:var(--muted);flex:none}
+.propagation-summary-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.propagation-empty{padding:36px 20px}
+
+.propagation-board-wrap{display:grid}
+.propagation-board{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;padding:16px}
+.propagation-svg{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:visible}
+.prop-curve{fill:none;stroke:var(--border-strong);stroke-width:1.6;opacity:.48;transition:opacity .16s,stroke-width .16s,stroke .16s}
+.prop-curve.tone-critical{stroke:var(--critical-fill)}
+.prop-curve.tone-high{stroke:var(--high-fill)}
+.prop-curve.tone-guarded{stroke:var(--guarded-fill)}
+.prop-curve.highlighted{opacity:.95;stroke-width:2.5}
+.prop-curve.dimmed{opacity:.09}
+
+.prop-column{position:relative;z-index:1;display:flex;flex-direction:column;gap:9px;min-width:0}
+.prop-col-head{display:flex;align-items:center;gap:8px;padding:0 2px 8px;border-bottom:1px solid var(--border)}
+.prop-col-index{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--primary-tint);color:var(--primary-text);font-size:12px;font-weight:700;flex:none}
+.prop-col-head h3{display:flex;align-items:center;gap:5px;font-size:13.5px;font-weight:700;margin:0;color:var(--text)}
+.prop-col-head h3 svg{color:var(--primary-text);flex:none}
+.prop-col-head small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.prop-col-count{margin-left:auto;padding:1px 7px;border-radius:999px;background:var(--elevated);border:1px solid var(--border);font-size:12px;color:var(--secondary);font-weight:600}
+
+.prop-list{display:grid;gap:8px;align-content:start}
+.prop-node{width:100%;text-align:left;padding:10px 11px;border-radius:8px;border:1px solid var(--border);border-left:3px solid var(--fill,var(--border-strong));background:var(--surface);display:grid;gap:4px;cursor:pointer;transition:transform .14s,border-color .14s,box-shadow .14s,opacity .16s,background .14s}
+.prop-node:hover,.prop-node.active{border-color:color-mix(in srgb,var(--tone,var(--primary)) 55%,var(--border));background:color-mix(in srgb,var(--surface) 82%,var(--tint,var(--primary-tint)));box-shadow:0 4px 14px color-mix(in srgb,var(--tone,var(--primary)) 12%,transparent)}
+.prop-node.pinned{box-shadow:0 0 0 2px var(--tone,var(--primary))}
+.prop-node.dimmed{opacity:.32}
+.prop-node-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.prop-node-top .badge{font-size:11.5px;padding:1px 6px;flex:none}
+.prop-node-code{font-size:11.5px;color:var(--muted)}
+.prop-node-title{font-size:13.5px;font-weight:700;line-height:1.3;color:var(--text);overflow-wrap:anywhere}
+.prop-node-sub{font-size:12.5px;line-height:1.42;color:var(--secondary);margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.prop-node-meta{font-size:12px;color:var(--muted);margin-top:1px}
+.prop-node-badges{margin-top:3px;gap:4px}
+.prop-node-badges .badge{font-size:11.5px;padding:1px 6px}
+.prop-inline-action{display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border-radius:5px;border:1px solid color-mix(in srgb,var(--primary) 28%,var(--border));background:var(--primary-tint);color:var(--primary-text);font-size:11.5px;font-weight:600;flex:none;transition:filter .14s}
+.prop-inline-action:hover{filter:brightness(1.06)}
+.prop-more-btn{width:100%;padding:6px 10px;border-radius:7px;border:1px dashed var(--border-strong);background:var(--elevated);color:var(--primary-text);font-size:12.5px;font-weight:600;text-align:center}
+.prop-more-btn:hover{background:var(--primary-tint)}
+
+.propagation-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 16px;border-top:1px solid var(--border);background:var(--elevated);font-size:13px}
+.propagation-footer-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.propagation-3d-wrap{padding:12px}
+.propagation-3d-wrap .ontology-panel{border:0}
+
+@container (width < 1260px){
+  .stage-one-unified{grid-template-columns:300px minmax(0,1fr)}
+  .propagation-board{gap:16px;padding:12px}
+}
+@container (width < 1050px){
+  .stage-one-unified{grid-template-columns:minmax(0,1fr)}
+  .risk-event-rail{position:static;max-height:none}
+  .propagation-board{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .propagation-svg{display:none}
+}

@@ -119,8 +119,8 @@ function simulateBranch(graph: OntologyGraph, request: SimulationRequest, facts:
     persona.entityId === 'south' ||
     (persona.entityId === 'yantian' || persona.entityId === 'sea-fast') && (facts.redSea || facts.gulf || facts.port) ||
     persona.entityId === 'gulf-air' && (facts.air || facts.redSea || facts.gulf) ||
-    persona.entityId === 'eu-broker' && (facts.redSea || facts.port) ||
-    (persona.entityId === 'fujairah' || persona.entityId === 'salalah') && facts.gulf
+    persona.entityId === 'jeddah' && (facts.redSea || facts.port) ||
+    (persona.entityId === 'fujairah' || persona.entityId === 'salalah') && (facts.gulf || facts.redSea)
   ))
   const priorActions = new Map(previous?.decisions.map(decision => [decision.personaId, decision.action]))
   const alternativeOpen = facts.fallbackOpen('jebel') || facts.fallbackOpen('gulf-air') || facts.fallbackOpen('sea-watch')
@@ -144,15 +144,15 @@ function simulateBranch(graph: OntologyGraph, request: SimulationRequest, facts:
   const relief = (facts.redSea || facts.air) && (acts('sea-fast') || acts('gulf-air')) ||
     facts.gulf && (acts('jafza') || acts('fujairah') || acts('salalah') || acts('gulf-air'))
   const handoffNodes = facts.redSea
-    ? ['south', 'sea-fast', 'rotterdam', 'eu-broker']
+    ? ['south', 'sea-fast', 'jeddah', 'salalah']
     : facts.gulf ? ['south', 'jafza', 'fujairah', 'gulf-air']
     : facts.air ? ['south', 'dxb', 'gulf-air']
-    : ['south', 'yantian', 'eu-broker']
+    : ['south', 'yantian', 'durban']
   const candidatePlan = alternativeOpen && handoffNodes.every(acts) && (relief || facts.port)
   const gulfSlots = facts.gulf && (acts('jafza') || acts('fujairah') || acts('salalah')) && facts.fallbackOpen('jebel')
-  const ready = candidatePlan && (acts('benelux') || acts('rotterdam') || gulfSlots || acts('yantian')) && (round > 1 || initiative)
+  const ready = candidatePlan && (acts('jeddah') || acts('durban') || gulfSlots || acts('yantian')) && (round > 1 || initiative)
   const compoundExposure = [facts.redSea, facts.gulf, facts.air].filter(Boolean).length > 1 || (facts.market && facts.port)
-  const needed = new Set([...handoffNodes, ...(facts.gulf ? ['jebel', 'jafza'] : []), ...(facts.redSea ? ['benelux'] : [])])
+  const needed = new Set([...handoffNodes, ...(facts.gulf ? ['jebel', 'jafza'] : []), ...(facts.redSea ? ['jeddah'] : [])])
   const staffed = [...needed].every(entityId => enabled.some(persona => persona.entityId === entityId))
   const likelihood: Likelihood = !request.events.length ? (track === 'baseline' ? 'high' : 'low')
     : track === 'baseline' ? (ready || candidatePlan && initiative || compoundExposure && !staffed ? 'medium' : 'high')
@@ -205,8 +205,8 @@ function simulateBranch(graph: OntologyGraph, request: SimulationRequest, facts:
   const negotiation = hasNegotiation ? {
     conflict: track === 'compound' && (nodes.has('jafza') || nodes.has('jebel')) && (nodes.has('fujairah') || nodes.has('salalah'))
       ? p('迪拜 JAFZA 保税仓要求优先补货，但霍尔木兹受限叠加湾外缓冲仓与跨境车队时窗收紧。', 'Dubai JAFZA bonded warehouse requires priority replenishment while Hormuz limits tighten outside-Gulf buffer slots and cross-border trucking windows.')
-      : nodes.has('rotterdam') || nodes.has('eu-broker') || nodes.has('benelux')
-        ? p('出口港与绕航船司希望尽早装船，欧洲卸港泊位、AEO 查验队列及保税联运仓周转仍需错峰协调。', 'Origin ports and diversion carriers push for early loading while European discharge berths, AEO inspection queues and bonded warehouse turnarounds require slot coordination.')
+      : nodes.has('jeddah') || nodes.has('durban')
+        ? p('出口港与绕航船司希望尽早装船，吉达/德班卸港泊位、清关查验队列及内陆公路接驳仍需错峰协调。', 'Origin ports and diversion carriers push for early loading while Jeddah/Durban discharge berths, customs queues and inland relays require slot coordination.')
         : p('上游供应节点希望尽快发运，下游枢纽港口与承运节点仍需核对可用舱位、空域批复及单证窗口。', 'Upstream supply nodes push for immediate dispatch while destination hubs and carriers verify slots, airspace permits and customs windows.'),
     resolution: ready && track === 'proactive'
       ? p('仅将齐单核心 SKU 批次分配至已确认的绕航与湾外接驳通道，常规货保留原长约船期排队。', 'Route only documented critical SKU lots onto confirmed diversion and outside-Gulf relay slots while retaining contracted sailings for routine cargo.')

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Language } from '../types'
 import type { CompareData, GraphLayer, GraphLayers, GraphNode, NamedNode, RouteQuery, WorldGeometry } from '../map/types'
 
@@ -91,14 +91,34 @@ export const multimodalDataService: MultimodalProvider = {
   },
 }
 
-export function useMapResource<T>(load: (() => Promise<T>) | undefined) {
+export function useMapResource<T>(
+  load: (() => Promise<T>) | undefined,
+  options?: { keepPreviousData?: boolean },
+) {
   const [result, setResult] = useState<{ load: typeof load; data?: T; error?: string }>()
+  const keepPreviousRef = useRef(Boolean(options?.keepPreviousData))
+  keepPreviousRef.current = Boolean(options?.keepPreviousData)
   useEffect(() => {
     if (!load) return
     let current = true
-    load().then(data => { if (current) setResult({ load, data }) },
-      error => { if (current) setResult({ load, error: String(error) }) })
+    load().then(
+      data => { if (current) setResult({ load, data }) },
+      error => {
+        if (current) {
+          setResult(prev => ({
+            load,
+            data: keepPreviousRef.current ? prev?.data : undefined,
+            error: String(error),
+          }))
+        }
+      },
+    )
     return () => { current = false }
   }, [load])
-  return result?.load === load ? result : undefined
+  if (!load) return undefined
+  if (result?.load === load) return result
+  if (options?.keepPreviousData && result?.data !== undefined) {
+    return { load: result.load, data: result.data }
+  }
+  return undefined
 }

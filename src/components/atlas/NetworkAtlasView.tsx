@@ -138,22 +138,31 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
         (modeFilter==='all'||mode===modeFilter)&&data.paths.some(path=>roleFilter==='all'||path.role===roleFilter))
       if(eligible)destinations.set(to,lane)
     }
-    return async()=>(await Promise.all([...destinations.values()].map(async lane=>{
-      const data=await compareLane(lane,ids).catch(()=>undefined)
-      if(!data)return []
-      const candidates=[...data.baseline,...data.alternatives,...data.landSubstitutions]
-      const matched=catalogRoutes(lane,ids,candidates)
-      const primary=representativePrimary(lane,data.baseline,matched,modeFilter)
-      const alternate=matched.find(route=>route.routeRole==='alternate'&&geographicRoute(route)
-        &&(modeFilter==='all'||route.mode===modeFilter)&&(!primary||routeSignature(route)!==routeSignature(primary)))
-      const backup=candidates.find(route=>geographicRoute(route)&&(modeFilter==='all'||route.mode===modeFilter)
-        &&lane.modes[route.mode]?.paths.some(path=>path.role==='alternate')
-        &&(!primary||routeSignature(route)!==routeSignature(primary)))
-      return [
-        ...(roleFilter!=='alternate'&&primary?[primary]:[]),
-        ...(roleFilter==='primary'?[]:alternate?[alternate]:backup?[withRole(lane,backup,'alternate')]:[]),
-      ]
-    }))).flat()
+    return async()=>{
+      let routerUnavailable=false
+      const routes=(await Promise.all([...destinations.values()].map(async lane=>{
+        const data=await compareLane(lane,ids).catch(()=>{
+          routerUnavailable=true
+          return undefined
+        })
+        const candidates=data?[...data.baseline,...data.alternatives,...data.landSubstitutions]:[]
+        const matched=catalogRoutes(lane,ids,candidates).filter(route=>route.legs.length>0)
+        const primary=representativePrimary(lane,data?.baseline??empty,matched,modeFilter)
+          ??(roleFilter!=='alternate'?matched.find(route=>route.routeRole==='primary'&&(modeFilter==='all'||route.mode===modeFilter)):undefined)
+        const alternate=matched.find(route=>route.routeRole==='alternate'&&geographicRoute(route)
+          &&(modeFilter==='all'||route.mode===modeFilter)&&(!primary||routeSignature(route)!==routeSignature(primary)))
+          ??matched.find(route=>route.routeRole==='alternate'
+            &&(modeFilter==='all'||route.mode===modeFilter)&&(!primary||routeSignature(route)!==routeSignature(primary)))
+        const backup=candidates.find(route=>geographicRoute(route)&&(modeFilter==='all'||route.mode===modeFilter)
+          &&lane.modes[route.mode]?.paths.some(path=>path.role==='alternate')
+          &&(!primary||routeSignature(route)!==routeSignature(primary)))
+        return [
+          ...(roleFilter!=='alternate'&&primary?[primary]:[]),
+          ...(roleFilter==='primary'?[]:alternate?[alternate]:backup?[withRole(lane,backup,'alternate')]:[]),
+        ]
+      }))).flat()
+      return {routes,routerUnavailable}
+    }
   },[nodes.length,showLanes,working,ids,originFilter,modeFilter,roleFilter])
   const overview=useMapResource(loadOverview)
   const focusedRoutes=useMemo(()=>{
@@ -175,7 +184,7 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
     ]
   },[editedLane,ids,detailed,selectedRouteId])
   const laneLabels=new Map(namedLanes.map(({lane,label})=>[lane.id,label]))
-  const visibleRoutes=editedLane?focusedRoutes:overview?.data??empty
+  const visibleRoutes=editedLane?focusedRoutes:overview?.data?.routes??empty
   const existingRoutes:MapRoute[]=visibleRoutes.map(route=>({...route,label:laneLabels.get(route.laneId!),
     emphasis:editedLane?(route.routeId===selectedRouteId?'focus':route.modeled?'context':undefined):'context'}))
   const visibleLanes=new Set(visibleRoutes.map(route=>route.laneId))
@@ -311,13 +320,13 @@ export function NetworkAtlasView({language,lanes,laneEtag,catalogLoading,onSaveL
       <div className="map-legend atlas-route-legend">
         <span><i className="legend-line neutral primary"/>{zh?'主路线（实线）':'Primary (solid)'}</span>
         {(editedLane||roleFilter!=='primary')&&<span><i className="legend-line neutral"/>{zh?'备选路线（虚线）':'Alternate (dashed)'}</span>}
-        {editedLane&&focusedRoutes.some(route=>route.modeled)&&<span><i className="legend-ring"/>{zh?'锚点示意':'Anchor schematic'}</span>}
+        {visibleRoutes.some(route=>route.modeled)&&<span><i className="legend-ring"/>{zh?'锚点示意':'Anchor schematic'}</span>}
         {visibleModes.length>0&&<span className="legend-sep" aria-hidden="true"/>}
         {visibleModes.map(mode=><span key={mode}><i className="legend-line primary" style={{borderColor:`var(--map-${mode})`}}/>{modeTitle(mode,language)}</span>)}
       </div>
       {(editedLane?!detailed:showLanes&&!overview)&&catalog?.data&&<div className="atlas-status" role="status">{zh?'正在加载路由轨迹…':'Loading route geometry…'}</div>}
-      {(catalog?.error||Object.values(errors).some(Boolean)||!catalog?.data||loading.length>0)&&<div className="atlas-status" role="status">
-        {catalog?.error??(Object.values(errors).filter(Boolean).join(' · ')||(!catalog?.data?(zh?'正在加载节点…':'Loading nodes…'):loading.map(layer=>layerName(layer,language)).join(' · ')))}
+      {(catalog?.error||Object.values(errors).some(Boolean)||!catalog?.data||loading.length>0||(!editedLane&&showLanes&&overview?.data?.routerUnavailable))&&<div className="atlas-status" role="status">
+        {catalog?.error??(Object.values(errors).filter(Boolean).join(' · ')||(!catalog?.data?(zh?'正在加载节点…':'Loading nodes…'):loading.length>0?loading.map(layer=>layerName(layer,language)).join(' · '):(zh?'路由服务未连接，已按目录锚点示意显示现有线路':'Router unavailable; showing catalog anchor schematics')))}
       </div>}
       {selected&&<article className="network-node-card surface" aria-label={zh?'节点详情':'Node details'}>
         <div className="map-popup-title"><strong>{nodeName(selected,language)}</strong><button className="icon-button" aria-label={zh?'关闭节点详情':'Close node details'} onClick={()=>{setPickedNode(undefined);setFocus(null)}}><X size={14}/></button></div>

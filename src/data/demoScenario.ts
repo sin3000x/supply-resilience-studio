@@ -21,7 +21,7 @@ export const signals = deriveSignals(events)
 export const newsSources: NewsSource[] = snapshotNewsSources
 export const initialWatchlist: WatchlistKeyword[] = buildWatchlistFromEvents(events)
 
-export const topLanes = ['CNSNZ-AEDXB','CNSNZ-SARUH','CNSNZ-NLAMS','HKHKG-GBLON','CNGGZ-TRIST','CNSNZ-EGCAI']
+export const topLanes = ['CNSNZ-AEDXB','CNSNZ-SARUH','CNSNZ-EGCAI','CNSNZ-ZAJNB','CNSNZ-ETADD','CNGGZ-TRIST']
 export const endpointAnchor = (id: string) => sites[id] ?? id
 export const laneLabel = (id: string, lang: 'zh' | 'en', catalog: ReferenceLane[] = lanes) => {
   const lane = catalog.find(lane => lane.id === id)
@@ -33,18 +33,18 @@ export const laneLabel = (id: string, lang: 'zh' | 'en', catalog: ReferenceLane[
 export const selectedImpacts = (ids: string[], activeEvents: RiskEvent[] = events) => deriveSelectedImpacts(activeEvents, ids)
 export const uniqueLanes = (items: LaneImpact[]) => [...new Set(items.map(item => item.id))]
 const warehouseData = [
-  ['city:AEDXB', 12, 9, 1240, 91], ['city:SARUH', 15, 10, 880, 82],
-  ['city:NLAMS', 17, 12, 1480, 78], ['city:GBLON', 20, 12, 1020, 72],
-  ['city:PLWAW', 22, 13, 760, 62], ['city:TRIST', 16, 10, 940, 69],
+  ['city:AEDXB', 12, 9, 1240, 91], ['city:SARUH', 15, 10, 880, 84],
+  ['city:EGCAI', 16, 10, 740, 79], ['city:ZAJNB', 18, 11, 680, 76],
+  ['city:ETADD', 14, 9, 520, 72], ['city:TRIST', 17, 10, 820, 68],
 ] as const
 export const warehouses: WarehouseBaseline[] = warehouseData.map(([anchor,dos,safetyStock,dailyOutbound,exposure]) => ({id:anchor,anchor,dos,safetyStock,dailyOutbound,exposure}))
 const roundTo = (value: number, places = 1) => Number(value.toFixed(places))
 
 export const strategies: NodeStrategy[] = [
-  {id:'salalah',anchor:'port:OMSLL',title:pair('塞拉莱外溢前置仓','Salalah overflow hub'),description:pair('在阿曼建立前置仓，绕过霍尔木兹海峡补给海湾市场。','Pre-position inventory in Oman to serve Gulf markets outside the Hormuz crossing.'),coverage:{'city:AEDXB':5,'city:SARUH':6},resilience:10,delay:2.2,quarterlyCost:137000,investment:210000},
+  {id:'salalah',anchor:'port:OMSLL',title:pair('塞拉莱外溢前置仓','Salalah overflow hub'),description:pair('在阿曼建立前置仓，绕过霍尔木兹海峡补给海湾与红海市场。','Pre-position inventory in Oman to serve Gulf and Red Sea markets outside the Hormuz crossing.'),coverage:{'city:AEDXB':5,'city:SARUH':6,'city:ETADD':3},resilience:10,delay:2.2,quarterlyCost:137000,investment:210000},
   {id:'fujairah',anchor:'port:AEFJR',title:pair('富查伊拉东岸接驳仓','Fujairah east-coast relay'),description:pair('以 24 小时公路接驳补给迪拜与沙特区域仓。','Relay freight by road to Dubai within 24 hours and onward to Saudi stock points.'),coverage:{'city:AEDXB':7,'city:SARUH':3},resilience:9,delay:1.9,quarterlyCost:126000,investment:173000},
-  {id:'benelux',anchor:'port:NLRTM',title:pair('鹿特丹 / 阿姆斯特丹缓冲库存','Rotterdam / Amsterdam buffer'),description:pair('增加 14 DOS 保税库存，支持欧洲仓跨区调拨。','Add 14 days of bonded inventory and enable transfers to European warehouses.'),coverage:{'city:NLAMS':14,'city:GBLON':4,'city:PLWAW':5},resilience:9,delay:1.2,quarterlyCost:184000,investment:250000},
-  {id:'mersin',anchor:'port:TRMER',title:pair('梅尔辛地中海中转枢纽','Mersin Mediterranean hub'),description:pair('串联海运、铁路与公路，分流东地中海货量。','Connect sea, rail and road to redistribute Eastern Mediterranean volumes.'),coverage:{'city:TRIST':8,'city:NLAMS':2,'city:PLWAW':3},resilience:7,delay:1.5,quarterlyCost:96000,investment:120000},
+  {id:'jeddah',anchor:'port:SAJED',title:pair('吉达红海保税缓冲仓','Jeddah Red Sea buffer'),description:pair('扩充红海侧保税缓冲库存，协同覆盖沙特、埃及与东非补货。','Expand Red Sea bonded buffer stock to cover Saudi Arabia, Egypt, and East Africa replenishment.'),coverage:{'city:SARUH':6,'city:EGCAI':8,'city:ETADD':5},resilience:9,delay:1.6,quarterlyCost:148000,investment:195000},
+  {id:'durban-buffer',anchor:'port:ZADUR',title:pair('德班 / 约堡南部非洲前置仓','Durban / Johannesburg forward buffer'),description:pair('在南部非洲提前储备安全库存，缓冲德班等泊与好望角海况波动。','Pre-position safety stock in Southern Africa to absorb Durban berth waits and Cape weather delays.'),coverage:{'city:ZAJNB':10,'city:ETADD':3},resilience:8,delay:1.8,quarterlyCost:118000,investment:160000},
 ]
 export function computeResilience(strategyIds: string[], dos: Record<string,number>, disruptionDelay: number) {
   const active = strategies.filter(strategy=>strategyIds.includes(strategy.id))

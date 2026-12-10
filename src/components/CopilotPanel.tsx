@@ -104,7 +104,7 @@ export function CopilotPanel({state,close,send,execute}:{
     setMention(false)
     entry.current?.focus()
   }
-  const entities=[...new Set([state.laneId,...state.selectedEventIds,'port:OMSLL','port:AEFJR','city:NLAMS'])]
+  const entities=[...new Set([state.laneId,...state.selectedEventIds,'port:OMSLL','port:AEFJR','city:AEDXB','city:SARUH'])]
   return <aside className={`copilot-panel ${state.copilotOpen?'open':''}`} aria-label="Copilot AI" inert={!state.copilotOpen}>
     <header><span className="copilot-avatar"><Sparkles size={18}/></span><div><h2>Copilot AI</h2><small>{t('scenarioAssistant')}</small></div><button className="icon-button" aria-label={t('close')} onClick={close}><X size={19}/></button></header>
     <div className="copilot-context"><span>{t('context')}</span><div className="chip-row"><Badge tone="violet">{t((['stage1','stage2','stage3'] as const)[state.stage-1])}</Badge><Badge>{state.selectedEventIds.length} {t('eventsSelected')}</Badge><Badge><span className="code">{state.laneId}</span></Badge></div></div>

@@ -1,8 +1,24 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark" class="dark">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem('resilflow:theme')
+          const theme = saved === 'light' || saved === 'dark' ? saved : 'system'
+          const actual =
+            theme === 'system'
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : theme
+          document.documentElement.dataset.theme = actual
+          document.documentElement.classList.toggle('dark', actual === 'dark')
+        } catch {}
+      })()
+    </script>
     <title>ResilFlow · 供应链韧性推演中枢</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
