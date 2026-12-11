@@ -68,6 +68,7 @@ export function RiskIntelligenceView({
   const zh = language === 'zh'
   const [enabledLayers, setEnabledLayers] = useState<GraphLayer[]>(['airspace'])
   const [showChokes, setShowChokes] = useState(true)
+  const [showHubs, setShowHubs] = useState(true)
   const { loaded, errors } = useGraphLayers(enabledLayers)
   const graph = useMapResource(multimodalDataService.nodes)
   const contextLoader = useMemo(() => {
@@ -169,19 +170,19 @@ export function RiskIntelligenceView({
       kind: 'choke' as const,
       tone: 'high' as const,
     })),
-    ...extraMapHubs.map(id => ({
+    ...(showHubs ? extraMapHubs : []).map(id => ({
       id,
       point: [anchors[id].lon, anchors[id].lat] as [number, number],
       label: anchors[id].name[language],
       node: anchorGraphNode(anchors[id]),
       kind: 'hub' as const,
-      tone: 'guarded' as const,
       offset: hubOffsets[id],
     })),
     ...filtered.map((event): MapOverlay => {
       const index = events.indexOf(event)
       const selected = selectedEventIds.includes(event.id)
-      const short = event.shortLabel?.[language] ?? anchors[event.anchors[0]]?.name[language] ?? event.id
+      const baseShort = event.shortLabel?.[language] ?? anchors[event.anchors[0]]?.name[language] ?? event.id
+      const short = `${baseShort} · ${event.score}`
       return {
         id: event.id,
         point: event.coordinates,
@@ -391,6 +392,10 @@ export function RiskIntelligenceView({
                 <input type="checkbox" checked={showChokes} onChange={event => setShowChokes(event.target.checked)} />
                 {zh ? '咽喉节点' : 'Chokepoints'}
               </label>
+              <label className="network-check">
+                <input type="checkbox" checked={showHubs} onChange={event => setShowHubs(event.target.checked)} />
+                {zh ? '枢纽城市' : 'Hub cities'}
+              </label>
               {(graph?.error || context?.error || Object.values(errors).some(Boolean)) && (
                 <small role="status">{zh ? '部分地图数据加载失败' : 'Some map data failed to load'}</small>
               )}
@@ -475,9 +480,12 @@ export function RiskIntelligenceView({
             />
 
             <div className="map-legend map-legend-bar">
-              <span><i className="legend-dot critical" />{t('critical')}</span>
-              <span><i className="legend-dot high" />{t('high')}</span>
+              <span><i className="legend-dot critical" />{zh ? `高危事件 (${t('critical')})` : `${t('critical')} event`}</span>
+              <span><i className="legend-dot high" />{zh ? `中高事件 (${t('high')})` : `${t('high')} event`}</span>
+              <span><i className="legend-dot" />{zh ? `关注事件 (${t('guarded')})` : `${t('guarded')} event`}</span>
               <span><i className="legend-diamond" />{t('chokepoint')}</span>
+              <span><i className="legend-ring" />{zh ? '枢纽城市' : 'Hub city'}</span>
+              <i className="legend-sep" />
               <span><i className="legend-line neutral primary" />{zh ? '主路线（实线）' : 'Primary (solid)'}</span>
               <span><i className="legend-line neutral" />{zh ? '备选路线（虚线）' : 'Alternate (dashed)'}</span>
               {hasDisrupted && <span><i className="legend-line primary baseline" />{zh ? '受阻线路' : 'Disrupted lane'}</span>}

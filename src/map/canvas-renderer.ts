@@ -341,7 +341,17 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
   const cells = new Map<string,{marker:MapMarker;mx:number;my:number;count:number}>()
   const markers: Marker[] = []
   function addMarker(marker: MapMarker,mx: number,my: number,count?: number) {
-    const radius = count ? Math.min(20,10+Math.log10(count)*4) : marker.kind === 'node' && !marker.selected ? 4 : 6
+    const radius = count
+      ? Math.min(20,10+Math.log10(count)*4)
+      : marker.kind === 'hub'
+        ? 3.5
+        : marker.kind === 'choke'
+          ? 5.5
+          : marker.kind === 'risk'
+            ? 7.5
+            : marker.kind === 'node' && !marker.selected
+              ? 4
+              : 6
     for (const shift of visibleWorldOffsets(view.centerMx,view.zoom,mx,mx)) {
       const pointPx = project(mx + shift,my)
       if (pointPx[1] > -24 && pointPx[1] < height + 24) markers.push({...marker,mx,my,pointPx,radius,count})
@@ -363,14 +373,17 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
   }
   for (const {marker,mx,my,count} of cells.values()) addMarker(marker,mx / count,my / count,count > 1 ? count : undefined)
   for (const marker of scene.markers) addMarker(marker,...toMercator(marker.point))
-  const paintOrder = [...markers].sort((a,b) => Number(a.selected || a.id === scene.hovered) - Number(b.selected || b.id === scene.hovered))
+  const paintOrder = [...markers].sort((a,b) =>
+    Number(a.selected || a.id === scene.hovered) - Number(b.selected || b.id === scene.hovered)
+    || markerPriority(a.kind) - markerPriority(b.kind),
+  )
   for (const marker of paintOrder) {
     const {pointPx:[x,y],radius,count} = marker
     const highlighted = marker.selected || marker.id === scene.hovered
     const color = marker.tone ? tokens.tones[marker.tone] : marker.node?.type === 'airport' ? tokens.modes.air : marker.node?.type === 'port' ? tokens.modes.sea : tokens.accent
-    ctx.fillStyle = color
-    ctx.strokeStyle = tokens.ocean
-    ctx.lineWidth = 1.5
+    ctx.fillStyle = marker.kind === 'hub' ? tokens.glass : color
+    ctx.strokeStyle = marker.kind === 'hub' ? tokens.mapLabel : tokens.ocean
+    ctx.lineWidth = marker.kind === 'risk' ? 1.8 : marker.kind === 'hub' ? 1.6 : 1.5
     if (marker.kind === 'risk') {
       const phase = (scene.time % 2100) / 2100
       ctx.globalAlpha = (1 - phase) * .44
@@ -384,7 +397,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       ctx.beginPath()
       ctx.arc(x,y,radius+4,0,Math.PI*2)
       ctx.stroke()
-      ctx.strokeStyle = tokens.ocean
+      ctx.strokeStyle = marker.kind === 'hub' ? tokens.mapLabel : tokens.ocean
     }
     ctx.beginPath()
     if (marker.kind === 'warehouse') ctx.rect(x-radius,y-radius,radius*2,radius*2)
@@ -403,6 +416,14 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
     } else {
       ctx.fill()
       ctx.stroke()
+    }
+    if (marker.kind === 'risk' && !count) {
+      ctx.font = '800 10px system-ui, sans-serif'
+      ctx.fillStyle = '#ffffff'
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      ctx.fillText('!',x,y + 0.5)
+      ctx.textBaseline = 'alphabetic'
     }
     if (count) {
       ctx.font = '700 13px system-ui, sans-serif'
@@ -448,31 +469,62 @@ function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene,
       || markerPriority(b.kind) - markerPriority(a.kind))
   const placed:Box[] = []
   const markerBoxes = markers.map(({pointPx:[x,y],radius}) => ({x:x-radius,y:y-radius,w:radius*2,h:radius*2}))
-  ctx.font = '600 13px system-ui, sans-serif'
   ctx.textAlign = 'left'
   for (const marker of ordered.slice(0,110)) {
     const [x,y] = marker.pointPx
     const label = marker.short ?? marker.label
     const text = label.length > 38 ? label.slice(0,36)+'…' : label
-    const box = placeGraphLabel(marker,ctx.measureText(text).width+10,19,scene,placed,markerBoxes)
+    const isHub = marker.kind === 'hub'
+    const isRisk = marker.kind === 'risk'
+    const highlighted = Boolean(marker.selected || marker.id === scene.hovered)
+    ctx.font = isHub ? '500 11.5px system-ui, sans-serif' : isRisk ? '600 12.5px system-ui, sans-serif' : '600 12px system-ui, sans-serif'
+    const padLeft = isRisk ? 12 : 5
+    const h = isHub ? 16 : isRisk ? 21 : 19
+    const w = ctx.measureText(text).width + padLeft + 5
+    const box = placeGraphLabel(marker,w,h,scene,placed,markerBoxes)
     if (!box) continue
     marker.labelBox = box
     placed.push(box)
+    const toneColor = marker.tone ? scene.tokens.tones[marker.tone] : scene.tokens.accent
     const target = [Math.max(box.x,Math.min(x,box.x+box.w)),Math.max(box.y,Math.min(y,box.y+box.h))] as Coordinates
     const distance = Math.hypot(target[0]-x,target[1]-y)
     if (distance > marker.radius) {
       ctx.beginPath()
       ctx.moveTo(x+(target[0]-x)*marker.radius/distance,y+(target[1]-y)*marker.radius/distance)
       ctx.lineTo(...target)
-      ctx.lineWidth = .75
-      ctx.strokeStyle = scene.tokens.mapLabel
+      ctx.lineWidth = isRisk ? 1 : .75
+      ctx.strokeStyle = isRisk ? toneColor : scene.tokens.mapLabel
+      if (isHub) ctx.globalAlpha = .5
       ctx.stroke()
+      ctx.globalAlpha = 1
     }
-    ctx.fillStyle = scene.tokens.glass
-    ctx.fillRect(box.x,box.y,box.w,box.h)
-    ctx.fillStyle = scene.tokens.label
-    ctx.fillText(text,box.x+5,box.y+14)
+    if (isRisk) {
+      ctx.fillStyle = scene.tokens.glass
+      ctx.beginPath()
+      ctx.roundRect(box.x,box.y,box.w,box.h,5)
+      ctx.fill()
+      ctx.strokeStyle = toneColor
+      ctx.lineWidth = highlighted ? 1.8 : 1.2
+      ctx.stroke()
+      ctx.fillStyle = toneColor
+      ctx.fillRect(box.x + 4,box.y + 4,3,box.h - 8)
+      ctx.fillStyle = scene.tokens.label
+    } else if (isHub) {
+      ctx.globalAlpha = .72
+      ctx.fillStyle = scene.tokens.glass
+      ctx.fillRect(box.x,box.y,box.w,box.h)
+      ctx.globalAlpha = 1
+      ctx.fillStyle = scene.tokens.mapLabel
+    } else {
+      ctx.fillStyle = scene.tokens.glass
+      ctx.fillRect(box.x,box.y,box.w,box.h)
+      ctx.fillStyle = scene.tokens.label
+    }
+    ctx.textBaseline = 'middle'
+    ctx.fillText(text,box.x + padLeft,box.y + box.h / 2 + 0.5)
+    ctx.textBaseline = 'alphabetic'
   }
+  ctx.font = '600 12px system-ui, sans-serif'
   ctx.textAlign = 'center'
   for (const item of [...airspaceLabels].sort((a,b) => b.priority - a.priority)) {
     const w = ctx.measureText(item.text).width + 8
