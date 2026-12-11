@@ -134,9 +134,6 @@ small{font-size:13px}
 .eyebrow-separator{height:10px;width:1px;background:var(--border-strong)}
 .page-heading h1{font-size:clamp(28px,2.2vw,36px);font-weight:740;letter-spacing:-.045em;line-height:1.16}
 .page-heading p{color:var(--secondary);margin-top:6px;font-size:15px}
-.date-pill{display:flex;align-items:center;gap:9px;padding:8px 12px;border:1px solid var(--border);border-radius:7px;color:var(--secondary);background:var(--surface);white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
-.date-pill svg{color:var(--primary-text)}
-.date-pill small{color:var(--muted);font-size:13px}
 
 .stage-one-layout{display:grid;grid-template-columns:268px minmax(0,1fr);gap:16px;align-items:start}
 .risk-sidebar{position:sticky;top:calc(var(--header) + 14px)}

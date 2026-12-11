@@ -1,7 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
-  CalendarDays,
   ChevronDown,
   CircleDot,
   Globe2,
@@ -20,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
-import { deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey, formatWindowLabel } from '../../services/riskIntelligenceService'
+import { deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import { createId } from '../../id'
 import type { AppState, Channel, Coordinates, NewsSource, ReferenceLane, RiskEvent, SourceCategory, WatchlistKeyword } from '../../types'
@@ -283,11 +282,6 @@ export function RiskIntelligenceView({
             {t('sources')}
             <span className="code tnum">{enabledSources.size}</span>
           </button>
-          <div className="date-pill">
-            <CalendarDays size={15} />
-            <span>{formatWindowLabel(feedWindow)}</span>
-            <small>UTC</small>
-          </div>
         </div>
       </div>
 
