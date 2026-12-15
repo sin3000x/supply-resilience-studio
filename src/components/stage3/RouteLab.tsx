@@ -11,7 +11,7 @@ import {
   Shield,
   X,
 } from 'lucide-react'
-import { anchors, laneLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
+import { anchors, laneLabel, topLanes, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
 import {
   multimodalDataService,

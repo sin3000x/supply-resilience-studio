@@ -1,4 +1,4 @@
-import bundle from '../data/generated/referenceBundle.json'
+import bundle from '../generated/referenceBundle.json'
 import localLanes from '../../data/internal/lanes.json'
 import type { Anchor, ReferenceLane } from '../types'
 import { validateLaneCatalog } from './laneCatalogService'

@@ -1,4 +1,4 @@
-import { warehouses } from '../data/demoScenario'
+import { warehouses } from './scenarioCatalog'
 import type { SimulationBranch } from '../types'
 
 /** Translate qualitative states to representative inputs for the existing Stage 3 planning model. */

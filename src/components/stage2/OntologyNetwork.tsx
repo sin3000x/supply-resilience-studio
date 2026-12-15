@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Bot, Flame, Globe2, Layers, LayoutGrid, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, Flame, Globe2, Info, Layers, LayoutGrid, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react'
 import { pair as p } from '../../i18n'
 import { entityTypeLabels, networkExposure, nodeLanes } from '../../services/simulationContext'
-import { laneLabel } from '../../data/demoScenario'
-import type { AgentPersona, EntityType, Language, OntologyGraph, RelationType, RiskEvent } from '../../types'
+import { laneLabel } from '../../services/scenarioCatalog'
+import type { AgentPersona, EntityType, Language, OntologyEdge, OntologyGraph, RelationType, RiskEvent } from '../../types'
 import { Badge } from '../ui'
 import type { GraphViewMode } from './OntologyGraph3D'
+import { formatEdgeProps, formatNodeProps, nodeCity } from './ontologyInspectorFormat'
 
 const OntologyGraph3D = lazy(() => import('./OntologyGraph3D').then(m => ({ default: m.OntologyGraph3D })))
 
@@ -44,7 +45,7 @@ const labels = {
   constraint: p('业务约束', 'Operating constraints'),
   lanes: p('关联线路', 'Related lanes'),
   noLanes: p('图谱暂无关联线路', 'No lanes linked in the ontology'),
-  hint: p('左键拖拽旋转 · 右键平移 · 滚轮缩放 · 点击节点追踪上下游', 'Drag to orbit · Right-drag to pan · Scroll to zoom · Click node to trace chain'),
+  hint: p('左键拖拽旋转 · 右键平移 · 滚轮缩放 · 点击节点或连线查看属性', 'Drag to orbit · Right-drag to pan · Scroll to zoom · Click node or link to inspect'),
   close: p('关闭详情', 'Close inspector'),
 }
 
@@ -60,26 +61,53 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
 }) {
   const [mode, setMode] = useState<GraphViewMode>('layered')
   const [selected, setSelected] = useState<string | null>(null)
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [filter, setFilter] = useState<EntityType | ''>('')
   const [relation, setRelation] = useState<RelationType | null>(null)
   const [riskChainOnly, setRiskChainOnly] = useState(defaultRiskChainOnly)
   const [fullscreen, setFullscreen] = useState(false)
+  const [metaOpen, setMetaOpen] = useState(false)
+  const [showAllEdges, setShowAllEdges] = useState(false)
+  const [expandedEdgeId, setExpandedEdgeId] = useState<string | null>(null)
   const [resetNonce, setResetNonce] = useState(0)
   const [zoomAction, setZoomAction] = useState<{ dir: 1 | -1; nonce: number } | null>(null)
+
+  const selectNode = (id: string | null) => {
+    setSelected(id)
+    setSelectedEdgeId(null)
+  }
+
+  const selectEdge = (id: string | null) => {
+    setSelectedEdgeId(id)
+    setSelected(null)
+  }
+
+  useEffect(() => {
+    setShowAllEdges(false)
+    setExpandedEdgeId(null)
+  }, [selected])
 
   useEffect(() => {
     if (focusEntityId) {
       setSelected(focusEntityId)
+      setSelectedEdgeId(null)
       setFilter('')
       setRelation(null)
     }
   }, [focusEntityId])
 
   const exposure = useMemo(() => networkExposure(graph, events), [graph, events])
-  const node = graph.nodes.find(item => item.id === selected)
+  const nodeById = useMemo(() => new Map(graph.nodes.map(item => [item.id, item])), [graph.nodes])
+  const node = selected ? nodeById.get(selected) : undefined
+  const selectedEdge = useMemo(
+    () => (selectedEdgeId ? graph.edges.find(e => (e.id ?? `${e.type}_${e.source}_${e.target}`) === selectedEdgeId) : undefined),
+    [graph.edges, selectedEdgeId],
+  )
   const relatedLanes = node ? nodeLanes(graph, node) : []
   const nodeAgents = node ? personas.filter(persona => persona.entityId === node.id) : []
   const incidentEdges = node ? graph.edges.filter(edge => edge.source === node.id || edge.target === node.id) : []
+  const visibleEdges = showAllEdges ? incidentEdges : incidentEdges.slice(0, 4)
+  const city = node ? nodeCity(node.props) : null
   const status = node && (exposure.direct.has(node.id) ? 'direct' : exposure.affected.has(node.id) ? 'downstream' : 'clear')
   const exposedCount = exposure.affected.size
   const agentNodeCount = useMemo(() => new Set(personas.map(persona => persona.entityId)).size, [personas])
@@ -89,6 +117,7 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
 
   function resetAll() {
     setSelected(null)
+    setSelectedEdgeId(null)
     setFilter('')
     setRelation(null)
     setRiskChainOnly(false)
@@ -104,6 +133,17 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
             {graph.nodes.length} {p('实体', 'entities')[lang]} · {graph.edges.length} {p('关系', 'links')[lang]} · {agentNodeCount} Agent
             {unitSpec && <> · {unitSpec}</>}
             {exposedCount > 0 && <> · <span className="ontology-exposed-stat">{exposedCount} {p('受风险波及', 'exposed')[lang]}</span></>}
+            {graph.meta && (
+              <button
+                type="button"
+                className="ontology-meta-btn"
+                aria-expanded={metaOpen}
+                onClick={() => setMetaOpen(v => !v)}
+              >
+                <Info size={12} />
+                {p('图谱元信息', 'Graph meta')[lang]}
+              </button>
+            )}
           </small>
         </div>
         <div className="ontology-mode-group" role="tablist" aria-label={p('视图模式', 'View mode')[lang]}>
@@ -133,6 +173,7 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
             onChange={event => {
               setFilter(event.target.value as EntityType | '')
               setSelected(null)
+              setSelectedEdgeId(null)
             }}
           >
             <option value="">{labels.all[lang]}</option>
@@ -198,6 +239,30 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
         ))}
       </div>
 
+      {metaOpen && graph.meta && (
+        <div className="ontology-meta-drawer">
+          <div className="ontology-meta-head">
+            <strong>{graph.meta.name} · v{graph.meta.version}</strong>
+            <button type="button" className="icon-button mini" aria-label={labels.close[lang]} onClick={() => setMetaOpen(false)}>
+              <X size={13} />
+            </button>
+          </div>
+          <p className="muted">{graph.meta.assumptions}</p>
+          <div className="ontology-meta-notes">
+            <span><strong>{p('智能体策略', 'Agent policy')[lang]}：</strong>{graph.meta.agent_policy}</span>
+            <span><strong>{p('外部风险注记', 'External risk note')[lang]}：</strong>{graph.meta.external_risk_note}</span>
+            {graph.fictionalDisclaimer && <span className="muted">{graph.fictionalDisclaimer}</span>}
+          </div>
+          {graph.meta.decisions.length > 0 && (
+            <div className="ontology-meta-decisions">
+              {graph.meta.decisions.map(item => (
+                <Badge key={item.id} tone="plain">{item.id}: {item.decision} ({item.by}, {item.on})</Badge>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="ontology-stage-wrap">
         <Suspense fallback={<div className="empty" role="status">{p('正在加载 3D 知识图谱…', 'Loading 3D ontology graph…')[lang]}</div>}>
           <OntologyGraph3D
@@ -207,7 +272,9 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
             lang={lang}
             mode={mode}
             selectedId={selected}
-            onSelect={setSelected}
+            onSelect={selectNode}
+            selectedEdgeId={selectedEdgeId}
+            onSelectEdge={selectEdge}
             filterType={filter}
             activeRelation={relation}
             riskChainOnly={riskChainOnly}
@@ -224,7 +291,7 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
               <div>
                 <h3>{node.name[lang]}</h3>
                 <p className="muted">
-                  <span className="code">{node.id}</span> · {node.country[lang]} · {entityTypes[node.type][lang]}
+                  <span className="code">{node.id}</span> · {node.country[lang]}{city ? ` · ${city}` : ''} · {entityTypes[node.type][lang]}
                 </p>
               </div>
               <div className="ontology-inspector-actions">
@@ -243,16 +310,36 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
               <div><dt>{labels.capability[lang]}</dt><dd>{node.summary ?? node.capability[lang]}</dd></div>
               <div><dt>{labels.constraint[lang]}</dt><dd>{node.constraint[lang]}</dd></div>
             </dl>
-            {node.props && <NodePropsStrip props={node.props} lang={lang} />}
+            {node.props && <NodePropsGrid props={node.props} lang={lang} />}
             {incidentEdges.length > 0 && (
               <div className="ontology-inspector-facts">
-                <strong>{p('关联关系说明', 'Connected relationships')[lang]}</strong>
+                <div className="ontology-facts-head">
+                  <strong>{p(`关联关系 (${incidentEdges.length})`, `Connected relationships (${incidentEdges.length})`)[lang]}</strong>
+                  {incidentEdges.length > 4 && (
+                    <button type="button" className="ontology-edge-toggle" onClick={() => setShowAllEdges(v => !v)}>
+                      {showAllEdges
+                        ? p('收起', 'Show fewer')[lang]
+                        : p(`展开全部 ${incidentEdges.length} 条`, `Show all ${incidentEdges.length}`)[lang]}
+                    </button>
+                  )}
+                </div>
                 <ul>
-                  {incidentEdges.slice(0, 4).map(edge => (
-                    <li key={edge.id ?? `${edge.type}_${edge.source}_${edge.target}`}>
-                      <span className="code">{edge.type}</span> · {edge.fact ?? `${edge.source} → ${edge.target}`}
-                    </li>
-                  ))}
+                  {visibleEdges.map(edge => {
+                    const edgeKey = edge.id ?? `${edge.type}_${edge.source}_${edge.target}`
+                    return (
+                      <EdgeFactCard
+                        key={edgeKey}
+                        edge={edge}
+                        edgeKey={edgeKey}
+                        currentNodeId={node.id}
+                        nodeById={nodeById}
+                        lang={lang}
+                        expanded={expandedEdgeId === edgeKey}
+                        onToggle={() => setExpandedEdgeId(cur => (cur === edgeKey ? null : edgeKey))}
+                        onSelectNode={setSelected}
+                      />
+                    )
+                  })}
                 </ul>
               </div>
             )}
@@ -278,6 +365,17 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
             )}
           </aside>
         )}
+
+        {selectedEdge && !node && (
+          <EdgeInspector
+            edge={selectedEdge}
+            edgeId={selectedEdgeId!}
+            nodeById={nodeById}
+            lang={lang}
+            onSelectNode={selectNode}
+            onClose={() => setSelectedEdgeId(null)}
+          />
+        )}
       </div>
 
       <div className="ontology-status">
@@ -290,41 +388,192 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
   )
 }
 
-const INSPECTOR_PROP_LABELS: Record<string, [string, string]> = {
-  capacity_per_week: ['周产能', 'Weekly capacity'],
-  throughput_per_week: ['周吞吐能力', 'Weekly throughput'],
-  weekly_demand: ['周需求', 'Weekly demand'],
-  initial_available_stock: ['期初可用库存', 'Initial available stock'],
-  code_system: ['编码标准', 'Code system'],
-  code: ['标准代码', 'Code'],
-  mode: ['运输方式', 'Mode'],
-  outside_hormuz: ['湾外直靠', 'Outside Hormuz'],
-  fulfillment: ['履约模式', 'Fulfillment'],
-  fallback_switch: ['应急切换预案', 'Fallback playbook'],
-  sku_code: ['物料编码', 'SKU code'],
-  priority: ['保障优先级', 'Priority'],
-  unit_price_eur: ['单价 (EUR)', 'Unit price (EUR)'],
-  contains_battery: ['含锂电池', 'Contains battery'],
-  service_type: ['服务类型', 'Service type'],
-  kind: ['类别', 'Kind'],
-  region: ['所属区域', 'Region'],
+function EdgeInspector({
+  edge,
+  edgeId,
+  nodeById,
+  lang,
+  onSelectNode,
+  onClose,
+}: {
+  edge: OntologyEdge
+  edgeId: string
+  nodeById: Map<string, OntologyGraph['nodes'][number]>
+  lang: Language
+  onSelectNode: (id: string) => void
+  onClose: () => void
+}) {
+  const fromName = nodeById.get(edge.source)?.name[lang] ?? edge.source
+  const toName = nodeById.get(edge.target)?.name[lang] ?? edge.target
+  const { summary, details } = formatEdgeProps(edge, lang)
+
+  return (
+    <aside className="ontology-inspector-float" aria-label={edgeId}>
+      <div className="ontology-inspector-title">
+        <div>
+          <h3>{relations[edge.type].label[lang]}</h3>
+          <p className="muted"><span className="code">{edgeId}</span></p>
+        </div>
+        <button className="icon-button mini" aria-label={labels.close[lang]} onClick={onClose}>
+          <X size={14} />
+        </button>
+      </div>
+
+      <div className="ontology-edge-card" style={{ marginTop: 10 }}>
+        <div className="ontology-edge-meta">
+          <button type="button" className="ontology-edge-peer" onClick={() => onSelectNode(edge.source)}>
+            {fromName}
+          </button>
+          <span className="muted">→</span>
+          <button type="button" className="ontology-edge-peer" onClick={() => onSelectNode(edge.target)}>
+            {toName}
+          </button>
+        </div>
+        {edge.fact && (
+          <div className="ontology-prop-wide">
+            <span>fact</span>
+            <p>{edge.fact}</p>
+          </div>
+        )}
+        {summary.length > 0 && (
+          <div className="chip-row ontology-edge-chips">
+            {summary.map(chip => (
+              <Badge key={chip.key} tone={chip.tone ?? 'plain'}>
+                {chip.label}: {chip.value}
+              </Badge>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {details.length > 0 && (
+        <div className="ontology-inspector-props">
+          <strong>{p('关系属性明细', 'Relationship attributes')[lang]}</strong>
+          <div className="ontology-prop-grid">
+            {details.map(entry => (
+              <div key={entry.key} className="ontology-prop-item">
+                <span>{entry.label}</span>
+                <strong>{entry.value}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {edge.lanes.length > 0 && (
+        <div className="chip-row ontology-inspector-lanes" style={{ marginTop: 8 }}>
+          <strong>{labels.lanes[lang]}</strong>
+          {edge.lanes.map(id => (
+            <span key={id} title={id}><Badge>{laneLabel(id, lang)}</Badge></span>
+          ))}
+        </div>
+      )}
+    </aside>
+  )
 }
 
-const INSPECTOR_PROP_KEYS = Object.keys(INSPECTOR_PROP_LABELS)
-
-function NodePropsStrip({ props, lang }: { props: Record<string, unknown>; lang: Language }) {
-  const entries = INSPECTOR_PROP_KEYS.filter(key => props[key] !== undefined && props[key] !== null && props[key] !== '')
-  if (!entries.length) return null
+function NodePropsGrid({ props, lang }: { props: Record<string, unknown>; lang: Language }) {
+  const { compact, wide } = formatNodeProps(props, lang)
+  if (!compact.length && !wide.length) return null
   return (
     <div className="ontology-inspector-props">
       <strong>{p('节点业务属性', 'Node attributes')[lang]}</strong>
-      <div className="chip-row">
-        {entries.map(key => (
-          <Badge key={key} tone="plain">
-            {INSPECTOR_PROP_LABELS[key][lang === 'zh' ? 0 : 1]}: {String(props[key])}
-          </Badge>
-        ))}
-      </div>
+      {compact.length > 0 && (
+        <div className="ontology-prop-grid">
+          {compact.map(entry => (
+            <div key={entry.key} className="ontology-prop-item">
+              <span>{entry.label}</span>
+              <strong>{entry.value}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      {wide.map(entry => (
+        <div key={entry.key} className="ontology-prop-wide">
+          <span>{entry.label}</span>
+          <p>{entry.value}</p>
+        </div>
+      ))}
     </div>
+  )
+}
+
+function EdgeFactCard({
+  edge,
+  edgeKey,
+  currentNodeId,
+  nodeById,
+  lang,
+  expanded,
+  onToggle,
+  onSelectNode,
+}: {
+  edge: OntologyEdge
+  edgeKey: string
+  currentNodeId: string
+  nodeById: Map<string, OntologyGraph['nodes'][number]>
+  lang: Language
+  expanded: boolean
+  onToggle: () => void
+  onSelectNode: (id: string) => void
+}) {
+  const outgoing = edge.source === currentNodeId
+  const peerId = outgoing ? edge.target : edge.source
+  const peerName = nodeById.get(peerId)?.name[lang] ?? peerId
+  const { summary, details } = formatEdgeProps(edge, lang)
+
+  return (
+    <li className="ontology-edge-card">
+      <div className="ontology-edge-head">
+        <div className="ontology-edge-meta">
+          <span className="code">{edge.type}</span>
+          <button
+            type="button"
+            className="ontology-edge-peer"
+            title={peerId}
+            onClick={() => onSelectNode(peerId)}
+          >
+            {outgoing ? `→ ${peerName}` : `← ${peerName}`}
+          </button>
+        </div>
+        {(details.length > 0 || edge.id) && (
+          <button
+            type="button"
+            className="ontology-edge-toggle"
+            aria-expanded={expanded}
+            onClick={onToggle}
+          >
+            {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            {p('属性', 'Props')[lang]}
+          </button>
+        )}
+      </div>
+      {edge.fact && <p className="ontology-edge-fact"><span className="code">fact</span> · {edge.fact}</p>}
+      {summary.length > 0 && (
+        <div className="chip-row ontology-edge-chips">
+          {summary.map(chip => (
+            <Badge key={chip.key} tone={chip.tone ?? 'plain'}>
+              {chip.label}: {chip.value}
+            </Badge>
+          ))}
+        </div>
+      )}
+      {expanded && (
+        <div className="ontology-edge-detail">
+          {edge.id && (
+            <div className="ontology-edge-detail-row">
+              <span className="code">id</span>
+              <span className="code">{edge.id}</span>
+            </div>
+          )}
+          {details.map(entry => (
+            <div key={entry.key} className="ontology-edge-detail-row">
+              <span>{entry.label}</span>
+              <span>{entry.value}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </li>
   )
 }

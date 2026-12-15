@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks: {
             'lane-catalog': ['./data/internal/lanes.json'],
-            'supply-reference': ['./src/data/generated/referenceBundle.json'],
+            'supply-reference': ['./src/generated/referenceBundle.json'],
           },
         },
       },

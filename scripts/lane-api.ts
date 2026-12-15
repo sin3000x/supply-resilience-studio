@@ -58,7 +58,7 @@ export function laneApi(): Plugin {
             }
             chunks.push(buffer)
           }
-          const bundle = JSON.parse(readFileSync(resolve(root, 'src/data/generated/referenceBundle.json'), 'utf8'))
+          const bundle = JSON.parse(readFileSync(resolve(root, 'src/generated/referenceBundle.json'), 'utf8'))
           const { nodes } = JSON.parse(readFileSync(resolve(root, 'public/data/graph/nodes.json'), 'utf8'))
           const anchors = new Set<string>(Object.keys(bundle.anchors))
           const endpoints = new Set<string>(bundle.sites.map((site: { id: string }) => site.id))

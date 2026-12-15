@@ -14,6 +14,8 @@ export interface OntologyGraph3DProps {
   mode: GraphViewMode
   selectedId: string | null
   onSelect: (id: string | null) => void
+  selectedEdgeId?: string | null
+  onSelectEdge?: (id: string | null) => void
   filterType: EntityType | ''
   activeRelation: RelationType | null
   riskChainOnly: boolean
@@ -239,6 +241,7 @@ type NodeRecord = {
 }
 
 type EdgeRecord = {
+  id: string
   source: string
   target: string
   type: RelationType
@@ -251,16 +254,20 @@ type EdgeRecord = {
 export function OntologyGraph3D(props: OntologyGraph3DProps) {
   const {
     graph, personas, exposure, lang, mode, selectedId, onSelect,
+    selectedEdgeId = null, onSelectEdge,
     filterType, activeRelation, riskChainOnly, resetNonce, zoomAction,
   } = props
 
   const mountRef = useRef<HTMLDivElement>(null)
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
+  const onSelectEdgeRef = useRef(onSelectEdge)
+  onSelectEdgeRef.current = onSelectEdge
 
   const stateRef = useRef({
     mode,
     selectedId,
+    selectedEdgeId,
     filterType,
     activeRelation,
     riskChainOnly,
@@ -271,6 +278,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
   stateRef.current = {
     mode,
     selectedId,
+    selectedEdgeId,
     filterType,
     activeRelation,
     riskChainOnly,
@@ -459,6 +467,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       labelEl.dataset.kind = item.type
       labelEl.addEventListener('click', ev => {
         ev.stopPropagation()
+        onSelectEdgeRef.current?.(null)
         onSelectRef.current(stateRef.current.selectedId === item.id ? null : item.id)
       })
       const labelObj = new CSS2DObject(labelEl)
@@ -485,6 +494,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     }
 
     const edgeRecords: EdgeRecord[] = []
+    const edgePickables: THREE.Line[] = []
     const pairCount = new Map<string, number>()
     for (const edge of graph.edges) {
       const fromRec = nodeRecords.get(edge.source)
@@ -523,10 +533,14 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
             opacity: 0.5,
             depthWrite: false,
           })
+      const edgeId = edge.id ?? `${edge.type}_${edge.source}_${edge.target}`
       const line = new THREE.Line(geo, mat)
+      line.userData.edgeId = edgeId
       if (dash) line.computeLineDistances()
       scene.add(line)
+      edgePickables.push(line)
       edgeRecords.push({
+        id: edgeId,
         source: edge.source,
         target: edge.target,
         type: edge.type,
@@ -538,6 +552,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     }
 
     let hoveredId: string | null = null
+    let hoveredEdgeId: string | null = null
     let animRaf = 0
     const camDir = new THREE.Vector3()
     const nodeDir = new THREE.Vector3()
@@ -736,8 +751,10 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     }
 
     function computeHighlightSets() {
-      const { selectedId: sel, filterType: fType, activeRelation: aRel, riskChainOnly: rOnly, exposure: exp } = stateRef.current
+      const { selectedId: sel, selectedEdgeId: selEdge, filterType: fType, activeRelation: aRel, riskChainOnly: rOnly, exposure: exp } = stateRef.current
       const focusId = sel ?? hoveredId
+      const focusEdgeId = selEdge ?? hoveredEdgeId
+      const focusEdge = focusEdgeId ? edgeRecords.find(e => e.id === focusEdgeId) : undefined
 
       const riskNodes = new Set<string>([...exp.direct, ...exp.affected])
       if (rOnly) {
@@ -787,12 +804,12 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
         }
       }
 
-      return { focusId, riskNodes, typeMatched, hop1Nodes, hop2Nodes, hop1Edges, hop2Edges, relNodes }
+      return { focusId, focusEdge, riskNodes, typeMatched, hop1Nodes, hop2Nodes, hop1Edges, hop2Edges, relNodes }
     }
 
     function applyVisualState() {
-      const { selectedId: sel, filterType: fType, activeRelation: aRel, riskChainOnly: rOnly, lang: curLang, exposure: exp, personas: curPersonas } = stateRef.current
-      const { focusId, riskNodes, typeMatched, hop1Nodes, hop2Nodes, hop1Edges, hop2Edges, relNodes } = computeHighlightSets()
+      const { selectedId: sel, selectedEdgeId: selEdge, filterType: fType, activeRelation: aRel, riskChainOnly: rOnly, lang: curLang, exposure: exp, personas: curPersonas } = stateRef.current
+      const { focusId, focusEdge, riskNodes, typeMatched, hop1Nodes, hop2Nodes, hop1Edges, hop2Edges, relNodes } = computeHighlightSets()
 
       for (const rec of nodeRecords.values()) {
         const id = rec.node.id
@@ -801,6 +818,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
         const nodePersonas = curPersonas.filter(p => p.entityId === id)
         rec.agentEnabled = nodePersonas.some(p => p.enabled)
 
+        const isEdgeEndpoint = Boolean(focusEdge && (focusEdge.source === id || focusEdge.target === id))
         let opacity = 1
         if (rOnly && !riskNodes.has(id)) opacity = 0.1
         else if (fType && !typeMatched.has(id)) opacity = 0.16
@@ -809,17 +827,19 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
           if (id === focusId || hop1Nodes.has(id)) opacity = 1
           else if (hop2Nodes.has(id)) opacity = 0.48
           else opacity = 0.12
+        } else if (focusEdge) {
+          opacity = isEdgeEndpoint ? 1 : 0.18
         }
 
         const isSelected = sel === id
         const isHovered = hoveredId === id
         rec.mat.opacity = opacity
         rec.mat.emissive.setHex(
-          isSelected || isHovered ? palette.entity[rec.node.type] : isDirect ? palette.direct : 0x000000,
+          isSelected || isHovered || isEdgeEndpoint ? palette.entity[rec.node.type] : isDirect ? palette.direct : 0x000000,
         )
-        rec.mat.emissiveIntensity = isSelected ? 0.22 : isHovered ? 0.14 : isDirect ? 0.18 : 0
+        rec.mat.emissiveIntensity = isSelected ? 0.22 : isHovered ? 0.14 : isEdgeEndpoint ? 0.16 : isDirect ? 0.18 : 0
 
-        const scaleBoost = isSelected ? 1.2 : isHovered ? 1.1 : 1
+        const scaleBoost = isSelected ? 1.2 : isHovered ? 1.1 : isEdgeEndpoint ? 1.08 : 1
         rec.mesh.scale.setScalar(rec.baseScale * scaleBoost)
 
         if (rec.dropMat) {
@@ -846,23 +866,29 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
         const matchesRel = !aRel || edge.type === aRel
         const isHop1 = hop1Edges.has(edge)
         const isHop2 = hop2Edges.has(edge)
+        const isFocusedEdge = focusEdge?.id === edge.id
 
         let opacity = dark ? 0.44 : 0.48
         if (rOnly && !inRisk) {
           opacity = 0.04
         } else if (!inType || !matchesRel) {
           opacity = 0.045
+        } else if (isFocusedEdge) {
+          opacity = 1
         } else if (focusId) {
           if (isHop1) opacity = 1
           else if (isHop2) opacity = 0.4
           else opacity = 0.05
+        } else if (focusEdge) {
+          opacity = 0.08
         } else {
           if (aRel === edge.type) opacity = 1
           else if (edge.type === 'EXPOSED_TO' && (exp.direct.has(edge.target) || exp.direct.has(edge.source))) opacity = 0.95
           else if (rOnly && inRisk) opacity = 0.85
         }
 
-        edge.mat.color.setHex(palette.relation[edge.type])
+        const isSelectedEdge = selEdge === edge.id
+        edge.mat.color.setHex(isSelectedEdge ? palette.select : palette.relation[edge.type])
         edge.mat.opacity = opacity
       }
 
@@ -922,16 +948,23 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     controls.addEventListener('change', renderFrame)
 
     const raycaster = new THREE.Raycaster()
+    raycaster.params.Line.threshold = 0.65
     const pointer = new THREE.Vector2()
     let downPt: [number, number] | null = null
 
-    function pickEntity(clientX: number, clientY: number): string | null {
+    function pickTarget(clientX: number, clientY: number): { kind: 'node' | 'edge'; id: string } | null {
       const rect = renderer.domElement.getBoundingClientRect()
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1
       raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObjects(pickables, false)
-      return (hits[0]?.object.userData.entityId as string | undefined) ?? null
+      const nodeHits = raycaster.intersectObjects(pickables, false)
+      const nodeId = nodeHits[0]?.object.userData.entityId as string | undefined
+      if (nodeId) return { kind: 'node', id: nodeId }
+
+      const visibleLines = edgePickables.filter(line => (line.material as THREE.Material).opacity > 0.12)
+      const edgeHits = raycaster.intersectObjects(visibleLines, false)
+      const edgeId = edgeHits[0]?.object.userData.edgeId as string | undefined
+      return edgeId ? { kind: 'edge', id: edgeId } : null
     }
 
     const onPointerDown = (ev: PointerEvent) => {
@@ -941,9 +974,12 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     }
     const onPointerMove = (ev: PointerEvent) => {
       if (downPt) return
-      const hit = pickEntity(ev.clientX, ev.clientY)
-      if (hit !== hoveredId) {
-        hoveredId = hit
+      const hit = pickTarget(ev.clientX, ev.clientY)
+      const nextNode = hit?.kind === 'node' ? hit.id : null
+      const nextEdge = hit?.kind === 'edge' ? hit.id : null
+      if (nextNode !== hoveredId || nextEdge !== hoveredEdgeId) {
+        hoveredId = nextNode
+        hoveredEdgeId = nextEdge
         renderer.domElement.style.cursor = hit ? 'pointer' : 'grab'
         applyVisualState()
       }
@@ -953,18 +989,24 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       const moved = Math.hypot(ev.clientX - downPt[0], ev.clientY - downPt[1])
       downPt = null
       if (moved < 5) {
-        const hit = pickEntity(ev.clientX, ev.clientY)
-        if (hit) {
-          onSelectRef.current(stateRef.current.selectedId === hit ? null : hit)
-        } else if (stateRef.current.selectedId) {
+        const hit = pickTarget(ev.clientX, ev.clientY)
+        if (hit?.kind === 'node') {
+          onSelectEdgeRef.current?.(null)
+          onSelectRef.current(stateRef.current.selectedId === hit.id ? null : hit.id)
+        } else if (hit?.kind === 'edge') {
           onSelectRef.current(null)
+          onSelectEdgeRef.current?.(stateRef.current.selectedEdgeId === hit.id ? null : hit.id)
+        } else {
+          if (stateRef.current.selectedId) onSelectRef.current(null)
+          if (stateRef.current.selectedEdgeId) onSelectEdgeRef.current?.(null)
         }
       }
     }
     const onPointerLeave = () => {
       downPt = null
-      if (hoveredId) {
+      if (hoveredId || hoveredEdgeId) {
         hoveredId = null
+        hoveredEdgeId = null
         applyVisualState()
       }
     }
@@ -1026,7 +1068,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
   useEffect(() => {
     apiRef.current?.applyVisualState()
-  }, [selectedId, filterType, activeRelation, riskChainOnly, lang, exposure, personas])
+  }, [selectedId, selectedEdgeId, filterType, activeRelation, riskChainOnly, lang, exposure, personas])
 
   const prevModeRef = useRef<GraphViewMode>(mode)
   useEffect(() => {

@@ -9,7 +9,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { computeResilience, strategies, uniqueLanes } from '../data/demoScenario'
+import { computeResilience, strategies, uniqueLanes } from '../services/scenarioCatalog'
 import { multimodalDataService } from '../services/multimodalDataService'
 import { currentRouteQuery, decisionSignature, planLabel, routeTitle } from '../services/routeDecisions'
 import { buildCompareModel, formatCostMultiplier, formatDeltaDays } from '../map/compare-model'

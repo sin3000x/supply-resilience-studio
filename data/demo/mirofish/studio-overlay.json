@@ -1,0 +1,597 @@
+{
+  "countryEnMap": {
+    "中国": "China",
+    "阿联酋": "United Arab Emirates",
+    "沙特阿拉伯": "Saudi Arabia",
+    "阿曼": "Oman",
+    "埃及": "Egypt",
+    "中东非": "MEA",
+    "波斯湾": "Persian Gulf",
+    "红海": "Red Sea",
+    "红海-地中海": "Red Sea–Med",
+    "中东": "Middle East"
+  },
+  "nodeEnNames": {
+    "FAC_SZ": "Shenzhen Supply Center",
+    "PORT_YTN": "Yantian Port",
+    "PORT_HKG_AIR": "Hong Kong Intl Airport",
+    "PORT_SZX_AIR": "Shenzhen Baoan Airport",
+    "PORT_JEA": "Jebel Ali Port",
+    "PORT_DXB_AIR": "Dubai Intl Airport",
+    "PORT_FJR": "Fujairah Port",
+    "PORT_SLL": "Salalah Port",
+    "PORT_JED": "Jeddah Islamic Port",
+    "HUB_DXB_JAFZA": "Dubai JAFZA Hub",
+    "HUB_RUH_DC": "Riyadh Regional Hub",
+    "WH_UAE_DXB": "Dubai JAFZA Bonded Warehouse",
+    "WH_SA_RUH": "Riyadh Duty-Paid Warehouse",
+    "WH_GCC_OMN": "Salalah Forward Buffer Warehouse",
+    "WH_EG_CAI": "Cairo Regional Warehouse",
+    "PROD_5G_RRU": "5G Outdoor RRU",
+    "PROD_BESS_MOD": "BESS Battery Module",
+    "PROD_OPT_XCVR": "400G Optical Transceiver Kit",
+    "LSP_GLOBAL_COORD": "MEA Multimodal Control Tower",
+    "LSP_SEA_MAIN": "MEA & Red Sea Ocean Carrier",
+    "LSP_AIR_CARGO": "Gulf Freighter Air Carrier",
+    "LSP_GCC_DIST": "GCC Cross-Border Road Fleet",
+    "LSP_CN_EXP_CUS": "South China Export Customs",
+    "LSP_UAE_IMP_CUS": "UAE Import & Bonded Customs",
+    "LSP_JAFZA_YARD": "JAFZA Yard & Terminal Ops",
+    "CP_HORMUZ": "Strait of Hormuz",
+    "CP_MANDEB": "Bab el-Mandeb",
+    "CP_SUEZ": "Suez Canal",
+    "AIR_ME_FIR": "Middle East FIR Airspace"
+  },
+  "nodeAnchors": {
+    "FAC_SZ": [
+      "city:CNSNZ",
+      "city:CNGGZ"
+    ],
+    "PORT_YTN": [
+      "port:CNYTN"
+    ],
+    "PORT_HKG_AIR": [
+      "airport:HKG"
+    ],
+    "PORT_SZX_AIR": [
+      "city:CNSNZ"
+    ],
+    "PORT_JEA": [
+      "port:AEJEA"
+    ],
+    "PORT_DXB_AIR": [
+      "airport:DXB"
+    ],
+    "PORT_FJR": [
+      "port:AEFJR"
+    ],
+    "PORT_SLL": [
+      "port:OMSLL"
+    ],
+    "PORT_JED": [
+      "port:SAJED"
+    ],
+    "HUB_DXB_JAFZA": [
+      "city:AEDXB"
+    ],
+    "HUB_RUH_DC": [
+      "city:SARUH"
+    ],
+    "WH_UAE_DXB": [
+      "city:AEDXB"
+    ],
+    "WH_SA_RUH": [
+      "city:SARUH"
+    ],
+    "WH_GCC_OMN": [
+      "port:OMSLL"
+    ],
+    "WH_EG_CAI": [
+      "city:EGCAI",
+      "port:EGPSD"
+    ],
+    "PROD_5G_RRU": [],
+    "PROD_BESS_MOD": [],
+    "PROD_OPT_XCVR": [],
+    "LSP_GLOBAL_COORD": [
+      "city:AEDXB",
+      "city:SARUH"
+    ],
+    "LSP_SEA_MAIN": [
+      "port:CNYTN",
+      "port:AEJEA",
+      "port:SAJED"
+    ],
+    "LSP_AIR_CARGO": [
+      "airport:HKG",
+      "airport:DXB"
+    ],
+    "LSP_GCC_DIST": [
+      "port:AEFJR",
+      "port:OMSLL"
+    ],
+    "LSP_CN_EXP_CUS": [
+      "city:CNSNZ"
+    ],
+    "LSP_UAE_IMP_CUS": [
+      "city:AEDXB",
+      "port:AEFJR"
+    ],
+    "LSP_JAFZA_YARD": [
+      "city:AEDXB"
+    ],
+    "CP_HORMUZ": [
+      "chokepoint:strait-of-hormuz"
+    ],
+    "CP_MANDEB": [
+      "chokepoint:bab-el-mandeb"
+    ],
+    "CP_SUEZ": [
+      "chokepoint:suez-canal"
+    ],
+    "AIR_ME_FIR": [
+      "airspace:middle-east"
+    ]
+  },
+  "warehouseInventoryAnchors": {
+    "WH_UAE_DXB": "city:AEDXB",
+    "WH_SA_RUH": "city:SARUH",
+    "WH_EG_CAI": "city:EGCAI"
+  },
+  "nodeGridCoords": {
+    "FAC_SZ": [
+      0,
+      1.4
+    ],
+    "LSP_CN_EXP_CUS": [
+      0,
+      3.3
+    ],
+    "PORT_YTN": [
+      1,
+      0.5
+    ],
+    "PORT_HKG_AIR": [
+      1,
+      2
+    ],
+    "PORT_SZX_AIR": [
+      1,
+      3.4
+    ],
+    "LSP_SEA_MAIN": [
+      2,
+      0.6
+    ],
+    "LSP_AIR_CARGO": [
+      2,
+      2
+    ],
+    "LSP_GLOBAL_COORD": [
+      2,
+      3.3
+    ],
+    "LSP_GCC_DIST": [
+      2,
+      4.5
+    ],
+    "CP_HORMUZ": [
+      3,
+      0.4
+    ],
+    "CP_MANDEB": [
+      3,
+      1.6
+    ],
+    "CP_SUEZ": [
+      3,
+      2.8
+    ],
+    "AIR_ME_FIR": [
+      3,
+      4
+    ],
+    "PORT_JEA": [
+      4,
+      0.3
+    ],
+    "PORT_FJR": [
+      4,
+      1.3
+    ],
+    "PORT_SLL": [
+      4,
+      2.3
+    ],
+    "PORT_JED": [
+      4,
+      3.3
+    ],
+    "PORT_DXB_AIR": [
+      4,
+      4.3
+    ],
+    "LSP_UAE_IMP_CUS": [
+      4,
+      5.2
+    ],
+    "HUB_DXB_JAFZA": [
+      5,
+      1
+    ],
+    "HUB_RUH_DC": [
+      5,
+      2.8
+    ],
+    "LSP_JAFZA_YARD": [
+      5,
+      4.4
+    ],
+    "WH_UAE_DXB": [
+      6,
+      0.6
+    ],
+    "WH_GCC_OMN": [
+      6,
+      1.9
+    ],
+    "WH_SA_RUH": [
+      6,
+      3.2
+    ],
+    "WH_EG_CAI": [
+      6,
+      4.5
+    ],
+    "PROD_5G_RRU": [
+      7,
+      1
+    ],
+    "PROD_BESS_MOD": [
+      7,
+      2.5
+    ],
+    "PROD_OPT_XCVR": [
+      7,
+      4
+    ]
+  },
+  "personaTemplates": {
+    "FAC_SZ": {
+      "redLine": {
+        "zh": "P1 无线与光传输核心客户交付不得被常规补货挤占。",
+        "en": "Committed P1 RRU & optical orders must not be crowded out by routine replenishment."
+      },
+      "constraint": {
+        "zh": "仅具备独立报关单证的订单可执行拆单与海转空分流。",
+        "en": "Only orders with separate export filings may be split and rerouted."
+      },
+      "actions": [
+        {
+          "zh": "维持常规排产，暂停未确认航次的重箱发运",
+          "en": "Hold routine production allocation and pause dispatch for unconfirmed sailings"
+        },
+        {
+          "zh": "按 P1 优先级拆单，将急单推向盐田湾外航次与香港货机",
+          "en": "Split P1 orders across Yantian outside-Gulf sailings and HKG freighters"
+        },
+        {
+          "zh": "释放缓冲产能并全量切换高优 SKU 双口岸保供",
+          "en": "Release buffer capacity and lock dual-port priority uplift for critical SKUs"
+        }
+      ]
+    },
+    "HUB_DXB_JAFZA": {
+      "redLine": {
+        "zh": "任何出库配额不得击穿海湾核心 SKU 安全库存红线。",
+        "en": "No outbound allocation may breach Gulf critical SKU safety-stock floors."
+      },
+      "constraint": {
+        "zh": "受 JAFZA 420 箱/周吞吐与自贸区保税核销窗口限制。",
+        "en": "Constrained by 420 boxes/week JAFZA throughput and free-zone customs windows."
+      },
+      "actions": [
+        {
+          "zh": "冻结非核心配额，保留现有一线客户现货兑付",
+          "en": "Freeze non-critical allocations and protect committed on-hand stock"
+        },
+        {
+          "zh": "协调杰贝阿里与富查伊拉分批入库，优先保障 P1 交付",
+          "en": "Coordinate staged intake from Jebel Ali and Fujairah for P1 orders"
+        },
+        {
+          "zh": "激活 SW_GCC_DIRECT 并锁定空运快提直入自贸区",
+          "en": "Activate SW_GCC_DIRECT and fast-track DXB airfreight intake"
+        }
+      ]
+    },
+    "HUB_RUH_DC": {
+      "redLine": {
+        "zh": "沙特核心工程节点交付窗口不得连续两周失约。",
+        "en": "Core Saudi project delivery windows may not slip two consecutive weeks."
+      },
+      "constraint": {
+        "zh": "受吉达港清关放行及阿曼—沙特边境转关配额限制。",
+        "en": "Constrained by Jeddah customs clearance and Oman–Saudi border quotas."
+      },
+      "actions": [
+        {
+          "zh": "维持现有到货配给顺序，等待红海船期明朗",
+          "en": "Hold current allocation order while monitoring Red Sea vessel schedules"
+        },
+        {
+          "zh": "将 P1 订单向利雅得完税仓与塞拉莱直供通道分流",
+          "en": "Shift P1 orders toward Riyadh stock and Salalah direct corridor"
+        },
+        {
+          "zh": "全面启用 SW_SA_DIRECT 跨境走廊保障沙特现货供应",
+          "en": "Activate full SW_SA_DIRECT cross-border corridor for Saudi supply"
+        }
+      ]
+    },
+    "WH_UAE_DXB": {
+      "redLine": {
+        "zh": "严禁在无确认替代补货前释放保税安全库存底线。",
+        "en": "Never release bonded safety-stock floors without confirmed replacement inbound."
+      },
+      "constraint": {
+        "zh": "周需求 185 箱，受自贸区月台与保税封签监管约束。",
+        "en": "185 boxes/week demand; constrained by free-zone docks and bonded seals."
+      },
+      "actions": [
+        {
+          "zh": "严格按安全库存分级配给，暂停常规渠道补货",
+          "en": "Enforce strict safety-stock rationing and pause routine channel dispatch"
+        },
+        {
+          "zh": "向富查伊拉申请分批短驳补库，优先补充 RRU 与光模块",
+          "en": "Request staged Fujairah road replenishment for RRU and optical SKUs"
+        },
+        {
+          "zh": "触发 SW_GCC_DIRECT 直供接收并开放应急保税库区",
+          "en": "Trigger SW_GCC_DIRECT intake and open overflow bonded bays"
+        }
+      ]
+    },
+    "WH_SA_RUH": {
+      "redLine": {
+        "zh": "未完成沙特合规与清关放行的批次不得入库上架。",
+        "en": "Lots lacking Saudi compliance and customs release may not be shelved."
+      },
+      "constraint": {
+        "zh": "周需求 140 箱，含 BESS 带电模组需严格合规存储。",
+        "en": "140 boxes/week demand; BESS battery modules require DG compliance."
+      },
+      "actions": [
+        {
+          "zh": "维持常规出库控制，优先守住 RRU 与 BESS 安全库存",
+          "en": "Hold routine dispatch and safeguard RRU & BESS safety floors"
+        },
+        {
+          "zh": "协调利雅得交付中心向塞拉莱申请应急直供补货",
+          "en": "Coordinate with Riyadh Hub for emergency Salalah direct replenishment"
+        },
+        {
+          "zh": "执行 SW_SA_DIRECT 连续接驳以稳定沙特核心备货",
+          "en": "Execute continuous SW_SA_DIRECT relays to stabilize Saudi buffers"
+        }
+      ]
+    },
+    "WH_GCC_OMN": {
+      "redLine": {
+        "zh": "缺乏阿曼—沙特跨境批文的车队不得北上发运。",
+        "en": "Block northbound dispatches lacking Oman–Saudi transit permits."
+      },
+      "constraint": {
+        "zh": "驻守湾外塞拉莱，周需求 95 箱，拆箱与转关能力有限。",
+        "en": "Outside-Gulf Salalah buffer (95 boxes/week); limited devanning capacity."
+      },
+      "actions": [
+        {
+          "zh": "维持基础拆箱暂存节奏，优先保障本地与红海转运",
+          "en": "Maintain baseline devanning and hold for confirmed border slots"
+        },
+        {
+          "zh": "腾出前置缓冲库位承接海湾与红海改靠货柜",
+          "en": "Open forward buffer bays for diverted Gulf and Red Sea containers"
+        },
+        {
+          "zh": "全量运转湾外前置中转，支撑 SW_GCC_DIRECT 与 SW_SA_DIRECT",
+          "en": "Run full forward-hub operations supporting SW_GCC_DIRECT & SW_SA_DIRECT"
+        }
+      ]
+    },
+    "WH_EG_CAI": {
+      "redLine": {
+        "zh": "400G 光模块库存跌破安全线 75 箱前必须冻结常规分拨。",
+        "en": "Freeze routine dispatch before 400G optical stock breaches 75-box floor."
+      },
+      "constraint": {
+        "zh": "周需求 80 箱，高度依赖吉达—苏伊士海运通道。",
+        "en": "80 boxes/week demand; heavily exposed to Jeddah–Suez maritime leg."
+      },
+      "actions": [
+        {
+          "zh": "保持观察并收紧非核心出库，延长现有缓冲周转天数",
+          "en": "Maintain observer posture, tighten non-core dispatch and stretch buffer"
+        },
+        {
+          "zh": "申请经迪拜全货机转运补充高优先级光模块缺口",
+          "en": "Request DXB airfreight relay for critical optical module shortfalls"
+        },
+        {
+          "zh": "协调吉达港优先支线泊位保障下一班苏伊士补货",
+          "en": "Coordinate priority feeder berths at Jeddah for next Suez sailing"
+        }
+      ]
+    },
+    "LSP_GLOBAL_COORD": {
+      "redLine": {
+        "zh": "不得在未核验保险与清关状态的情况下强行切换主通道。",
+        "en": "Never switch primary corridors without verified insurance and customs clearance."
+      },
+      "constraint": {
+        "zh": "需在交期压缩与运费预算上限之间取得多方平衡。",
+        "en": "Must balance lead-time recovery against emergency freight budget caps."
+      },
+      "actions": [
+        {
+          "zh": "维持基线监控，汇总各口岸延误与库存预警信号",
+          "en": "Maintain baseline monitoring and aggregate port/inventory alerts"
+        },
+        {
+          "zh": "按 SKU 优先级编排海转空与湾外改靠组合方案",
+          "en": "Orchestrate sea-to-air and outside-Gulf diversion mix by SKU priority"
+        },
+        {
+          "zh": "全面激活 SW_GCC_DIRECT 与 SW_SA_DIRECT 多式联运预案",
+          "en": "Activate full SW_GCC_DIRECT and SW_SA_DIRECT multimodal playbooks"
+        }
+      ]
+    },
+    "LSP_SEA_MAIN": {
+      "redLine": {
+        "zh": "未取得有效战争险批单的航段严禁驶入霍尔木兹或曼德海峡。",
+        "en": "Bar direct transits through Hormuz or Mandeb without valid war-risk cover."
+      },
+      "constraint": {
+        "zh": "受远洋船期周转、战争险附加费与改靠泊位窗口约束。",
+        "en": "Constrained by vessel rotation, war-risk surcharges and alternate berths."
+      },
+      "actions": [
+        {
+          "zh": "暂停高风险海峡新订舱，维持在途船舶锚地等待指令",
+          "en": "Pause new bookings on exposed legs and hold vessels pending cover"
+        },
+        {
+          "zh": "将新发及部分在途班次改靠富查伊拉与塞拉莱港",
+          "en": "Divert new and selected in-transit sailings to Fujairah and Salalah"
+        },
+        {
+          "zh": "释放湾外加密干线舱位并协同好望角绕航备选班期",
+          "en": "Release surged outside-Gulf capacity and Cape diversion slots"
+        }
+      ]
+    },
+    "LSP_AIR_CARGO": {
+      "redLine": {
+        "zh": "严禁飞越受限空域 FIR，且带电模组须严格符合 DG 规范。",
+        "en": "Never overfly restricted FIRs; BESS DG cargo must follow airworthiness rules."
+      },
+      "constraint": {
+        "zh": "可用运力受空域绕飞折减（capacity_multiplier=0.72）。",
+        "en": "Available capacity reduced by FIR detours (capacity_multiplier=0.72)."
+      },
+      "actions": [
+        {
+          "zh": "维持现有获批班次，暂缓候补货班地面保障",
+          "en": "Hold cleared baseline freighters and defer standby extra sections"
+        },
+        {
+          "zh": "优先为 P1 非带电 RRU 与光模块锁定绕飞包机舱位",
+          "en": "Prioritize cleared detour space for P1 non-DG RRU & optical kits"
+        },
+        {
+          "zh": "加开夜间备用时刻货班并打通 DXB—JAFZA 快提通道",
+          "en": "Add cleared night-slot freighters with fast DXB-to-JAFZA transfer"
+        }
+      ]
+    },
+    "LSP_GCC_DIST": {
+      "redLine": {
+        "zh": "未贴附完整 GCC 保税封签与转关单证的货柜禁止发车。",
+        "en": "Never dispatch bonded trucks without intact GCC seals and transit permits."
+      },
+      "constraint": {
+        "zh": "受重型集卡周转、富查伊拉短驳时窗与沙特边境配额限制。",
+        "en": "Constrained by heavy-truck turns, Fujairah slots and Saudi border quotas."
+      },
+      "actions": [
+        {
+          "zh": "保持常规区域配送排班，仅承接已预约短驳任务",
+          "en": "Maintain baseline regional distribution for pre-booked relays"
+        },
+        {
+          "zh": "编组富查伊拉—迪拜 24h 循环短驳车队消化湾外卸船货",
+          "en": "Deploy 24h Fujairah–Dubai shuttle loops for outside-Gulf discharge"
+        },
+        {
+          "zh": "全量投入跨境车队同步支撑 SW_GCC_DIRECT 与 SW_SA_DIRECT",
+          "en": "Commit full cross-border fleet to SW_GCC_DIRECT & SW_SA_DIRECT"
+        }
+      ]
+    },
+    "LSP_CN_EXP_CUS": {
+      "redLine": {
+        "zh": "电池类 DG 货物单证不齐备时严禁放行出区。",
+        "en": "Block export release for DG battery cargo with incomplete filings."
+      },
+      "constraint": {
+        "zh": "受盐田/香港/深圳三口岸截关时间与查验窗口限制。",
+        "en": "Constrained by cutoff schedules and inspection windows across YTN/HKG/SZX."
+      },
+      "actions": [
+        {
+          "zh": "按常规申报队列处理，暂停未定船期改港重报",
+          "en": "Process standard declaration queue; hold unconfirmed port-change filings"
+        },
+        {
+          "zh": "为 P1 拆单货柜开辟快速出口申报与改港重签通道",
+          "en": "Open fast export filing lanes for split P1 and rerouted containers"
+        },
+        {
+          "zh": "三口岸协同联动，优先保障海转空急单当日放行",
+          "en": "Coordinate YTN/HKG/SZX customs for same-day sea-to-air release"
+        }
+      ]
+    },
+    "LSP_UAE_IMP_CUS": {
+      "redLine": {
+        "zh": "跨酋长国保税短驳必须保持物理封签与电子关锁一致。",
+        "en": "Cross-emirate bonded relays must maintain intact physical and e-seals."
+      },
+      "constraint": {
+        "zh": "受 AEJEA 与 AEFJR 口岸查验队列与保税核销系统约束。",
+        "en": "Constrained by AEJEA/AEFJR inspection queues and bonded clearance."
+      },
+      "actions": [
+        {
+          "zh": "按到港顺序办理常规清关，监控杰贝阿里查验积压",
+          "en": "Clear imports in arrival order while monitoring Jebel Ali queues"
+        },
+        {
+          "zh": "优先核销富查伊拉改靠货柜的 GCC 保税转关手续",
+          "en": "Prioritize GCC bonded transit clearance for Fujairah diversions"
+        },
+        {
+          "zh": "开通湾外转运与机场快提绿色核放通道",
+          "en": "Activate green-lane bonded release for outside-Gulf and DXB air cargo"
+        }
+      ]
+    },
+    "LSP_JAFZA_YARD": {
+      "redLine": {
+        "zh": "场站堆存饱和度超限时禁止无预约集卡进场。",
+        "en": "Bar unscheduled trucks when JAFZA yard density hits safety ceiling."
+      },
+      "constraint": {
+        "zh": "受自贸区月台泊位与夜间拆装箱班组产能约束。",
+        "en": "Constrained by free-zone dock bays and night devanning crew capacity."
+      },
+      "actions": [
+        {
+          "zh": "维持常规月台预约排班，优先处理已到场货柜",
+          "en": "Maintain standard dock scheduling for arrived containers"
+        },
+        {
+          "zh": "增设湾外短驳专用卸货月台，加速 P1 SKU 拆箱上架",
+          "en": "Dedicate overflow docks for outside-Gulf relays and P1 devanning"
+        },
+        {
+          "zh": "启动 24 小时连班作业消化集中到港与应急直供波峰",
+          "en": "Run 24h shift operations to absorb bunched arrivals and surge relays"
+        }
+      ]
+    }
+  }
+}

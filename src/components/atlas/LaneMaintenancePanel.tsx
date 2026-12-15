@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowUpRight } from 'lucide-react'
-import { anchors, endpointAnchor } from '../../data/demoScenario'
+import { anchors, endpointAnchor } from '../../services/scenarioCatalog'
 import { modeTitle } from '../../map/mode-labels'
 import { routingModes, type CompareData, type GraphNode, type Route } from '../../map/types'
 import { laneModes, recomputeAnchorExposure } from '../../services/laneCatalogService'

@@ -4,7 +4,7 @@ import { MultimodalMapCanvas, type MapRoute } from '../MultimodalMapCanvas'
 import { LaneMaintenancePanel, NewLaneForm, useLaneComparison } from './LaneMaintenancePanel'
 import { NodePicker } from './NodePicker'
 import { atlasLayers, layerName, useGraphLayers } from './graphLayers'
-import { endpointAnchor, laneLabel } from '../../data/demoScenario'
+import { endpointAnchor, laneLabel } from '../../services/scenarioCatalog'
 import {
   catalogRoutes,
   compareLane,

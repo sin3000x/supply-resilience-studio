@@ -1,5 +1,7 @@
-import { demoOntology, demoPersonas } from '../data/mirofishDemo'
-import { fir, hormuz, mandeb, suez } from '../data/demoScenario'
+import fallbackBundle from '../generated/mirofishBundle.json'
+import { adaptMirofishDataset, type MirofishStudioOverlay } from './mirofishAdapter'
+import { anchors, fir, hormuz, lanes, mandeb, sites, suez } from './scenarioCatalog'
+import type { MirofishEvidenceFile, MirofishGraphFile, MirofishSnapshotFile } from '../types/mirofish'
 import { pair as p } from '../i18n'
 import { createId } from '../id'
 import type {
@@ -30,7 +32,6 @@ export interface MirofishSimulationProvider {
 const tracks: SimulationTrack[] = ['baseline', 'proactive', 'compound']
 const windows = ['T+48h', 'T+7d', 'T+14d']
 const titles = [p('首轮冲击', 'Initial shock'), p('级联传导', 'Cascading impact'), p('网络演化', 'Network outcome')]
-const activeNodes = demoPersonas.map(persona => persona.id)
 const stanceIndex: Record<AgentStance, number> = { opposing: 0, observer: 0, neutral: 1, supportive: 2 }
 const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
   signal?.throwIfAborted()
@@ -113,7 +114,7 @@ function warehouseImpacts(graph: OntologyGraph, facts: ScenarioFacts, track: Sim
   })
 }
 
-function simulateBranch(graph: OntologyGraph, request: SimulationRequest, facts: ScenarioFacts, track: SimulationTrack,
+function simulateBranch(graph: OntologyGraph, allPersonas: AgentPersona[], request: SimulationRequest, facts: ScenarioFacts, track: SimulationTrack,
   round: number, previous?: SimulationBranch): SimulationBranch {
   const id = `r${round}-${track}`
   const enabled = request.personas.filter(persona => persona.enabled && graph.nodes.some(node => node.id === persona.entityId))
@@ -174,10 +175,11 @@ function simulateBranch(graph: OntologyGraph, request: SimulationRequest, facts:
         : persona.constraints[0],
   }))
   const advancing = decisionInputs.filter(item => item.actionIndex === 2)
+  const activeNodes = allPersonas.map(persona => persona.id)
   const missing = activeNodes.filter(nodeId => needed.has(nodeId) && !enabled.some(persona => persona.entityId === nodeId))
   const held = decisionInputs.filter(item => item.actionIndex === 0)
   const pending = held.map(item => item.persona.role)
-  const unstaffed = demoPersonas.filter(persona => missing.includes(persona.id)).map(persona => persona.role)
+  const unstaffed = allPersonas.filter(persona => missing.includes(persona.id)).map(persona => persona.role)
   const staffing = unstaffed.length ? p(
     `未启用节点：${unstaffed.map(role => role.zh).join('、')}。`,
     `Disabled nodes: ${unstaffed.map(role => role.en).join(', ')}.`,
@@ -473,27 +475,81 @@ function buildOasisTrace(
 }
 
 export class DemoMirofishProvider implements MirofishSimulationProvider {
-  async getOntologyGraph() { return demoOntology }
-  async getAgentPersonas() { return demoPersonas }
+  private datasetPromise?: Promise<{ ontology: OntologyGraph; personas: AgentPersona[] }>
+
+  private async loadDataset(signal?: AbortSignal): Promise<{ ontology: OntologyGraph; personas: AgentPersona[] }> {
+    signal?.throwIfAborted()
+    if (!this.datasetPromise) {
+      this.datasetPromise = this.fetchOrFallback().catch(err => {
+        this.datasetPromise = undefined
+        throw err
+      })
+    }
+    const dataset = await this.datasetPromise
+    signal?.throwIfAborted()
+    return dataset
+  }
+
+  private async fetchOrFallback(): Promise<{ ontology: OntologyGraph; personas: AgentPersona[] }> {
+    const context = { anchors, lanes, sites }
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      try {
+        const base = `${import.meta.env.BASE_URL}data/mirofish`
+        const fetchJson = async <T>(file: string): Promise<T> => {
+          const res = await fetch(`${base}/${file}`, { cache: 'no-store' })
+          if (!res.ok) throw new Error(`HTTP ${res.status} for ${file}`)
+          return res.json() as Promise<T>
+        }
+        const [evidence, graph, snapshot, overlay] = await Promise.all([
+          fetchJson<MirofishEvidenceFile>('evidence.json'),
+          fetchJson<MirofishGraphFile>('graph.json'),
+          fetchJson<MirofishSnapshotFile>('snapshot.json'),
+          fetchJson<MirofishStudioOverlay>('studio-overlay.json').catch(() => ({} as MirofishStudioOverlay)),
+        ])
+        return adaptMirofishDataset({ evidence, graph, snapshot, overlay }, context)
+      } catch {
+        // Fall back to build-time synced bundle when static files are unavailable
+      }
+    }
+    return adaptMirofishDataset(
+      {
+        evidence: fallbackBundle.evidence as unknown as MirofishEvidenceFile,
+        graph: fallbackBundle.graph as unknown as MirofishGraphFile,
+        snapshot: fallbackBundle.snapshot as unknown as MirofishSnapshotFile,
+        overlay: fallbackBundle.overlay as unknown as MirofishStudioOverlay,
+      },
+      context,
+    )
+  }
+
+  async getOntologyGraph(signal?: AbortSignal) {
+    return (await this.loadDataset(signal)).ontology
+  }
+
+  async getAgentPersonas(signal?: AbortSignal) {
+    return (await this.loadDataset(signal)).personas
+  }
 
   async runSimulation(request: SimulationRequest, { signal, onProgress }: SimulationRunOptions = {}): Promise<SimulationResult> {
+    const { ontology, personas } = await this.loadDataset(signal)
     const rounds: SimulationRound[] = []
-    const facts = scenarioFacts(request.events, demoOntology)
+    const facts = scenarioFacts(request.events, ontology)
     for (const [index, window] of windows.entries()) {
       await wait(request.events.length ? 180 : 0, signal)
       const round = index + 1
       const branches = tracks.map(track =>
-        simulateBranch(demoOntology, request, facts, track, round, rounds.at(-1)?.branches.find(branch => branch.track === track)))
+        simulateBranch(ontology, personas, request, facts, track, round, rounds.at(-1)?.branches.find(branch => branch.track === track)))
       rounds.push({ round, window, title: titles[index], branches })
       onProgress?.(round)
     }
-    const oasis = buildOasisTrace(demoOntology, request, facts, rounds)
+    const oasis = buildOasisTrace(ontology, request, facts, rounds)
     return { sessionId: createId(), rounds, oasis }
   }
 
   async interrogateAgent(_sessionId: string, agentId: string, question: string, signal?: AbortSignal): Promise<AgentInterview> {
     await wait(120, signal)
-    const persona = demoPersonas.find(item => item.id === agentId || item.entityId === agentId)
+    const { personas } = await this.loadDataset(signal)
+    const persona = personas.find(item => item.id === agentId || item.entityId === agentId)
     if (!persona) {
       return { answer: p(`未找到 Agent ${agentId} 的人设快照。`, `No persona snapshot found for agent ${agentId}.`) }
     }

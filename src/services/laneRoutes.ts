@@ -1,4 +1,4 @@
-import { anchors, endpointAnchor } from '../data/demoScenario'
+import { anchors, endpointAnchor } from './scenarioCatalog'
 import { routeSignature } from '../map/compare-model'
 import type { MapRoute } from '../map/canvas-renderer'
 import { routingModes, type GraphNode, type Route } from '../map/types'

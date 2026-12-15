@@ -17,15 +17,22 @@
 | `data/internal/custom-anchors.json` | 内部主数据 | 按需，随节点变更 | 用 Git 管理与标准节点同结构的扩展记录，初始为空 | 迁入内部设施表，记录覆盖来源与稳定节点 ID |
 | `data/config/` | 运营配置 | 高频 | Git 维护默认运营配置 | 接入配置中心，支持按环境发布和回滚 |
 | `data/config/newsSources.json` | 运营配置 | 高频 | 在 JSON 中维护新闻与信号源的默认配置 | 由配置中心管理来源、开关与频道 |
-| `src/data/demoScenario.ts` | 前端 Demo | 随演示版本 | 随前端代码维护演示场景 | 将演示种子隔离在演示环境 |
-| `src/data/mirofishDemo.ts` | 前端 Demo | 随演示版本 | 随前端代码维护本体、角色与情景样例 | 由模拟服务管理场景模板和角色配置 |
-| `src/data/recentNewsSnapshot.ts` | 前端 Demo | 随演示回放更新 | 随前端代码维护事件、证据与订阅词样例 | 接入情报服务，演示回放单独保存 |
-| `src/data/generated/referenceBundle.json` | 自动生成 | 随本地数据和 Router 版本 | 由 `npm run data:sync` 生成，Git 忽略 | 用构建流水线发布版本化的业务数据投影 |
+| `data/demo/` | 演示场景 | 随演示版本 | 收口全量演示种子、新闻回放与 MiroFish 三文件（A/B/C） | 内网可通过 `data/demo/mirofish/local/` 或环境变量替换 |
+| `data/demo/mirofish/local/` | 本地覆盖（Git 忽略） | 按需 | 放置内网真实三份 JSON（文件名任意，按结构自动识别） | 内网构建或本地开发零代码替换 |
+| `src/generated/referenceBundle.json`、`mirofishBundle.json` | 自动生成 | 随本地数据和 Router 版本 | 由 `npm run data:sync` 生成，Git 忽略 | 用构建流水线发布版本化的业务数据投影 |
 | `public/data/countries.geojson` | 自动生成 | 随官方边界快照 | 同步脚本复制，Git 忽略 | 随静态资源发布并缓存 |
-| `public/data/graph/*`、`public/data/index.json` | 自动生成 | 随 Router 编译图和同步版本 | 同步脚本从 `graph.json` 和 `precomputed.json` 导出，Git 忽略 | 与部署的 Router 对齐图版本，通过静态资源 CDN 发布 |
+| `public/data/graph/*`、`public/data/mirofish/*`、`public/data/index.json` | 自动生成 | 随 Router 编译图与 MiroFish 数据 | 同步脚本导出，Git 忽略 | 支持静态部署下直接覆盖 `dist/data/mirofish/*.json` |
 
 ## 更新流程
 
 1. 更新对应的数据源。自定义节点与 `anchors.json` 使用同一记录结构。同一 `id` 的自定义记录覆盖整条基准记录，新 `id` 则追加到构建产物。
 2. 运行 `npm run data:sync`。脚本使用本仓库的数据以及 Router 的编译图和预计算快照生成产物，并记录输入修订号。通过 `MULTIMODAL_ROUTER_DIR` 或 `MULTIMODAL_COMPILED_DIR` 指定 Router 数据位置。
 3. 提交源数据变更。上线前按各来源条款确认使用和分发范围，原始快照的研究用途与第三方条款见随附声明。
+
+## 内网 MiroFish 三文件（A/B/C）对接方式
+
+支持以下三种零代码改动的替换方式（均自动按 JSON 字段结构识别事件 A、图谱 B、人设快照 C）：
+
+1. **本地/服务模式（推荐）**：将内网三份 JSON 直接放入 `data/demo/mirofish/local/`（已加入 `.gitignore`，文件名无需固定），运行 `npm run data:sync` 或 `npm run service:restart` 即可自动识别并校验对齐关系。
+2. **环境变量指定**：设置 `MIROFISH_DATA_DIR=/path/to/dir`，或分别指定 `MIROFISH_EVIDENCE_FILE`、`MIROFISH_GRAPH_FILE`、`MIROFISH_SNAPSHOT_FILE` 后执行 `npm run data:sync` / `npm run build`。
+3. **纯静态 `dist/` 替换（无需 Node 重新构建）**：直接覆盖部署目录中的 `dist/data/mirofish/evidence.json`、`graph.json`、`snapshot.json`，刷新浏览器即可生效。

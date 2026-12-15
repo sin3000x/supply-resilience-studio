@@ -1,4 +1,4 @@
-import { anchors, laneLabel, severity } from '../data/demoScenario'
+import { anchors, laneLabel, severity } from './scenarioCatalog'
 import { networkExposure } from './simulationContext'
 import type {
   Exposure,

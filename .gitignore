@@ -1,6 +1,7 @@
 node_modules
 dist
-/src/data/generated/
+/src/generated/
+/data/demo/mirofish/local/
 .DS_Store
 *.local
 .codex-prompt.txt

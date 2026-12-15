@@ -1,4 +1,4 @@
-import { endpointAnchor, laneLabel, lanes as bundledLanes, sites } from '../data/demoScenario'
+import { endpointAnchor, laneLabel, lanes as bundledLanes, sites } from './scenarioCatalog'
 import { pair } from '../i18n'
 import { routeModeTitle } from '../map/mode-labels'
 import { routeSignature } from '../map/compare-model'

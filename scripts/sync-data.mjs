@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,7 +7,7 @@ const studio = fileURLToPath(new URL('..', import.meta.url));
 const routerRoot = resolve(process.env.MULTIMODAL_ROUTER_DIR || join(studio, '..', 'multimodal-router'));
 const compiled = resolve(process.env.MULTIMODAL_COMPILED_DIR || join(routerRoot, 'data/compiled'));
 const output = join(studio, 'public/data');
-const generated = join(studio, 'src/data/generated');
+const generated = join(studio, 'src/generated');
 const graphFile = join(compiled, 'graph.json');
 const snapshotFile = join(compiled, 'precomputed.json');
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -23,17 +23,88 @@ const customAnchorFile = join(internal, 'custom-anchors.json');
 const customAnchorBytes = existsSync(customAnchorFile) ? readFileSync(customAnchorFile) : Buffer.alloc(0);
 const localized = (name, id) => ({ zh: name?.zh || name?.en || id, en: name?.en || name?.zh || id });
 
+function resolveMirofishInputs(rootDir) {
+  const defaultDir = join(rootDir, 'data/demo/mirofish');
+  const localDir = join(defaultDir, 'local');
+  const candidateDirs = [
+    process.env.MIROFISH_DATA_DIR ? resolve(process.env.MIROFISH_DATA_DIR) : null,
+    existsSync(localDir) ? localDir : null,
+    defaultDir,
+  ].filter(Boolean);
+
+  const classifyMirofishJson = (obj) => {
+    if (!obj || typeof obj !== 'object') return null;
+    if (Array.isArray(obj.items) && typeof obj.fictional === 'boolean' && !obj.graph && !obj.profiles) return 'evidence';
+    if (obj.graph && Array.isArray(obj.graph.nodes) && Array.isArray(obj.graph.edges) && obj.ontology) return 'graph';
+    if (Array.isArray(obj.profiles) && typeof obj.snapshot_id === 'string' && typeof obj.graph_fingerprint === 'string') return 'snapshot';
+    return null;
+  };
+
+  const resolved = {
+    evidence: process.env.MIROFISH_EVIDENCE_FILE ? resolve(process.env.MIROFISH_EVIDENCE_FILE) : null,
+    graph: process.env.MIROFISH_GRAPH_FILE ? resolve(process.env.MIROFISH_GRAPH_FILE) : null,
+    snapshot: process.env.MIROFISH_SNAPSHOT_FILE ? resolve(process.env.MIROFISH_SNAPSHOT_FILE) : null,
+    overlay: process.env.MIROFISH_OVERLAY_FILE ? resolve(process.env.MIROFISH_OVERLAY_FILE) : null,
+  };
+
+  for (const dir of candidateDirs) {
+    if (!existsSync(dir)) continue;
+    if (!resolved.overlay) {
+      const overlayCandidate = join(dir, 'studio-overlay.json');
+      if (existsSync(overlayCandidate)) resolved.overlay = overlayCandidate;
+    }
+    if (resolved.evidence && resolved.graph && resolved.snapshot) continue;
+    const files = readdirSync(dir)
+      .filter((name) => name.endsWith('.json') && name !== 'studio-overlay.json' && name !== 'manifest.json')
+      .map((name) => {
+        const fullPath = join(dir, name);
+        return { fullPath, mtimeMs: statSync(fullPath).mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const { fullPath } of files) {
+      try {
+        const parsed = JSON.parse(readFileSync(fullPath, 'utf8'));
+        const role = classifyMirofishJson(parsed);
+        if (role && !resolved[role]) resolved[role] = fullPath;
+      } catch {
+        // Ignore malformed JSON files during discovery
+      }
+    }
+  }
+
+  for (const role of ['evidence', 'graph', 'snapshot']) {
+    if (!resolved[role] || !existsSync(resolved[role])) {
+      throw new Error(`Missing MiroFish ${role} JSON. Place it in data/demo/mirofish/local/ or set MIROFISH_DATA_DIR / MIROFISH_${role.toUpperCase()}_FILE.`);
+    }
+  }
+
+  return {
+    evidencePath: resolved.evidence,
+    graphPath: resolved.graph,
+    snapshotPath: resolved.snapshot,
+    overlayPath: resolved.overlay,
+    evidenceBytes: readFileSync(resolved.evidence),
+    graphBytes: readFileSync(resolved.graph),
+    snapshotBytes: readFileSync(resolved.snapshot),
+    overlayBytes: resolved.overlay && existsSync(resolved.overlay) ? readFileSync(resolved.overlay) : Buffer.from('{}'),
+  };
+}
+
+const mirofish = resolveMirofishInputs(studio);
+
 const hash = createHash('sha256');
 for (const bytes of [
   readFileSync(fileURLToPath(import.meta.url)), readFileSync(graphFile), readFileSync(snapshotFile),
   anchorBytes, regionBytes, countries, siteBytes, laneBytes, customAnchorBytes,
+  mirofish.evidenceBytes, mirofish.graphBytes, mirofish.snapshotBytes, mirofish.overlayBytes,
 ]) {
   hash.update(createHash('sha256').update(bytes).digest());
 }
 const revision = hash.digest('hex');
 const indexFile = join(output, 'index.json');
 const bundleFile = join(generated, 'referenceBundle.json');
-if (existsSync(indexFile) && existsSync(bundleFile)) {
+const mirofishBundleFile = join(generated, 'mirofishBundle.json');
+if (existsSync(indexFile) && existsSync(bundleFile) && existsSync(mirofishBundleFile)) {
   const index = readJson(indexFile);
   if (index.revision === revision && index.files.every(file => existsSync(join(output, file)))) {
     console.log('Router map assets already synchronized.');
@@ -79,6 +150,39 @@ writeAtomic(bundleFile, JSON.stringify({
   sites: sites.map(({ id, anchor }) => ({ id, anchor })),
   regions: regions.map(({ id, name }) => ({ id, name: localized(name, id) })),
 }));
+
+const evidenceJson = JSON.parse(mirofish.evidenceBytes.toString('utf8'));
+const graphJson = JSON.parse(mirofish.graphBytes.toString('utf8'));
+const snapshotJson = JSON.parse(mirofish.snapshotBytes.toString('utf8'));
+const overlayJson = JSON.parse(mirofish.overlayBytes.toString('utf8') || '{}');
+
+// Non-fatal alignment checks for intranet MiroFish 3-JSON integration
+const graphNodeIds = new Set((graphJson.graph?.nodes ?? []).map((n) => n.id));
+const evidenceItemIds = new Set((evidenceJson.items ?? []).map((item) => item.evidence_id));
+const pkgPrefix = `embedded_${(graphJson.profile_evidence_package?.sha256 ?? '').slice(0, 20)}_`;
+for (const profile of snapshotJson.profiles ?? []) {
+  if (!graphNodeIds.has(profile.node_id)) {
+    console.warn(`[MiroFish alignment warning] profile.node_id "${profile.node_id}" not found in graph.nodes`);
+  }
+  for (const ref of profile.evidence_refs ?? []) {
+    const evId = pkgPrefix !== 'embedded__' && ref.startsWith(pkgPrefix) ? ref.slice(pkgPrefix.length) : ref;
+    if (!evidenceItemIds.has(evId)) {
+      console.warn(`[MiroFish alignment warning] evidence_ref "${ref}" (resolved "${evId}") not found in evidence.items`);
+    }
+  }
+}
+console.log(`MiroFish dataset: evidence=${mirofish.evidencePath}, graph=${mirofish.graphPath}, snapshot=${mirofish.snapshotPath}`);
+
+writeAtomic(mirofishBundleFile, JSON.stringify({
+  evidence: evidenceJson,
+  graph: graphJson,
+  snapshot: snapshotJson,
+  overlay: overlayJson,
+}));
+writeAsset('mirofish/evidence.json', evidenceJson);
+writeAsset('mirofish/graph.json', graphJson);
+writeAsset('mirofish/snapshot.json', snapshotJson);
+writeAsset('mirofish/studio-overlay.json', overlayJson);
 rmSync(join(generated, 'worldGeo.json'), { force: true });
 writeAsset('countries.geojson', countries.toString('utf8'));
 // Remove the route assets generated by older Studio versions.

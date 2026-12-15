@@ -26,7 +26,7 @@
 - **Desktop Layout**: Target viewport `>= 1280px` (Chinese primary UI per [AGENTS.md](AGENTS.md)). Stage 1 retains its two-column rail + map/propagation layout at `1280px` even with Copilot open.
 
 ## 3. Data, Routing & Commands
-- `npm run data:sync` (`scripts/sync-data.mjs`) builds `src/data/generated/referenceBundle.json` and publishes GeoJSON, node catalog, and graph layers into `public/data/`.
+- `npm run data:sync` (`scripts/sync-data.mjs`) builds `src/generated/referenceBundle.json` and `src/generated/mirofishBundle.json`, and publishes GeoJSON, node catalog, graph layers, and MiroFish JSONs into `public/data/`.
 - `npm run typecheck` runs `tsc` on app and node configs.
 - `npm test` runs Vitest unit tests (`src/services/__tests__/`).
 - `npm run build` bundles the app with `three.js` / `OntologyGraph3D` split into an async chunk.

@@ -1,0 +1,161 @@
+{
+  "fictional": true,
+  "disclaimer": "虚构演示数据（fictional=true）：所有事件、运价、吞吐量、库存及主体人设均为中东航线韧性推演演示构造，不代表任何真实企业运营或商业承诺。",
+  "items": [
+    {
+      "evidence_id": "EV_DUBAI_01",
+      "fictional": true,
+      "source_type": "external_event",
+      "source_ref": "fictional://maritime-alert/hormuz-2026-12-07",
+      "title": "霍尔木兹海峡商船通行风险升级，湾内主航线保险附加费上调",
+      "event_date": "2026-12-07",
+      "summary": "虚构情景：海湾入口出现临时护航编队与战争险核保收紧，直靠杰贝阿里港的集装箱班期出现滞留风险，部分货主评估改靠富查伊拉与塞拉莱湾外口岸。",
+      "confidence": 0.92,
+      "applies_to": {
+        "entity_ids": [
+          "PORT_JEA",
+          "HUB_DXB_JAFZA",
+          "WH_UAE_DXB",
+          "LSP_SEA_MAIN",
+          "LSP_UAE_IMP_CUS",
+          "LSP_JAFZA_YARD"
+        ],
+        "entity_types": [
+          "交付中心",
+          "仓库",
+          "物流服务"
+        ]
+      },
+      "status": "active",
+      "ttl_days": null,
+      "impact": {
+        "direction": "negative",
+        "severity": "high",
+        "delay_days": 6
+      }
+    },
+    {
+      "evidence_id": "EV_DUBAI_02",
+      "fictional": true,
+      "source_type": "external_event",
+      "source_ref": "fictional://redsea-advisory/mandeb-suez-2026-12-06",
+      "title": "曼德海峡与苏伊士南段通行窗口收紧，红海干线部分航次评估绕航",
+      "event_date": "2026-12-06",
+      "summary": "虚构情景：红海航道安全预警升温，经吉达及苏伊士走廊前往沙特西部与埃及的集装箱班次出现跳港或候泊延长，塞拉莱外溢通道需求上升。",
+      "confidence": 0.89,
+      "applies_to": {
+        "entity_ids": [
+          "PORT_JED",
+          "WH_SA_RUH",
+          "WH_EG_CAI",
+          "HUB_RUH_DC",
+          "LSP_SEA_MAIN"
+        ],
+        "entity_types": [
+          "仓库",
+          "物流服务"
+        ]
+      },
+      "status": "active",
+      "ttl_days": null,
+      "impact": {
+        "direction": "negative",
+        "severity": "high",
+        "delay_weeks": 2
+      }
+    },
+    {
+      "evidence_id": "EV_DUBAI_03",
+      "fictional": true,
+      "source_type": "external_event",
+      "source_ref": "fictional://notam-bulletin/me-fir-2026-12-05",
+      "title": "中东主要 FIR 空域发布临时航路避让通告，全货机夜间时隙压缩",
+      "event_date": "2026-12-05",
+      "summary": "虚构情景：香港与深圳机场飞往迪拜的全货机需绕飞备用走廊，单程飞行时间与机组排班压力增加，高价值带电核心 SKU 优先保障。",
+      "confidence": 0.84,
+      "applies_to": {
+        "entity_ids": [
+          "PORT_DXB_AIR",
+          "PORT_HKG_AIR",
+          "PORT_SZX_AIR",
+          "LSP_AIR_CARGO",
+          "FAC_SZ"
+        ],
+        "entity_types": [
+          "供应中心",
+          "物流服务"
+        ]
+      },
+      "status": "active",
+      "ttl_days": null,
+      "impact": {
+        "direction": "negative",
+        "severity": "medium",
+        "capacity_multiplier": 0.72
+      }
+    },
+    {
+      "evidence_id": "EV_DUBAI_04",
+      "fictional": true,
+      "source_type": "manual_note",
+      "source_ref": "fictional://ops-memo/gcc-direct-switch-2026-12-03",
+      "title": "湾外口岸短驳与阿曼—沙特跨境走廊预留应急配额",
+      "event_date": "2026-12-03",
+      "summary": "虚构演练备忘：富查伊拉港与塞拉莱港协同区域配送车队，可在杰贝阿里或吉达受阻时触发 SW_GCC_DIRECT 与 SW_SA_DIRECT 应急直供。",
+      "confidence": 0.88,
+      "applies_to": {
+        "entity_ids": [
+          "PORT_FJR",
+          "PORT_SLL",
+          "WH_GCC_OMN",
+          "WH_UAE_DXB",
+          "WH_SA_RUH",
+          "LSP_GCC_DIST",
+          "LSP_GLOBAL_COORD"
+        ],
+        "entity_types": [
+          "仓库",
+          "物流服务"
+        ]
+      },
+      "status": "active",
+      "ttl_days": null,
+      "impact": {
+        "direction": "positive",
+        "severity": "medium",
+        "duration_days": 14
+      }
+    },
+    {
+      "evidence_id": "EV_DUBAI_05",
+      "fictional": true,
+      "source_type": "manual_note",
+      "source_ref": "fictional://demand-pulse/p1-sku-2026-12-01",
+      "title": "海湾冬季工程节点拉动 P1 通信与储能模组补货需求",
+      "event_date": "2026-12-01",
+      "summary": "虚构需求信号：迪拜与利雅得交付中心下游项目集中交付，华南供应中心与出口清关优先对 P1 订单拆单保供。",
+      "confidence": 0.81,
+      "applies_to": {
+        "entity_ids": [
+          "FAC_SZ",
+          "PORT_YTN",
+          "HUB_DXB_JAFZA",
+          "HUB_RUH_DC",
+          "LSP_CN_EXP_CUS",
+          "LSP_GLOBAL_COORD"
+        ],
+        "entity_types": [
+          "供应中心",
+          "交付中心"
+        ]
+      },
+      "status": "active",
+      "ttl_days": null,
+      "impact": {
+        "direction": "negative",
+        "severity": "low",
+        "demand_delta_pct": 18
+      }
+    }
+  ]
+}

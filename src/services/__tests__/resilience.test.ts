@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeResilience, strategies, warehouses } from '../../data/demoScenario'
+import { computeResilience, strategies, warehouses } from '../scenarioCatalog'
 
 describe('computeResilience', () => {
   const baselineDos = Object.fromEntries(warehouses.map(w => [w.id, w.dos]))

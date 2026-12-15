@@ -10,7 +10,7 @@ import {
   Route,
   Shield,
 } from 'lucide-react'
-import { anchors, computeResilience, strategies, warehouses } from '../../data/demoScenario'
+import { anchors, computeResilience, strategies, warehouses } from '../../services/scenarioCatalog'
 import { formatWindowLabel } from '../../services/riskIntelligenceService'
 import { multimodalDataService, useMapResource } from '../../services/multimodalDataService'
 import { activeBranch } from '../../services/simulationContext'

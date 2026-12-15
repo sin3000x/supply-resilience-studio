@@ -4,7 +4,7 @@ import {
   MessageSquare, Network, Play, Printer, Repeat2, Route, Send, Settings2,
   TrendingUp, Users, X,
 } from 'lucide-react'
-import { laneLabel, uniqueLanes } from '../../data/demoScenario'
+import { laneLabel, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
 import { mirofishSimulationService } from '../../services/mirofishSimulationService'
 import {

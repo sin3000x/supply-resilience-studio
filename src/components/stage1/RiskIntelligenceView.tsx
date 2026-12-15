@@ -18,7 +18,7 @@ import {
   ChartNoAxesCombined,
   X,
 } from 'lucide-react'
-import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../data/demoScenario'
+import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import { createId } from '../../id'

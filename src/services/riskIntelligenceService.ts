@@ -1,5 +1,5 @@
-import bundle from '../data/generated/referenceBundle.json'
-import { buildWatchlistFromEvents, buildRecentNewsEvents, snapshotNewsSources, snapshotWindow } from '../data/recentNewsSnapshot'
+import bundle from '../generated/referenceBundle.json'
+import { buildWatchlistFromEvents, buildRecentNewsEvents, snapshotNewsSources, snapshotWindow } from './newsSnapshotService'
 import type { Anchor, Exposure, LaneImpact, Localized, ReferenceLane, RiskEvent, RiskFeedSnapshot, RiskFeedWindow } from '../types'
 
 const anchors: Record<string, Anchor> = bundle.anchors

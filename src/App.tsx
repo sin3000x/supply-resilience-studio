@@ -5,7 +5,7 @@ import { NetworkImpactView } from './components/stage2/NetworkImpactView'
 import { DecisionLabView } from './components/stage3/DecisionLabView'
 import { buildCopilotReply, CopilotPanel } from './components/CopilotPanel'
 import { readBrowserLanes, readProjectLanes } from './services/laneCatalogStorage'
-import { topLanes, uniqueLanes } from './data/demoScenario'
+import { topLanes, uniqueLanes } from './services/scenarioCatalog'
 import {
   deriveAvoidanceAnchors,
   deriveSelectedImpacts,

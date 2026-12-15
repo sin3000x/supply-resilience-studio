@@ -1,0 +1,401 @@
+{
+  "window": {
+    "start": "2026-12-01",
+    "end": "2026-12-08"
+  },
+  "events": [
+    {
+      "id": "EVT-202612-01",
+      "title": {
+        "zh": "霍尔木兹海峡商船遇袭与水雷威胁升级",
+        "en": "Strait of Hormuz vessel strikes and naval mine escalation"
+      },
+      "shortLabel": {
+        "zh": "霍尔木兹海峡",
+        "en": "Strait of Hormuz"
+      },
+      "summary": {
+        "zh": "阿曼海萨布附近外航 LNG 船遭不明投射物击中起火，多艘油轮触发水雷风险，霍尔木兹海峡商船通行受阻并导致阿联酋东岸陆运拥堵。",
+        "en": "An outbound LNG carrier caught fire after a projectile strike near Khasab, Oman alongside tanker mine incidents, restricting Hormuz commercial transits and congesting UAE east-coast overland routes."
+      },
+      "score": 93,
+      "channel": "maritime",
+      "date": "2026-12-07T09:30:00Z",
+      "region": "middle-east",
+      "anchors": [
+        "chokepoint:strait-of-hormuz",
+        "port:AEJEA",
+        "port:AEFJR",
+        "port:SADMM"
+      ],
+      "avoidance": [
+        "chokepoint:strait-of-hormuz"
+      ],
+      "modes": [
+        "sea"
+      ],
+      "evidence": [
+        {
+          "source": "Maritime Executive",
+          "headline": "Outbound LNG carrier struck near Khasab as Strait of Hormuz security crisis escalates",
+          "channel": "maritime",
+          "date": "2026-12-07T09:30:00Z"
+        },
+        {
+          "source": "UKMTO",
+          "headline": "Naval mine incidents and transit restrictions choke commercial shipping in Strait of Hormuz",
+          "channel": "maritime",
+          "date": "2026-12-06T14:20:00Z"
+        }
+      ]
+    },
+    {
+      "id": "EVT-202612-02",
+      "title": {
+        "zh": "红海与曼德海峡通行波动引发吉达及苏伊士口岸船期集聚",
+        "en": "Red Sea and Bab-el-Mandeb transit swings trigger Jeddah & Suez port bunching"
+      },
+      "shortLabel": {
+        "zh": "红海与苏伊士",
+        "en": "Red Sea & Suez"
+      },
+      "summary": {
+        "zh": "船司分阶段恢复红海及曼德海峡通行，叠加好望角绕航船只同步抵港，导致吉达伊斯兰港、塞得港及东非转运支线出现集中靠泊与堆场拥堵。",
+        "en": "Phased returns through Bab-el-Mandeb and the Suez Canal overlap with Cape-routed arrivals, causing vessel bunching and yard congestion at Jeddah Islamic Port, Port Said, and East Africa feeders."
+      },
+      "score": 86,
+      "channel": "maritime",
+      "date": "2026-12-06T16:10:00Z",
+      "region": "middle-east",
+      "anchors": [
+        "chokepoint:bab-el-mandeb",
+        "chokepoint:suez-canal",
+        "port:SAJED",
+        "port:EGPSD"
+      ],
+      "avoidance": [
+        "chokepoint:bab-el-mandeb",
+        "chokepoint:suez-canal"
+      ],
+      "modes": [
+        "sea"
+      ],
+      "evidence": [
+        {
+          "source": "Lloyd's List",
+          "headline": "Bab-el-Mandeb and Suez transits fluctuate sharply as carriers adjust Middle East–Red Sea loops",
+          "channel": "maritime",
+          "date": "2026-12-06T16:10:00Z"
+        },
+        {
+          "source": "The Loadstar",
+          "headline": "Double-arrival vessel bunching strains Jeddah terminals and Suez Canal anchorage yards",
+          "channel": "maritime",
+          "date": "2026-12-05T11:45:00Z"
+        }
+      ]
+    },
+    {
+      "id": "EVT-202612-03",
+      "title": {
+        "zh": "南非德班港持续拥堵与好望角冬季海况延误",
+        "en": "Heavy berth congestion at Durban Port amid rough Cape of Good Hope sea conditions"
+      },
+      "shortLabel": {
+        "zh": "德班港与好望角",
+        "en": "Durban & Cape"
+      },
+      "summary": {
+        "zh": "南非德班港二号码头受起重设备故障及大风浪天气影响，平均等泊时间维持在 8 天左右，好望角外航船期顺延并波及约翰内斯堡陆运补货。",
+        "en": "Durban Pier 2 faces ~8-day vessel waits from crane breakdowns and rough weather, delaying Cape-routed sailings and inland replenishment into Johannesburg."
+      },
+      "score": 81,
+      "channel": "weather",
+      "date": "2026-12-05T08:40:00Z",
+      "region": "southern-africa",
+      "anchors": [
+        "port:ZADUR",
+        "chokepoint:cape-of-good-hope",
+        "city:ZAJNB"
+      ],
+      "avoidance": [],
+      "modes": [
+        "sea"
+      ],
+      "evidence": [
+        {
+          "source": "Kuehne+Nagel",
+          "headline": "Durban 7-day vessel wait lingers near 8 days amid equipment downtime and swells",
+          "channel": "weather",
+          "date": "2026-12-05T08:40:00Z"
+        },
+        {
+          "source": "Container News",
+          "headline": "Rough Cape of Good Hope sea conditions squeeze Southern Africa schedule reliability",
+          "channel": "weather",
+          "date": "2026-12-04T06:30:00Z"
+        }
+      ]
+    },
+    {
+      "id": "EVT-202612-04",
+      "title": {
+        "zh": "中东 FIR 空域流控收紧，中东非全货机舱位与运价同步走高",
+        "en": "Middle East FIR airspace restrictions lift MEA freighter rates and tighten capacity"
+      },
+      "shortLabel": {
+        "zh": "中东空域与空运",
+        "en": "ME FIR & Air Cargo"
+      },
+      "summary": {
+        "zh": "受中东多段 FIR 航路绕飞限制及年末电商、ICT 备货需求叠加影响，迪拜、利雅得及开罗方向全货机舱位偏紧，即期空运运价上浮约 8%。",
+        "en": "Middle East FIR overflight detours combined with year-end peak demand tightened freighter slots into Dubai, Riyadh, and Cairo, lifting MEA spot airfreight rates by ~8%."
+      },
+      "score": 77,
+      "channel": "market",
+      "date": "2026-12-04T12:20:00Z",
+      "region": "middle-east",
+      "anchors": [
+        "airspace:middle-east",
+        "airport:DXB",
+        "airport:RUH",
+        "airport:CAI"
+      ],
+      "avoidance": [
+        "airspace:middle-east"
+      ],
+      "modes": [
+        "air"
+      ],
+      "evidence": [
+        {
+          "source": "Drewry",
+          "headline": "Middle East & Africa airfreight spot rates climb ~8% amid FIR rerouting and peak demand",
+          "channel": "market",
+          "date": "2026-12-04T12:20:00Z"
+        },
+        {
+          "source": "Container News",
+          "headline": "Dubai and Riyadh maindeck cargo slots tighten as carriers extend airspace detours",
+          "channel": "market",
+          "date": "2026-12-03T14:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "EVT-202612-05",
+      "title": {
+        "zh": "中东及东非航线战争险与旺季附加费上调，海湾跨境陆运时窗趋紧",
+        "en": "War-risk & peak surcharges rise on Gulf and East Africa trades as overland slots tighten"
+      },
+      "shortLabel": {
+        "zh": "海湾与东非附加费",
+        "en": "Gulf & East Africa"
+      },
+      "summary": {
+        "zh": "船司对海湾及红海—东非航段加征 1,000–1,500 美元/FEU 旺季与风险附加费；塞拉莱、富查伊拉湾外改靠货量激增，阿曼—沙特及东非口岸通关预约排队拉长。",
+        "en": "Carriers introduced $1,000–$1,500/FEU peak and war-risk surcharges across Gulf and Red Sea–East Africa lanes, while outside-Gulf diversions at Salalah and Fujairah lengthen border queues."
+      },
+      "score": 74,
+      "channel": "policy",
+      "date": "2026-12-02T11:00:00Z",
+      "region": "africa",
+      "anchors": [
+        "sea:red-sea",
+        "port:OMSLL",
+        "port:AEFJR",
+        "city:ETADD"
+      ],
+      "avoidance": [],
+      "modes": [
+        "sea"
+      ],
+      "evidence": [
+        {
+          "source": "FreightWaves",
+          "headline": "War-risk and peak surcharges push Gulf and East Africa container landed costs higher",
+          "channel": "policy",
+          "date": "2026-12-02T11:00:00Z"
+        },
+        {
+          "source": "Suez Canal Authority",
+          "headline": "Red Sea and Gulf of Aden transit advisories keep regional feeder schedules volatile",
+          "channel": "policy",
+          "date": "2026-12-01T17:30:00Z"
+        }
+      ]
+    }
+  ],
+  "extraSources": [
+    {
+      "name": "Maritime Executive",
+      "url": "https://maritime-executive.com/",
+      "category": "shipping",
+      "enabled": true
+    },
+    {
+      "name": "UKMTO",
+      "url": "https://www.ukmto.org/",
+      "category": "official",
+      "enabled": true
+    },
+    {
+      "name": "Lloyd's List",
+      "url": "https://www.lloydslist.com/",
+      "category": "shipping",
+      "enabled": true
+    },
+    {
+      "name": "The Loadstar",
+      "url": "https://theloadstar.com/",
+      "category": "shipping",
+      "enabled": true
+    },
+    {
+      "name": "Drewry",
+      "url": "https://www.drewry.co.uk/",
+      "category": "market",
+      "enabled": true
+    },
+    {
+      "name": "Kuehne+Nagel",
+      "url": "https://www.kuehne-nagel.com/",
+      "category": "shipping",
+      "enabled": true
+    },
+    {
+      "name": "Container News",
+      "url": "https://container-news.com/",
+      "category": "shipping",
+      "enabled": true
+    },
+    {
+      "name": "FreightWaves",
+      "url": "https://www.freightwaves.com/",
+      "category": "trade",
+      "enabled": true
+    },
+    {
+      "name": "WMO",
+      "url": "https://wmo.int/",
+      "category": "weather",
+      "enabled": true
+    },
+    {
+      "name": "Suez Canal Authority",
+      "url": "https://www.suezcanal.gov.eg/",
+      "category": "official",
+      "enabled": true
+    }
+  ],
+  "watchlistTemplates": [
+    {
+      "id": "hormuz",
+      "label": {
+        "zh": "霍尔木兹海峡",
+        "en": "Strait of Hormuz"
+      },
+      "anchor": "chokepoint:strait-of-hormuz",
+      "terms": [
+        "hormuz",
+        "霍尔木兹"
+      ]
+    },
+    {
+      "id": "redsea",
+      "label": {
+        "zh": "红海与曼德海峡",
+        "en": "Red Sea & Bab-el-Mandeb"
+      },
+      "anchor": "chokepoint:bab-el-mandeb",
+      "terms": [
+        "red sea",
+        "bab-el-mandeb",
+        "红海",
+        "曼德"
+      ]
+    },
+    {
+      "id": "suez",
+      "label": {
+        "zh": "苏伊士运河",
+        "en": "Suez Canal"
+      },
+      "anchor": "chokepoint:suez-canal",
+      "terms": [
+        "suez",
+        "苏伊士"
+      ]
+    },
+    {
+      "id": "jebel",
+      "label": {
+        "zh": "杰贝阿里 / 迪拜",
+        "en": "Jebel Ali & Dubai"
+      },
+      "anchor": "port:AEJEA",
+      "terms": [
+        "jebel",
+        "dubai",
+        "杰贝阿里",
+        "迪拜"
+      ]
+    },
+    {
+      "id": "jeddah",
+      "label": {
+        "zh": "吉达 / 利雅得",
+        "en": "Jeddah & Riyadh"
+      },
+      "anchor": "port:SAJED",
+      "terms": [
+        "jeddah",
+        "riyadh",
+        "吉达",
+        "利雅得"
+      ]
+    },
+    {
+      "id": "durban",
+      "label": {
+        "zh": "德班港 / 好望角",
+        "en": "Durban & Cape"
+      },
+      "anchor": "port:ZADUR",
+      "terms": [
+        "durban",
+        "cape",
+        "德班",
+        "好望角"
+      ]
+    },
+    {
+      "id": "airfreight",
+      "label": {
+        "zh": "中东空域与空运",
+        "en": "ME FIR & Air Cargo"
+      },
+      "anchor": "airspace:middle-east",
+      "terms": [
+        "fir",
+        "airfreight",
+        "空域",
+        "全货机"
+      ]
+    },
+    {
+      "id": "eastafrica",
+      "label": {
+        "zh": "东非与塞拉莱",
+        "en": "East Africa & Salalah"
+      },
+      "anchor": "port:OMSLL",
+      "terms": [
+        "salalah",
+        "east africa",
+        "塞拉莱",
+        "东非"
+      ]
+    }
+  ]
+}

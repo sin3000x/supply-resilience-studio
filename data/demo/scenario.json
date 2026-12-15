@@ -1,0 +1,150 @@
+{
+  "avoidanceIds": [
+    "chokepoint:strait-of-hormuz",
+    "chokepoint:bab-el-mandeb",
+    "chokepoint:suez-canal",
+    "airspace:middle-east"
+  ],
+  "topLanes": [
+    "CNSNZ-AEDXB",
+    "CNSNZ-SARUH",
+    "CNSNZ-EGCAI",
+    "CNSNZ-ZAJNB",
+    "CNSNZ-ETADD",
+    "CNGGZ-TRIST"
+  ],
+  "warehouses": [
+    {
+      "id": "city:AEDXB",
+      "anchor": "city:AEDXB",
+      "dos": 12,
+      "safetyStock": 9,
+      "dailyOutbound": 1240,
+      "exposure": 91
+    },
+    {
+      "id": "city:SARUH",
+      "anchor": "city:SARUH",
+      "dos": 15,
+      "safetyStock": 10,
+      "dailyOutbound": 880,
+      "exposure": 84
+    },
+    {
+      "id": "city:EGCAI",
+      "anchor": "city:EGCAI",
+      "dos": 16,
+      "safetyStock": 10,
+      "dailyOutbound": 740,
+      "exposure": 79
+    },
+    {
+      "id": "city:ZAJNB",
+      "anchor": "city:ZAJNB",
+      "dos": 18,
+      "safetyStock": 11,
+      "dailyOutbound": 680,
+      "exposure": 76
+    },
+    {
+      "id": "city:ETADD",
+      "anchor": "city:ETADD",
+      "dos": 14,
+      "safetyStock": 9,
+      "dailyOutbound": 520,
+      "exposure": 72
+    },
+    {
+      "id": "city:TRIST",
+      "anchor": "city:TRIST",
+      "dos": 17,
+      "safetyStock": 10,
+      "dailyOutbound": 820,
+      "exposure": 68
+    }
+  ],
+  "strategies": [
+    {
+      "id": "salalah",
+      "anchor": "port:OMSLL",
+      "title": {
+        "zh": "塞拉莱外溢前置仓",
+        "en": "Salalah overflow hub"
+      },
+      "description": {
+        "zh": "在阿曼建立前置仓，绕过霍尔木兹海峡补给海湾与红海市场。",
+        "en": "Pre-position inventory in Oman to serve Gulf and Red Sea markets outside the Hormuz crossing."
+      },
+      "coverage": {
+        "city:AEDXB": 5,
+        "city:SARUH": 6,
+        "city:ETADD": 3
+      },
+      "resilience": 10,
+      "delay": 2.2,
+      "quarterlyCost": 137000,
+      "investment": 210000
+    },
+    {
+      "id": "fujairah",
+      "anchor": "port:AEFJR",
+      "title": {
+        "zh": "富查伊拉东岸接驳仓",
+        "en": "Fujairah east-coast relay"
+      },
+      "description": {
+        "zh": "以 24 小时公路接驳补给迪拜与沙特区域仓。",
+        "en": "Relay freight by road to Dubai within 24 hours and onward to Saudi stock points."
+      },
+      "coverage": {
+        "city:AEDXB": 7,
+        "city:SARUH": 3
+      },
+      "resilience": 9,
+      "delay": 1.9,
+      "quarterlyCost": 126000,
+      "investment": 173000
+    },
+    {
+      "id": "jeddah",
+      "anchor": "port:SAJED",
+      "title": {
+        "zh": "吉达红海保税缓冲仓",
+        "en": "Jeddah Red Sea buffer"
+      },
+      "description": {
+        "zh": "扩充红海侧保税缓冲库存，协同覆盖沙特、埃及与东非补货。",
+        "en": "Expand Red Sea bonded buffer stock to cover Saudi Arabia, Egypt, and East Africa replenishment."
+      },
+      "coverage": {
+        "city:SARUH": 6,
+        "city:EGCAI": 8,
+        "city:ETADD": 5
+      },
+      "resilience": 9,
+      "delay": 1.6,
+      "quarterlyCost": 148000,
+      "investment": 195000
+    },
+    {
+      "id": "durban-buffer",
+      "anchor": "port:ZADUR",
+      "title": {
+        "zh": "德班 / 约堡南部非洲前置仓",
+        "en": "Durban / Johannesburg forward buffer"
+      },
+      "description": {
+        "zh": "在南部非洲提前储备安全库存，缓冲德班等泊与好望角海况波动。",
+        "en": "Pre-position safety stock in Southern Africa to absorb Durban berth waits and Cape weather delays."
+      },
+      "coverage": {
+        "city:ZAJNB": 10,
+        "city:ETADD": 3
+      },
+      "resilience": 8,
+      "delay": 1.8,
+      "quarterlyCost": 118000,
+      "investment": 160000
+    }
+  ]
+}

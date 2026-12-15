@@ -89,7 +89,7 @@ Vite dev and preview forward `/api/router/v1/nodes` and `/api/router/v1/routes/c
 
 `data/official/` holds the static geographic baseline, `data/internal/` holds sites, lanes and custom anchors, and `data/config/` holds news source defaults. See the [data maintenance guide](data/README.md) for asset ownership and production integration.
 
-`npm run data:sync` generates the business reference bundle in `src/data/generated/` and publishes the country GeoJSON, Router node catalog and map layers under `public/data/`. Both output directories are Git-ignored. Dev, typecheck, and build run the sync automatically. The sync reads local files, so the Router service only needs to run for live node search and route queries.
+`npm run data:sync` generates the business reference and MiroFish bundles in `src/generated/` and publishes the country GeoJSON, Router node catalog, map layers, and MiroFish JSONs under `public/data/`. Both output directories are Git-ignored. Dev, typecheck, and build run the sync automatically. The sync reads local files, so the Router service only needs to run for live node search and route queries.
 
 Set `MULTIMODAL_ROUTER_DIR` to override the Router checkout or `MULTIMODAL_COMPILED_DIR` to use the compiled graph and snapshot matching the deployed Router.
 
