@@ -486,7 +486,7 @@ export function NetworkAtlasView({
   const saveMessage =
     saveStatus === 'project'
       ? zh
-        ? '已写入项目，风险洞察已更新。'
+        ? '已写入项目，风险感知已更新。'
         : 'Saved to the project. Risk Intelligence is up to date.'
       : saveStatus === 'browser'
         ? zh
