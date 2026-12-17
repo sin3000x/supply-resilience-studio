@@ -1,10 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
   ChevronDown,
-  CircleDot,
   Globe2,
   Hash,
+  Layers,
   ListFilter,
   MapPin,
   Plus,
@@ -37,9 +37,9 @@ const categories: SourceCategory[] = ['world', 'regional', 'trade', 'shipping', 
 const periods = [{ id: '24h', days: 1 }, { id: '3d', days: 3 }, { id: '7d', days: 8 }, { id: 'all', days: Infinity }] as const
 const riskMapExtent: Coordinates[] = [[16, -28], [120, 41]]
 const iconByChannel = { maritime: Waves, policy: ShieldAlert, weather: Wind, market: ChartNoAxesCombined }
-const channelStyle = { maritime: 'guarded', policy: 'critical', weather: 'high', market: 'violet' }
+const channelStyle = { maritime: 'plain', policy: 'plain', weather: 'plain', market: 'plain' } as const
 const markerOffsets: [number, number][] = [[23, -14], [-14, 20], [-11, -21], [30, 17], [-15, 2], [-19, -8]]
-const extraMapHubs = ['city:CNSNZ', 'city:HKHKG', 'city:AEDXB', 'city:SARUH', 'city:EGCAI', 'city:ZAJNB', 'city:ETADD', 'city:TRIST'] as const
+const extraMapHubs = ['city:CNSNZ', 'city:HKHKG', 'city:AEDXB', 'city:SARUH', 'city:EGCAI', 'city:ZAJNB', 'city:ETADD'] as const
 const hubOffsets: Partial<Record<typeof extraMapHubs[number], [number, number]>> = {
   'city:CNSNZ': [-3, -5], 'city:HKHKG': [11, 10], 'city:AEDXB': [10, -8], 'city:SARUH': [-12, 8],
 }
@@ -69,6 +69,18 @@ export function RiskIntelligenceView({
   const [enabledLayers, setEnabledLayers] = useState<GraphLayer[]>(['airspace'])
   const [showChokes, setShowChokes] = useState(true)
   const [showHubs, setShowHubs] = useState(true)
+  const [layersOpen, setLayersOpen] = useState(false)
+  const layerControlRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!layersOpen) return
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !layerControlRef.current?.contains(event.target)) {
+        setLayersOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [layersOpen])
   const { loaded, errors } = useGraphLayers(enabledLayers)
   const graph = useMapResource(multimodalDataService.nodes)
   const contextLoader = useMemo(() => {
@@ -253,19 +265,7 @@ export function RiskIntelligenceView({
     <div className="stage-view stage-one">
       <div className="page-heading stage-one-heading">
         <div>
-          <div className="eyebrow">
-            <span className="live-dot" />
-            {t('live')}
-            <span className="eyebrow-separator" />
-            X-SIGNAL · ONTOLOGY
-          </div>
           <h1>{pair('中东非供应链风险与图谱传导总览', 'MEA Risk-to-Graph Impact Overview')[language]}</h1>
-          <p>
-            {pair(
-              '一屏串联风险事件、受影响现有路线与知识图谱传导链路，点选事件即时联动，无需反复切换页面。',
-              'Trace risk events to impacted existing lanes and ontology graph propagation in one connected view.',
-            )[language]}
-          </p>
         </div>
         <div className="stage-one-utilities">
           <button type="button" className="button" onClick={() => setSignalsOpen(true)}>
@@ -293,12 +293,8 @@ export function RiskIntelligenceView({
             <div className="rail-title">
               <ListFilter size={15} />
               <h2>{t('eventTab')}</h2>
-              <Badge tone="guarded">{selectedEventIds.length} / {filtered.length}</Badge>
+              <Badge tone="plain">{selectedEventIds.length} / {filtered.length}</Badge>
             </div>
-            <span className="model-note">
-              <CircleDot size={11} />
-              {t('estimated')}
-            </span>
           </div>
 
           <div className="rail-channels">
@@ -363,42 +359,51 @@ export function RiskIntelligenceView({
           <section className="surface map-card">
             <div className="section-head">
               <div className="section-title">
-                <span className="section-icon"><Globe2 size={17} /></span>
-                <div>
-                  <h2>{pair('风险态势与受影响现有路线', 'Situation Map & Impacted Existing Lanes')[language]}</h2>
-                  <small>{t('mapRegion')}</small>
-                </div>
+                <Globe2 size={16} className="section-head-icon" />
+                <h2>{pair('风险态势与受影响现有路线', 'Situation Map & Impacted Existing Lanes')[language]}</h2>
+                {(graph?.error || context?.error || Object.values(errors).some(Boolean)) && (
+                  <small role="status">{zh ? '部分地图数据加载失败' : 'Some map data failed to load'}</small>
+                )}
               </div>
               <div className="risk-map-controls">
+                <div className="risk-layers-wrap" ref={layerControlRef}>
+                  <button
+                    type="button"
+                    className="button"
+                    aria-expanded={layersOpen}
+                    onClick={() => setLayersOpen(v => !v)}
+                  >
+                    <Layers size={14} />
+                    {zh ? '图层' : 'Layers'}
+                  </button>
+                  {layersOpen && (
+                    <div className="risk-layers-popover surface">
+                      {(['airspace', 'sea'] as const).map(layer => (
+                        <label key={layer} className="network-check">
+                          <input
+                            type="checkbox"
+                            checked={enabledLayers.includes(layer)}
+                            onChange={event => setEnabledLayers(event.target.checked ? [...enabledLayers, layer] : enabledLayers.filter(id => id !== layer))}
+                          />
+                          {layer === 'sea' ? (zh ? '关键航道' : 'Sea lanes') : layerName(layer, language)}
+                        </label>
+                      ))}
+                      <label className="network-check">
+                        <input type="checkbox" checked={showChokes} onChange={event => setShowChokes(event.target.checked)} />
+                        {zh ? '咽喉节点' : 'Chokepoints'}
+                      </label>
+                      <label className="network-check">
+                        <input type="checkbox" checked={showHubs} onChange={event => setShowHubs(event.target.checked)} />
+                        {zh ? '枢纽城市' : 'Hub cities'}
+                      </label>
+                    </div>
+                  )}
+                </div>
                 <button type="button" className="text-button" onClick={openAtlas}>
                   {zh ? '查看全球航网 ↗' : 'Open Network Atlas ↗'}
                 </button>
                 <Tabs className="compact" value={period} onChange={setPeriod} items={periods.map(item => ({ id: item.id, label: item.id === 'all' ? t('all') : item.id }))} />
               </div>
-            </div>
-
-            <div className="risk-map-layers">
-              {(['airspace', 'sea'] as const).map(layer => (
-                <label key={layer} className="network-check">
-                  <input
-                    type="checkbox"
-                    checked={enabledLayers.includes(layer)}
-                    onChange={event => setEnabledLayers(event.target.checked ? [...enabledLayers, layer] : enabledLayers.filter(id => id !== layer))}
-                  />
-                  {layer === 'sea' ? (zh ? '关键航道' : 'Sea lanes') : layerName(layer, language)}
-                </label>
-              ))}
-              <label className="network-check">
-                <input type="checkbox" checked={showChokes} onChange={event => setShowChokes(event.target.checked)} />
-                {zh ? '咽喉节点' : 'Chokepoints'}
-              </label>
-              <label className="network-check">
-                <input type="checkbox" checked={showHubs} onChange={event => setShowHubs(event.target.checked)} />
-                {zh ? '枢纽城市' : 'Hub cities'}
-              </label>
-              {(graph?.error || context?.error || Object.values(errors).some(Boolean)) && (
-                <small role="status">{zh ? '部分地图数据加载失败' : 'Some map data failed to load'}</small>
-              )}
             </div>
 
             {routes.length > 0 && (
@@ -454,7 +459,6 @@ export function RiskIntelligenceView({
                     <div className="chip-row">
                       <Badge tone="guarded">{roleLabel(route)}</Badge>
                       <Badge>{modeTitle(route.mode, language)}</Badge>
-                      <Badge>{laneId}</Badge>
                     </div>
                     <p>{routeMetrics(route)}</p>
                     <p className="map-popup-meta">{routePassages(route)}</p>
@@ -480,14 +484,14 @@ export function RiskIntelligenceView({
             />
 
             <div className="map-legend map-legend-bar">
-              <span><i className="legend-dot critical" />{zh ? `高危事件 (${t('critical')})` : `${t('critical')} event`}</span>
-              <span><i className="legend-dot high" />{zh ? `中高事件 (${t('high')})` : `${t('high')} event`}</span>
-              <span><i className="legend-dot" />{zh ? `关注事件 (${t('guarded')})` : `${t('guarded')} event`}</span>
+              <span><i className="legend-dot critical" />{t('critical')}</span>
+              <span><i className="legend-dot high" />{t('high')}</span>
+              <span><i className="legend-dot" />{t('guarded')}</span>
               <span><i className="legend-diamond" />{t('chokepoint')}</span>
               <span><i className="legend-ring" />{zh ? '枢纽城市' : 'Hub city'}</span>
               <i className="legend-sep" />
-              <span><i className="legend-line neutral primary" />{zh ? '主路线（实线）' : 'Primary (solid)'}</span>
-              <span><i className="legend-line neutral" />{zh ? '备选路线（虚线）' : 'Alternate (dashed)'}</span>
+              <span><i className="legend-line neutral primary" />{zh ? '主线' : 'Primary'}</span>
+              <span><i className="legend-line neutral" />{zh ? '备选' : 'Alternate'}</span>
               {hasDisrupted && <span><i className="legend-line primary baseline" />{zh ? '受阻线路' : 'Disrupted lane'}</span>}
               {routeModes.map(mode => (
                 <span key={mode}>
@@ -597,7 +601,6 @@ export function RiskIntelligenceView({
 
       {sourceOpen && (
         <Modal title={t('sources')} close={() => setSourceOpen(false)} t={t}>
-          <p className="muted">{t('sourcesHelp')}</p>
           <Tabs className="wrap-tabs" value={sourceCategory} onChange={setSourceCategory} items={(['all', ...categories] as const).map(id => ({ id, label: t(id) }))} />
           <div className="source-list">
             {sources.filter(source => sourceCategory === 'all' || source.category === sourceCategory).map(source => (
@@ -660,7 +663,10 @@ function CompactEventCard({
         <div className="event-meta">
           <label onClick={e => e.stopPropagation()}>
             <input type="checkbox" checked={checked} onChange={toggle} aria-label={event.title[language]} />
-            <span className="code">{event.id}</span>
+            <Badge tone={channelStyle[event.channel]}>
+              <Icon size={11} />
+              {t(event.channel)}
+            </Badge>
           </label>
           <span className={`event-score tone-${severity(event.score)}`}>
             <i />
@@ -670,19 +676,13 @@ function CompactEventCard({
         </div>
         <h3>{event.title[language]}</h3>
         <p className="rail-event-summary">{event.summary[language]}</p>
-        <div className="rail-event-meta-row">
-          <Badge tone={channelStyle[event.channel]}>
-            <Icon size={11} />
-            {t(event.channel)}
-          </Badge>
-          <span className="rail-lane-badge">
-            <MapPin size={11} />
-            {laneCount} {t('laneImpact')}
-          </span>
-        </div>
       </div>
 
       <div className="rail-event-foot">
+        <span className="rail-lane-badge">
+          <MapPin size={11} />
+          {laneCount} {t('laneImpact')}
+        </span>
         <time className="code muted">{stampLabel(event.date)}</time>
         <button
           type="button"

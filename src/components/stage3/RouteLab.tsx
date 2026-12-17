@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Check,
-  FileText,
   Globe2,
   Grip,
   Minus,
@@ -56,9 +55,8 @@ interface Props {
   setRouteSelection: (changes: Partial<AppState['routeSelection']>) => void
   toggleAvoid: (id: string) => void
   adopt: (query: RouteQuery, option: CompareRoute) => void
-  openBrief: () => void
 }
-export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt, openBrief }: Props) {
+export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt }: Props) {
   const language = state.language,
     zh = language === 'zh'
   const t = translator(language)
@@ -368,15 +366,12 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
         <section className="surface map-card">
           <div className="section-head">
             <div className="section-title">
-              <span className="section-icon">
-                <Globe2 size={17} />
-              </span>
+              <Globe2 size={16} className="section-head-icon" />
               <div>
                 <h2>{t('routeMap')}</h2>
                 <small>{planLabel(query, language, state.lanes)}</small>
               </div>
             </div>
-            {comparison?.data && <Badge tone="good">multimodal-router</Badge>}
           </div>
           <MultimodalMapCanvas
             language={language}
@@ -479,12 +474,6 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
             select={select}
           />
         )}
-        <div className="route-brief-action">
-          <button className="button" onClick={openBrief}>
-            <FileText size={15} />
-            {t('brief')}
-          </button>
-        </div>
       </div>
     </div>
   )
@@ -589,7 +578,7 @@ function SelectedRouteCard({
         <div
           title={zh ? '以基准海运为 1.00 的相对综合成本指数' : 'Relative cost index (baseline ocean = 1.00)'}
         >
-          <small>{zh ? '成本指数 (基线=1.00)' : 'Cost index (base=1.00)'}</small>
+          <small>{zh ? '成本指数' : 'Cost index'}</small>
           <strong>{cost}</strong>
           {route.showDelta && <small>{formatCostMultiplier(route.costMultiplier)}</small>}
         </div>

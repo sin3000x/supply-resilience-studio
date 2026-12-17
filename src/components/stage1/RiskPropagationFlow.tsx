@@ -46,7 +46,7 @@ const inventoryTones: Record<InventoryLevel | 'exposed', string> = {
   exposed: 'guarded',
 }
 
-const MAX_VISIBLE = 6
+const MAX_VISIBLE = 4
 
 export function RiskPropagationFlow({
   state,
@@ -68,7 +68,6 @@ export function RiskPropagationFlow({
   onOpenDecisionLab: () => void
 }) {
   const lang = state.language
-  const zh = lang === 'zh'
   const t = translator(lang)
   const [viewMode, setViewMode] = useState<'flow' | '3d'>('flow')
   const [pinned, setPinned] = useState<FocusTarget | null>(null)
@@ -238,18 +237,8 @@ export function RiskPropagationFlow({
     <section className="surface propagation-card">
       <div className="section-head propagation-head">
         <div className="section-title">
-          <span className="section-icon">
-            <Network size={17} />
-          </span>
-          <div>
-            <h2>{p('风险 → 现有路线 → 图谱传导链路', 'Risk → Existing Routes → Graph Propagation')[lang]}</h2>
-            <small>
-              {p(
-                '直观呈现风险事件如何冲击现有路线，并沿知识图谱传导至枢纽、承运商与下游仓网；悬停或点击任意节点可追踪整条链路。',
-                'See how selected risk events hit existing lanes and propagate through ontology hubs, carriers, and downstream warehouses.',
-              )[lang]}
-            </small>
-          </div>
+          <Network size={16} className="section-head-icon" />
+          <h2>{p('风险 → 现有路线 → 图谱传导链路', 'Risk → Existing Routes → Graph Propagation')[lang]}</h2>
         </div>
         <div className="propagation-head-actions">
           {pinned && viewMode === 'flow' && (
@@ -285,46 +274,23 @@ export function RiskPropagationFlow({
         </div>
       </div>
 
-      {hasSelection && (
+      {hasSelection && branch && (
         <div className="propagation-summary-bar">
-          <div className="propagation-summary-steps">
-            <span className="prop-step">
-              <strong className="tnum">{model.summary.eventCount}</strong>
-              {p('项风险事件', 'risk events')[lang]}
-            </span>
-            <ArrowRight size={13} className="prop-arrow" />
-            <span className="prop-step">
-              <strong className="tnum">{model.summary.laneCount}</strong>
-              {p('条受影响现有路线', 'impacted lanes')[lang]}
-            </span>
-            <ArrowRight size={13} className="prop-arrow" />
-            <span className="prop-step">
-              <strong className="tnum">{model.summary.midCount}</strong>
-              {p('个咽喉/枢纽与承运', 'hubs & carriers')[lang]}
-            </span>
-            <ArrowRight size={13} className="prop-arrow" />
-            <span className="prop-step">
-              <strong className="tnum">{model.summary.outcomeCount}</strong>
-              {p('个下游仓网与交付中心', 'warehouses & delivery')[lang]}
-            </span>
+          <div className="propagation-summary-badges">
+            <Badge tone="high">
+              <Clock size={12} />
+              {p('预计时效', 'Lead time')[lang]} {formatDelay(branch.delayDays, lang)}
+            </Badge>
+            <Badge tone={branch.costPressure === 'extreme' || branch.costPressure === 'high' ? 'critical' : 'plain'}>
+              {p('成本压力', 'Cost')[lang]} · {pressureLabels[branch.costPressure][lang]}
+            </Badge>
+            {model.summary.atRiskWarehouses > 0 && (
+              <Badge tone="critical">
+                <Box size={12} />
+                {model.summary.atRiskWarehouses} {p('个风险仓预警', 'at-risk warehouses')[lang]}
+              </Badge>
+            )}
           </div>
-          {branch && (
-            <div className="propagation-summary-badges">
-              <Badge tone="high">
-                <Clock size={12} />
-                {p('预计时效', 'Lead time')[lang]} {formatDelay(branch.delayDays, lang)}
-              </Badge>
-              <Badge tone={branch.costPressure === 'extreme' || branch.costPressure === 'high' ? 'critical' : 'guarded'}>
-                {p('成本压力', 'Cost')[lang]} · {pressureLabels[branch.costPressure][lang]}
-              </Badge>
-              {model.summary.atRiskWarehouses > 0 && (
-                <Badge tone="critical">
-                  <Box size={12} />
-                  {model.summary.atRiskWarehouses} {p('个风险仓预警', 'at-risk warehouses')[lang]}
-                </Badge>
-              )}
-            </div>
-          )}
         </div>
       )}
 
@@ -356,14 +322,10 @@ export function RiskPropagationFlow({
             {/* Column 1: Risk Events */}
             <div className="prop-column">
               <header className="prop-col-head">
-                <span className="prop-col-index code">01</span>
-                <div>
-                  <h3>
-                    <AlertTriangle size={14} />
-                    {p('风险事件源', 'Risk events')[lang]}
-                  </h3>
-                  <small>{p('触发源与高危咽喉', 'Triggers & chokepoints')[lang]}</small>
-                </div>
+                <h3>
+                  <AlertTriangle size={14} />
+                  {p('风险事件源', 'Risk events')[lang]}
+                </h3>
                 <span className="prop-col-count tnum">{model.events.length}</span>
               </header>
               <div className="prop-list">
@@ -388,14 +350,13 @@ export function RiskPropagationFlow({
                       onClick={() => togglePin({ column: 'event', id: item.id })}
                     >
                       <div className="prop-node-top">
-                        <span className="code prop-node-code">{item.id}</span>
+                        <strong className="prop-node-title">
+                          {item.event.title[lang]}
+                        </strong>
                         <Badge tone={item.tone}>
                           {item.event.score} · {t(item.tone)}
                         </Badge>
                       </div>
-                      <strong className="prop-node-title">
-                        {item.event.title[lang]}
-                      </strong>
                       {item.anchorNames.length > 0 && (
                         <div className="prop-node-meta">{item.anchorNames.join(' · ')}</div>
                       )}
@@ -408,14 +369,10 @@ export function RiskPropagationFlow({
             {/* Column 2: Impacted Existing Routes */}
             <div className="prop-column">
               <header className="prop-col-head">
-                <span className="prop-col-index code">02</span>
-                <div>
-                  <h3>
-                    <Route size={14} />
-                    {p('受影响现有路线', 'Existing routes')[lang]}
-                  </h3>
-                  <small>{p('暴露度与运输方式', 'Exposure & modes')[lang]}</small>
-                </div>
+                <h3>
+                  <Route size={14} />
+                  {p('受影响现有路线', 'Existing routes')[lang]}
+                </h3>
                 <span className="prop-col-count tnum">{model.lanes.length}</span>
               </header>
               <div className="prop-list">
@@ -489,14 +446,10 @@ export function RiskPropagationFlow({
             {/* Column 3: Graph Hubs, Bottlenecks & Carriers */}
             <div className="prop-column">
               <header className="prop-col-head">
-                <span className="prop-col-index code">03</span>
-                <div>
-                  <h3>
-                    <GitFork size={14} />
-                    {p('图谱枢纽与承运', 'Hubs & carriers')[lang]}
-                  </h3>
-                  <small>{p('本体关系风险传导', 'Ontology propagation')[lang]}</small>
-                </div>
+                <h3>
+                  <GitFork size={14} />
+                  {p('图谱枢纽与承运', 'Hubs & carriers')[lang]}
+                </h3>
                 <span className="prop-col-count tnum">{model.midNodes.length}</span>
               </header>
               <div className="prop-list">
@@ -544,14 +497,10 @@ export function RiskPropagationFlow({
             {/* Column 4: Warehouses & Delivery Outcomes */}
             <div className="prop-column">
               <header className="prop-col-head">
-                <span className="prop-col-index code">04</span>
-                <div>
-                  <h3>
-                    <Warehouse size={14} />
-                    {p('仓网与交付后果', 'Warehouses & delivery')[lang]}
-                  </h3>
-                  <small>{p('下游库存与履约风险', 'Inventory & SLA impact')[lang]}</small>
-                </div>
+                <h3>
+                  <Warehouse size={14} />
+                  {p('仓网与交付后果', 'Warehouses & delivery')[lang]}
+                </h3>
                 <span className="prop-col-count tnum">{model.outcomes.length}</span>
               </header>
               <div className="prop-list">
@@ -600,11 +549,6 @@ export function RiskPropagationFlow({
           </div>
 
           <div className="propagation-footer">
-            <span className="muted">
-              {zh
-                ? '提示：已自动完成风险传导计算。如需深度多轮博弈推演或直接制定绕行/仓网预案，可一键直达：'
-                : 'Propagation is live. Jump straight to multi-round agent simulation or route/warehouse planning:'}
-            </span>
             <div className="propagation-footer-actions">
               <button type="button" className="button" onClick={onOpenSimulation}>
                 <GitFork size={14} />

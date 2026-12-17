@@ -10,8 +10,7 @@
     "CNSNZ-SARUH",
     "CNSNZ-EGCAI",
     "CNSNZ-ZAJNB",
-    "CNSNZ-ETADD",
-    "CNGGZ-TRIST"
+    "CNSNZ-ETADD"
   ],
   "warehouses": [
     {
@@ -53,14 +52,6 @@
       "safetyStock": 9,
       "dailyOutbound": 520,
       "exposure": 72
-    },
-    {
-      "id": "city:TRIST",
-      "anchor": "city:TRIST",
-      "dos": 17,
-      "safetyStock": 10,
-      "dailyOutbound": 820,
-      "exposure": 68
     }
   ],
   "strategies": [

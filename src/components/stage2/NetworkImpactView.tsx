@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import {
-  ArrowRight, Bot, Box, Clock, FileText, GitFork, Heart, MapPin,
+  ArrowRight, Bot, Box, Clock, FileText, Heart, MapPin,
   MessageSquare, Network, Play, Printer, Repeat2, Route, Send, Settings2,
-  TrendingUp, Users, X,
+  TrendingUp, X,
 } from 'lucide-react'
 import { laneLabel, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
@@ -29,10 +29,10 @@ const stanceTones: Record<AgentStance, 'good' | 'guarded' | 'critical' | 'plain'
   observer: 'plain',
 }
 const actionLabels: Record<OasisActionType, Localized> = {
-  post: p('广播 POST', 'POST'),
-  reply: p('回复 REPLY', 'REPLY'),
-  endorse: p('附议 ENDORSE', 'ENDORSE'),
-  veto: p('否决 VETO', 'VETO'),
+  post: p('广播', 'POST'),
+  reply: p('回复', 'REPLY'),
+  endorse: p('附议', 'ENDORSE'),
+  veto: p('否决', 'VETO'),
 }
 const actionTones: Record<OasisActionType, 'guarded' | 'plain' | 'good' | 'critical'> = {
   post: 'guarded',
@@ -88,7 +88,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
   const atRisk = branch?.warehouses.filter(item => item.level !== 'healthy') ?? []
 
   const reportMetrics = branch && <div className="report-metrics">
-    <Metric label={t('laneImpact')} value={laneIds.length} icon={<Route size={15} />} tone="guarded" />
+    <Metric label={t('laneImpact')} value={laneIds.length} icon={<Route size={15} />} tone="plain" />
     <Metric label={labels.leadTime[lang]} value={formatDelay(branch.delayDays, lang)} icon={<Clock size={15} />} tone="high" />
     <Metric label={t('atRisk')} value={atRisk.length} icon={<Box size={15} />} tone="critical" />
     <Metric label={labels.pressure[lang]} value={pressureLabels[branch.costPressure][lang]} icon={<TrendingUp size={15} />} tone={levelTones[branch.costPressure]} />
@@ -163,17 +163,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
   return <div className="stage-view">
     <div className="page-heading">
       <div>
-        <div className="eyebrow"><span className="live-dot" />MIROFISH · OASIS</div>
         <h1>{t('stage2')}</h1>
-        <p>{p('按「知识图谱与本体 → 节点人设 → OASIS 社交模拟」顺序检查输入并运行多智能体群体推演。', 'Inspect the knowledge graph and node personas first, then launch the OASIS multi-agent social simulation.')[lang]}</p>
-      </div>
-      <div className="chip-row">
-        <Badge tone="plain">
-          <span title={state.ontology?.fictionalDisclaimer}>
-            {p(isManualRun ? '实时推演结果' : '情景推演快照', isManualRun ? 'Live simulation' : 'Scenario snapshot')[lang]}
-          </span>
-        </Badge>
-        <Badge tone="guarded"><GitFork size={14} />{labels.demo[lang]}</Badge>
       </div>
     </div>
 
@@ -208,8 +198,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
 
         {state.ontology && <div hidden={view !== 'graph'}>
           <OntologyNetwork graph={state.ontology} personas={state.personas} events={eventStrip} lang={lang} title={t('ontology')} openPersona={showPersona} focusEntityId={focusEntityId} />
-          <div className="stage2-step-bar surface">
-            <small>{p('确认图谱实体关系与暴露传导链后，进入下一步检查挂载的 Agent 人设。', 'After reviewing graph entities and exposure links, proceed to inspect attached Agent personas.')[lang]}</small>
+          <div className="stage2-step-bar">
             <button className="button primary" onClick={() => setView('personas')}>
               {p('下一步：查看节点人设', 'Next: Node personas')[lang]}<ArrowRight size={14} />
             </button>
@@ -242,26 +231,33 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
                   {Object.entries(stanceLabels).map(([key, label]) => <option key={key} value={key}>{label[lang]}</option>)}
                 </select>
               </label>
-              <section className="persona-history">
-                <h4>{labels.history[lang]}</h4>
-                {persona.bio && <p className="persona-bio">{persona.bio}</p>}
-                <p>{lang === 'zh' && persona.personaText ? persona.personaText : persona.historicalBasis[lang]}</p>
-              </section>
-              {persona.resolvedEvidence && persona.resolvedEvidence.length > 0 && (
-                <section className="persona-evidence">
-                  <h4>{p('证据引用', 'Evidence refs')[lang]}</h4>
-                  <ul>
-                    {persona.resolvedEvidence.map(ev => (
-                      <li key={ev.ref}>
-                        <span className="code">[E{ev.index}]</span> {ev.item.title} <small className="muted">({ev.item.event_date})</small>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+              {persona.bio ? (
+                <p className="persona-bio">{persona.bio}</p>
+              ) : (
+                <p className="persona-summary-clamp">{lang === 'zh' && persona.personaText ? persona.personaText : persona.historicalBasis[lang]}</p>
               )}
-              <PersonaList label={labels.redLines[lang]} items={persona.strategicRedLines} lang={lang} />
-              <PersonaList label={labels.constraints[lang]} items={persona.constraints} lang={lang} />
-              <PersonaList label={labels.actionSpace[lang]} items={persona.actionSpace} lang={lang} />
+              <details className="persona-details">
+                <summary>{p('画像、约束与行动空间', 'Basis, constraints & action space')[lang]}</summary>
+                <section className="persona-history">
+                  <h4>{labels.history[lang]}</h4>
+                  <p>{lang === 'zh' && persona.personaText ? persona.personaText : persona.historicalBasis[lang]}</p>
+                </section>
+                {persona.resolvedEvidence && persona.resolvedEvidence.length > 0 && (
+                  <section className="persona-evidence">
+                    <h4>{p('证据引用', 'Evidence refs')[lang]}</h4>
+                    <ul>
+                      {persona.resolvedEvidence.map(ev => (
+                        <li key={ev.ref}>
+                          <span className="code">[E{ev.index}]</span> {ev.item.title} <small className="muted">({ev.item.event_date})</small>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                <PersonaList label={labels.redLines[lang]} items={persona.strategicRedLines} lang={lang} />
+                <PersonaList label={labels.constraints[lang]} items={persona.constraints} lang={lang} />
+                <PersonaList label={labels.actionSpace[lang]} items={persona.actionSpace} lang={lang} />
+              </details>
               <div className="persona-card-footer">
                 <button className="text-button" onClick={() => locateInGraph(persona.entityId)}><MapPin size={14} />{p('在图谱中定位', 'Locate in graph')[lang]}</button>
               </div>
@@ -272,10 +268,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
         {view === 'sim' && (oasis ? <div className="oasis-canvas">
           <div className="surface oasis-header">
             <div className="oasis-header-top">
-              <div>
-                <strong><Users size={15} /> {p('OASIS 群体社交模拟流', 'OASIS Multi-Agent Social Simulation')[lang]}</strong>
-                <small>{enabledCount} {p('个参与智能体', 'Agents')[lang]} · {oasis.posts.length} {p('条博弈记录', 'posts')[lang]} · {p(isManualRun ? '实时推演结果' : '预置基线推演快照', isManualRun ? 'Live run' : 'Baseline snapshot')[lang]}</small>
-              </div>
+              <small>{enabledCount} {p('智能体', 'Agents')[lang]} · {oasis.posts.length} {p('条记录', 'posts')[lang]}</small>
               <div className="chip-row">
                 <button className="button" onClick={() => setView('personas')}><Bot size={14} />{p('调整人设', 'Edit personas')[lang]}</button>
               </div>
@@ -359,7 +352,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
             </div>
           )}
 
-          <div className="surface oasis-filter-bar">
+          <div className="oasis-filter-bar">
             <div className="chip-row">
               {roundFilter !== 'all' && (
                 <button className="chip" onClick={() => setRoundFilter('all')}>{p('全部轮次', 'All rounds')[lang]}</button>
@@ -392,7 +385,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
       </div>
 
       <aside className="surface impact-report">
-        <div className="section-head"><div className="section-title"><span className="section-icon"><FileText size={16} /></span>
+        <div className="section-head"><div className="section-title"><FileText size={16} className="section-head-icon" />
           <div><h2>{t('impactReport')}</h2>{branch && <small>{reportCaption}</small>}</div>
         </div></div>
         <div className="report-body">
@@ -442,7 +435,6 @@ function OasisPostCard({ post, lang, replyToRole, onInterview, onOpenPersona }: 
       <div className="oasis-post-footer">
         <div className="chip-row">
           {post.evidenceTags.map(tag => <Badge key={tag} tone="guarded"><span className="code">{tag}</span></Badge>)}
-          {post.hashtags.map(tag => <span key={tag} className="oasis-hashtag code">{tag}</span>)}
         </div>
         <div className="oasis-post-metrics">
           <span><Heart size={13} /> {post.likes}</span>

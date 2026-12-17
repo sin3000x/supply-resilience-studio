@@ -327,9 +327,11 @@ export function CopilotPanel({
         </div>
       </div>
       <div className="copilot-body" ref={body} aria-live="polite">
-        <div className="chat-message assistant">
-          <p>{t('copilotIntro')}</p>
-        </div>
+        {state.messages.length === 0 && (
+          <div className="chat-message assistant">
+            <p>{t('copilotIntro')}</p>
+          </div>
+        )}
         {state.messages.map((message) => (
           <div key={message.id} className={`chat-message ${message.role}`}>
             {message.trace && (

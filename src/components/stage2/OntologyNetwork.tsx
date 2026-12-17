@@ -13,12 +13,12 @@ const OntologyGraph3D = lazy(() => import('./OntologyGraph3D').then(m => ({ defa
 const entityTypes = entityTypeLabels
 
 const relations: Record<RelationType, { label: ReturnType<typeof p>; color: string; dash?: string }> = {
-  SUPPLIES: { label: p('供应与运输 (SUPPLIES)', 'Supplies'), color: 'var(--primary-text)' },
-  STOCKS: { label: p('库存持有 (STOCKS)', 'Stocks'), color: 'var(--violet)', dash: '6 3' },
-  OPERATED_BY: { label: p('运营依托 (OPERATED_BY)', 'Operated by'), color: 'var(--good)', dash: '8 4' },
-  DEPENDS_ON: { label: p('服务依赖 (DEPENDS_ON)', 'Depends on'), color: 'var(--muted)', dash: '2 4' },
-  CONTRACTS: { label: p('合约委托 (CONTRACTS)', 'Contracts'), color: 'var(--high)', dash: '10 4' },
-  EXPOSED_TO: { label: p('风险暴露 (EXPOSED_TO)', 'Exposed to'), color: 'var(--critical)', dash: '3 3' },
+  SUPPLIES: { label: p('供应与运输', 'Supplies'), color: 'var(--primary-text)' },
+  STOCKS: { label: p('库存持有', 'Stocks'), color: 'var(--violet)', dash: '6 3' },
+  OPERATED_BY: { label: p('运营依托', 'Operated by'), color: 'var(--good)', dash: '8 4' },
+  DEPENDS_ON: { label: p('服务依赖', 'Depends on'), color: 'var(--muted)', dash: '2 4' },
+  CONTRACTS: { label: p('合约委托', 'Contracts'), color: 'var(--high)', dash: '10 4' },
+  EXPOSED_TO: { label: p('风险暴露', 'Exposed to'), color: 'var(--critical)', dash: '3 3' },
 }
 
 const relationTypes = Object.keys(relations) as RelationType[]
@@ -111,9 +111,6 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
   const status = node && (exposure.direct.has(node.id) ? 'direct' : exposure.affected.has(node.id) ? 'downstream' : 'clear')
   const exposedCount = exposure.affected.size
   const agentNodeCount = useMemo(() => new Set(personas.map(persona => persona.entityId)).size, [personas])
-  const unitSpec = graph.meta?.units
-    ? `${graph.meta.units.quantity} / ${graph.meta.units.time} / ${graph.meta.units.price}`
-    : null
 
   function resetAll() {
     setSelected(null)
@@ -131,7 +128,6 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
           <h2>{title}</h2>
           <small>
             {graph.nodes.length} {p('实体', 'entities')[lang]} · {graph.edges.length} {p('关系', 'links')[lang]} · {agentNodeCount} Agent
-            {unitSpec && <> · {unitSpec}</>}
             {exposedCount > 0 && <> · <span className="ontology-exposed-stat">{exposedCount} {p('受风险波及', 'exposed')[lang]}</span></>}
             {graph.meta && (
               <button
@@ -283,8 +279,6 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
           />
         </Suspense>
 
-        <div className="ontology-hint">{labels.hint[lang]}</div>
-
         {node && status && (
           <aside className="ontology-inspector-float" aria-label={node.name[lang]}>
             <div className="ontology-inspector-title">
@@ -431,7 +425,6 @@ function EdgeInspector({
         </div>
         {edge.fact && (
           <div className="ontology-prop-wide">
-            <span>fact</span>
             <p>{edge.fact}</p>
           </div>
         )}
@@ -548,7 +541,7 @@ function EdgeFactCard({
           </button>
         )}
       </div>
-      {edge.fact && <p className="ontology-edge-fact"><span className="code">fact</span> · {edge.fact}</p>}
+      {edge.fact && <p className="ontology-edge-fact">{edge.fact}</p>}
       {summary.length > 0 && (
         <div className="chip-row ontology-edge-chips">
           {summary.map(chip => (

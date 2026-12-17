@@ -76,10 +76,23 @@ export function RouteComparison({
   return (
     <section className="route-comparison surface">
       <div className="section-head">
-        <button className="text-button compare-title" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
-          <h2>{zh ? '基线 vs 绕行对比' : 'Baseline vs detour'}</h2>
-        </button>
+        <div className="section-title">
+          <button className="text-button compare-title" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+            <h2>{zh ? '基线 vs 绕行对比' : 'Baseline vs detour'}</h2>
+          </button>
+          {open && (
+            <Tabs
+              className="compact"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { id: 'summary', label: zh ? '方式汇总' : 'Mode summary' },
+                { id: 'detail', label: zh ? '路径明细' : 'Route details' },
+              ]}
+            />
+          )}
+        </div>
         <Tabs
           className="compact"
           value={layer}
@@ -93,17 +106,6 @@ export function RouteComparison({
       </div>
       {open && (
         <>
-          <div className="compare-tabs">
-            <Tabs
-              className="compact"
-              value={tab}
-              onChange={setTab}
-              items={[
-                { id: 'summary', label: zh ? '方式汇总' : 'Mode summary' },
-                { id: 'detail', label: zh ? '路径明细' : 'Route details' },
-              ]}
-            />
-          </div>
           <div className="route-table-scroll">
             {tab === 'summary' ? (
               <table className="route-compare-table">

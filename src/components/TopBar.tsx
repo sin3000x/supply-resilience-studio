@@ -44,7 +44,7 @@ export function TopBar({
       : `${adoptedCount} adopted · ${strategyCount} what-if`
   const counts = [
     `${state.selectedEventIds.length} ${t('eventsSelected')}`,
-    `MiroFish · ${state.runProgress ?? state.simulation?.rounds.length ?? 0}/3`,
+    `${state.runProgress ?? state.simulation?.rounds.length ?? 0}/3 ${t('rounds')}`,
     stage3Summary,
   ]
   const ThemeIcon = state.theme === 'dark' ? Moon : state.theme === 'light' ? Sun : Monitor
@@ -52,44 +52,19 @@ export function TopBar({
     <header className="topbar">
       <button className="brand" onClick={() => go(1)}>
         <svg viewBox="0 0 64 64" className="brand-mark" aria-hidden="true">
-          <defs>
-            <linearGradient id="rf-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#111e33" />
-              <stop offset="55%" stopColor="#0a1220" />
-              <stop offset="100%" stopColor="#0b1d26" />
-            </linearGradient>
-            <radialGradient id="rf-glow" cx="32" cy="32" r="24" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#65e5c1" stopOpacity="0.2" />
-              <stop offset="65%" stopColor="#38bdf8" stopOpacity="0.06" />
-              <stop offset="100%" stopColor="#0a1220" stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id="rf-rim" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#65e5c1" stopOpacity="0.45" />
-              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.18" />
-            </linearGradient>
-            <linearGradient id="rf-wave1" x1="13" y1="32" x2="51" y2="32" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="var(--brand)" />
-              <stop offset="100%" stopColor="var(--primary)" />
-            </linearGradient>
-            <linearGradient id="rf-wave2" x1="13" y1="32" x2="51" y2="32" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.28" />
-              <stop offset="50%" stopColor="var(--primary)" stopOpacity="0.48" />
-              <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.28" />
-            </linearGradient>
-          </defs>
           <rect x="2" y="2" width="60" height="60" rx="16" className="brand-tile" />
-          <circle cx="32" cy="32" r="24" className="brand-glow" />
           <path
             d="M13 32 C19 46, 26 46, 32 32 C38 18, 45 18, 51 32"
             fill="none"
-            stroke="url(#rf-wave2)"
+            stroke="var(--primary)"
+            strokeOpacity="0.32"
             strokeWidth="3.6"
             strokeLinecap="round"
           />
           <path
             d="M13 32 C19 18, 26 18, 32 32 C38 46, 45 46, 51 32"
             fill="none"
-            stroke="url(#rf-wave1)"
+            stroke="var(--brand)"
             strokeWidth="4.6"
             strokeLinecap="round"
           />
@@ -159,7 +134,7 @@ export function TopBar({
           onClick={toggleCopilot}
           aria-pressed={state.copilotOpen}
         >
-          <Sparkles size={15} /> Copilot AI <i />
+          <Sparkles size={15} /> Copilot AI
         </button>
       </div>
     </header>
