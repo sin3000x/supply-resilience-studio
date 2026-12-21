@@ -28,7 +28,7 @@ import { createId } from '../id'
 import type { AppState, CopilotAction, CopilotMessage, Localized, Stage } from '../types'
 import { Badge } from './ui'
 
-const prompts: Record<Stage, { intent: string; label: Localized }[]> = {
+const prompts: Record<Stage | 'playground', { intent: string; label: Localized }[]> = {
   1: [
     { intent: 'risks', label: pair('总结核心风险', 'Summarize critical risks') },
     { intent: 'lanes', label: pair('哪些线路受影响？', 'Which lanes are exposed?') },
@@ -39,7 +39,7 @@ const prompts: Record<Stage, { intent: string; label: Localized }[]> = {
     { intent: 'inventory', label: pair('哪些仓库存告急？', 'Which warehouses are at risk?') },
     { intent: 'run', label: pair('重新运行推演', 'Re-run the simulation') },
   ],
-  3: [
+  playground: [
     { intent: 'routes', label: pair('对比当前线路方案', 'Compare routes for this lane') },
     { intent: 'nodes', label: pair('试算塞拉莱前置仓', 'Evaluate the Salalah hub') },
     { intent: 'brief', label: pair('总结已采纳方案', 'Summarize adopted decisions') },
@@ -64,15 +64,14 @@ export async function buildCopilotReply(
     label: label[lang],
     action: act,
   })
-  const next = (stage: Stage) =>
-    action(
-      'stage' + stage,
-      pair(
-        stage === 2 ? '打开网络影响评估' : '打开预案模拟及推演',
-        stage === 2 ? 'Open impact simulation' : 'Open Decision Lab',
-      ),
-      { type: 'stage', stage },
-    )
+  const next = (target: Stage | 'playground') =>
+    target === 'playground'
+      ? action('playground', pair('打开预案沙盒', 'Open Playground'), { type: 'playground' })
+      : action(
+          'stage' + target,
+          pair('打开网络影响评估', 'Open impact simulation'),
+          { type: 'stage', stage: target },
+        )
   const run = action('run', pair('重新推演', 'Run simulation'), { type: 'run' })
   const select = action('select', pair('勾选三项核心事件', 'Select three key events'), {
     type: 'events',
@@ -165,12 +164,12 @@ export async function buildCopilotReply(
         `${context.zh} ${impacted.length ? '优先核对 ' + impacted.slice(0, 3).join('、') + '。' : ''}`,
         `${context.en} ${impacted.length ? 'Review ' + impacted.slice(0, 3).join(', ') + ' first.' : ''}`,
       ),
-      actions: [next(2), next(3)],
+      actions: [next(2), next('playground')],
       entities: impacted.slice(0, 3),
     },
     branch: {
       answer: branchSummary,
-      actions: [run, next(3)],
+      actions: [run, next('playground')],
       entities: selected.slice(0, 3).map((event) => event.id),
     },
     run: {
@@ -192,7 +191,7 @@ export async function buildCopilotReply(
               ? `Warehouses to watch: ${atRisk.map((w) => `${w.warehouse.en} (${inventoryLabels[w.level].en})`).join(', ')}.`
               : 'Every warehouse has a healthy inventory level in this branch.',
           ),
-      actions: [next(3)],
+      actions: [next('playground')],
       entities: atRisk.flatMap((w) => (w.inventoryAnchor ? [w.inventoryAnchor] : [])),
     },
     routes: {
@@ -205,7 +204,7 @@ export async function buildCopilotReply(
           : query.modes.length
             ? pair('当前条件下无可用替代线路。', 'No alternative satisfies the current settings.')
             : pair('请先在路径推演中选择运输方式。', 'Select a transport mode in the route lab first.'),
-      actions: adopt ? [adopt, next(3)] : [next(3)],
+      actions: adopt ? [adopt, next('playground')] : [next('playground')],
       entities: [lane],
     },
     nodes: {
@@ -213,7 +212,7 @@ export async function buildCopilotReply(
         `加入${mentionedStrategy.title.zh}后，韧性评分由当前 ${result.afterScore} 变为 ${evaluated.afterScore}，预计 SLA 为 ${evaluated.afterSla}%。`,
         `With ${mentionedStrategy.title.en}, the resilience score moves from ${result.afterScore} to ${evaluated.afterScore} and estimated SLA is ${evaluated.afterSla}%.`,
       ),
-      actions: [node, next(3)],
+      actions: [node, next('playground')],
       entities: [mentionedStrategy.anchor],
     },
     brief: {
@@ -221,7 +220,7 @@ export async function buildCopilotReply(
         `当前包包含 ${Object.keys(state.adoptedRoutes).length} 条采纳线路和 ${state.strategies.length} 项节点策略。仓网韧性评分为 ${result.afterScore}，季度净收益估算 USD ${result.quarterlyNet.toLocaleString('en-US')}。`,
         `The package contains ${Object.keys(state.adoptedRoutes).length} adopted routes and ${state.strategies.length} node strategies. Network resilience is ${result.afterScore}, with an estimated net quarterly benefit of US$${result.quarterlyNet.toLocaleString('en-US')}.`,
       ),
-      actions: [next(3)],
+      actions: [next('playground')],
       entities: [
         ...Object.keys(state.adoptedRoutes),
         ...strategies
@@ -234,7 +233,7 @@ export async function buildCopilotReply(
         `${context.zh} ${branchSummary.zh} 你可以询问具体事件、仓库库存、线路选择或节点策略。`,
         `${context.en} ${branchSummary.en} Try asking about an event, warehouse stock, route choice or node strategy.`,
       ),
-      actions: state.stage === 1 ? [next(2)] : [next(3)],
+      actions: state.stage === 1 ? [next(2)] : [next('playground')],
       entities: [lane],
     },
   }
@@ -254,16 +253,28 @@ export async function buildCopilotReply(
 
 export function CopilotPanel({
   state,
+  atlasOpen = false,
+  playgroundOpen = false,
   close,
   send,
   execute,
 }: {
   state: AppState
+  atlasOpen?: boolean
+  playgroundOpen?: boolean
   close: () => void
   send: (question: string, intent?: string) => void
   execute: (action: CopilotAction) => Promise<boolean>
 }) {
   const t = translator(state.language)
+  const activePromptKey: Stage | 'playground' = playgroundOpen ? 'playground' : state.stage
+  const contextLabel = atlasOpen
+    ? state.language === 'zh'
+      ? '全球航网'
+      : 'Network Atlas'
+    : playgroundOpen
+      ? t('playground')
+      : t(state.stage === 1 ? 'stage1' : 'stage2')
   const [input, setInput] = useState('')
   const [mention, setMention] = useState(false)
   const [completed, setCompleted] = useState<string[]>([])
@@ -317,7 +328,7 @@ export function CopilotPanel({
       <div className="copilot-context">
         <span>{t('context')}</span>
         <div className="chip-row">
-          <Badge tone="violet">{t((['stage1', 'stage2', 'stage3'] as const)[state.stage - 1])}</Badge>
+          <Badge tone="violet">{contextLabel}</Badge>
           <Badge>
             {state.selectedEventIds.length} {t('eventsSelected')}
           </Badge>
@@ -387,7 +398,7 @@ export function CopilotPanel({
         ))}
       </div>
       <div className="copilot-prompts">
-        {prompts[state.stage].map((prompt) => (
+        {prompts[activePromptKey].map((prompt) => (
           <button
             className="chip"
             key={prompt.intent}

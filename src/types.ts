@@ -16,7 +16,7 @@ import type {
 export type Language = 'zh' | 'en'
 export type Localized = Record<Language, string>
 export type Theme = 'light' | 'dark' | 'system'
-export type Stage = 1 | 2 | 3
+export type Stage = 1 | 2
 export type Mode = 'sea' | 'air' | 'rail' | 'road' | 'sea-land' | 'sea-air' | 'local'
 export type Exposure = 'must' | 'main' | 'shared' | 'alt_only'
 export type Channel = 'maritime' | 'policy' | 'weather' | 'market'
@@ -155,6 +155,24 @@ export interface SimulationBranch {
   negotiation?: { conflict: Localized; resolution: Localized }
 }
 export type OasisActionType = 'post' | 'reply' | 'endorse' | 'veto'
+export type AgentToolId = 'route_compare' | 'node_resilience'
+export interface AgentToolCallMetric {
+  label: Localized
+  value: string
+  tone?: 'good' | 'high' | 'critical' | 'plain'
+}
+export interface AgentToolCall {
+  id: string
+  tool: AgentToolId
+  toolName: Localized
+  summary: Localized
+  input:
+    | { kind: 'route_compare'; laneId: string; avoid: string[]; modes: Mode[] }
+    | { kind: 'node_resilience'; strategyIds: string[] }
+  metrics: AgentToolCallMetric[]
+  conclusion: Localized
+  status: 'computed' | 'live' | 'fallback'
+}
 export interface OasisPost {
   id: string
   round: number
@@ -175,6 +193,7 @@ export interface OasisPost {
   sentiment: number
   likes: number
   reposts: number
+  toolCalls?: AgentToolCall[]
 }
 export interface OasisRoundMetric {
   round: number
@@ -199,6 +218,7 @@ export interface NodeStrategy { id: string; anchor: string; title: Localized; de
 export type CopilotAction =
   | { type: 'events'; ids: string[] }
   | { type: 'stage'; stage: Stage }
+  | { type: 'playground'; view?: 'routes' | 'nodes' }
   | { type: 'run' }
   | { type: 'route'; query: RouteQuery; option: string }
   | { type: 'node'; id: string }

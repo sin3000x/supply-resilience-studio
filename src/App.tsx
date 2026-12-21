@@ -64,6 +64,8 @@ export default function App() {
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [atlasOpen, setAtlasOpen] = useState(false)
   const [atlasVisited, setAtlasVisited] = useState(false)
+  const [playgroundOpen, setPlaygroundOpen] = useState(false)
+  const [playgroundVisited, setPlaygroundVisited] = useState(false)
   const latest = useRef(state)
   latest.current = state
   const appliedPersonas = useRef<AgentPersona[]>([])
@@ -116,7 +118,7 @@ export default function App() {
   useEffect(() => {
     main.current?.scrollTo({ top: 0 })
     window.scrollTo(0, 0)
-  }, [state.stage, atlasOpen])
+  }, [state.stage, atlasOpen, playgroundOpen])
   useEffect(() => {
     const controller = new AbortController()
     Promise.all([
@@ -208,8 +210,42 @@ export default function App() {
     )
   const go = (stage: Stage) => {
     setAtlasOpen(false)
+    setPlaygroundOpen(false)
     setVisited((current) => (current.includes(stage) ? current : [...current, stage]))
     patch({ stage })
+  }
+  const togglePlayground = () => {
+    setPlaygroundVisited(true)
+    setAtlasOpen(false)
+    setPlaygroundOpen((open) => !open)
+  }
+  const openPlayground = (opts?: {
+    view?: 'routes' | 'nodes'
+    laneId?: string
+    strategies?: string[]
+    avoid?: string[]
+    routeSelection?: Partial<AppState['routeSelection']>
+  }) => {
+    setPlaygroundVisited(true)
+    setAtlasOpen(false)
+    setPlaygroundOpen(true)
+    if (!opts) return
+    setState((current) => {
+      const nextLaneId = opts.laneId ?? current.laneId
+      const laneChanged = nextLaneId !== current.laneId
+      return {
+        ...current,
+        ...(opts.view ? { decisionView: opts.view } : {}),
+        laneId: nextLaneId,
+        ...(opts.avoid ? { avoidedAnchors: opts.avoid } : {}),
+        ...(opts.strategies ? { strategies: opts.strategies } : {}),
+        routeSelection: opts.routeSelection
+          ? { ...current.routeSelection, ...opts.routeSelection }
+          : laneChanged
+            ? { modes: current.routeSelection.modes, via: [] }
+            : current.routeSelection,
+      }
+    })
   }
   const setTheme = (theme: Theme) => patch({ theme })
   const run = () => {
@@ -230,10 +266,12 @@ export default function App() {
     })
   const toggleAtlas = () => {
     setAtlasVisited(true)
+    setPlaygroundOpen(false)
     setAtlasOpen((open) => !open)
   }
   const openAtlas = () => {
     setAtlasVisited(true)
+    setPlaygroundOpen(false)
     setAtlasOpen(true)
   }
   const setLane = (laneId: string) =>
@@ -304,6 +342,9 @@ export default function App() {
       case 'stage':
         go(action.stage)
         return true
+      case 'playground':
+        openPlayground({ view: action.view })
+        return true
       case 'run':
         return run()
       case 'route': {
@@ -316,17 +357,15 @@ export default function App() {
         )
         if (!option || latest.current.avoidedAnchors !== avoid) return false
         adopt(query, option, true)
-        go(3)
-        patch({
-          decisionView: 'routes',
+        openPlayground({
+          view: 'routes',
           routeSelection: { from: query.from, to: query.to, modes: query.modes, via: query.via },
         })
         return true
       }
       case 'node':
         if (!state.strategies.includes(action.id)) toggleStrategy(action.id)
-        go(3)
-        patch({ decisionView: 'nodes' })
+        openPlayground({ view: 'nodes' })
         return true
     }
   }
@@ -335,38 +374,34 @@ export default function App() {
       <TopBar
         state={state}
         atlasOpen={atlasOpen}
+        playgroundOpen={playgroundOpen}
         toggleAtlas={toggleAtlas}
+        togglePlayground={togglePlayground}
         go={go}
         setTheme={setTheme}
         toggleLanguage={() => patch({ language: state.language === 'zh' ? 'en' : 'zh' })}
         toggleCopilot={() => patch({ copilotOpen: !state.copilotOpen })}
       />
       <main ref={main} className="workspace" aria-label={t('studio')}>
-        <div hidden={state.stage !== 1 || atlasOpen}>
+        <div hidden={state.stage !== 1 || atlasOpen || playgroundOpen}>
           <RiskIntelligenceView
             state={state}
             toggleEvent={toggleEvent}
             openAtlas={openAtlas}
             goNext={() => go(2)}
-            goDecision={() => {
-              go(3)
-              patch({ decisionView: 'routes' })
-            }}
-            openLane={(laneId) => {
-              setLane(laneId)
-              go(3)
-              patch({ decisionView: 'routes' })
-            }}
+            goDecision={() => openPlayground({ view: 'routes' })}
+            openLane={(laneId) => openPlayground({ view: 'routes', laneId })}
             setSources={(sources) => patch({ sources })}
             setWatchlist={(watchlist) => patch({ watchlist })}
           />
         </div>
         {visited.includes(2) && (
-          <div hidden={state.stage !== 2 || atlasOpen}>
+          <div hidden={state.stage !== 2 || atlasOpen || playgroundOpen}>
             <NetworkImpactView
               state={state}
               isManualRun={manualRun !== null}
               go={go}
+              openPlayground={openPlayground}
               toggleEvent={toggleEvent}
               run={run}
               setBranch={(branchId) => patch({ branchId })}
@@ -374,8 +409,8 @@ export default function App() {
             />
           </div>
         )}
-        {visited.includes(3) && (
-          <div hidden={state.stage !== 3 || atlasOpen}>
+        {playgroundVisited && (
+          <div hidden={!playgroundOpen}>
             <DecisionLabView
               state={state}
               setView={(decisionView) => patch({ decisionView })}
@@ -404,22 +439,26 @@ export default function App() {
                 onSaveLanes={commitLanes}
                 avoidedAnchors={state.avoidedAnchors}
                 toggleAvoid={toggleAvoid}
-                openLane={(laneId) => {
-                  setLane(laneId)
-                  go(3)
-                  patch({ decisionView: 'routes' })
-                }}
-                setEndpoint={(end, id) => {
-                  go(3)
-                  setRouteSelection({ [end]: id })
-                  patch({ decisionView: 'routes' })
-                }}
+                openLane={(laneId) => openPlayground({ view: 'routes', laneId })}
+                setEndpoint={(end, id) =>
+                  openPlayground({
+                    view: 'routes',
+                    routeSelection: { ...state.routeSelection, [end]: id },
+                  })
+                }
               />
             </Suspense>
           </div>
         )}
       </main>
-      <CopilotPanel state={state} close={() => patch({ copilotOpen: false })} send={send} execute={execute} />
+      <CopilotPanel
+        state={state}
+        atlasOpen={atlasOpen}
+        playgroundOpen={playgroundOpen}
+        close={() => patch({ copilotOpen: false })}
+        send={send}
+        execute={execute}
+      />
     </div>
   )
 }

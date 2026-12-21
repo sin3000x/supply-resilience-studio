@@ -1,7 +1,7 @@
 import type { Language, Localized } from './types'
 export const pair = (zh: string, en: string): Localized => ({zh, en})
 const copy = {
-  studio: ['供应链韧性推演中枢','Supply Resilience Studio'], stage1: ['风险感知','Risk Intelligence'], stage2: ['网络影响评估','Network Impact'], stage3: ['预案模拟及推演','Decision Lab'],
+  studio: ['供应链韧性推演中枢','Supply Resilience Studio'], stage1: ['风险感知','Risk Intelligence'], stage2: ['网络影响评估','Network Impact'], stage3: ['预案模拟沙盒','Contingency Playground'], playground: ['预案沙盒','Playground'], playgroundSubtitle: ['独立交互式算法沙盒，供业务自由试算绕行路径与仓网预案；影响评估中的智能体同样调用此处底层算法作为 Tool。','Interactive algorithm sandbox for route & warehouse what-if experiments; the same engines power Impact Assessment agent tools.'],
   eventsSelected: ['事件已选','selected'], adopted: ['方案已采纳','adopted'], select: ['选择','Select'], deselect: ['取消选择','Deselect'],
   light: ['浅色','Light'], dark: ['深色','Dark'], system: ['跟随系统','System'], theme: ['切换主题','Change theme'], language: ['切换语言','Change language'],
   live: ['风险监测','RISK MONITOR'], scenario: ['中东非供应链风险态势','MEA Supply Chain Risk Overview'], scenarioDescription: ['聚焦中东与非洲航运及航空走廊，聚合多源风险信号并映射受影响线路与传导链。','Aggregate Middle East & Africa risk signals, map exposed lanes, and trace propagation.'],

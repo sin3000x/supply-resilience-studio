@@ -1,9 +1,9 @@
 import {
   Activity,
   ArrowRight,
+  FlaskConical,
   GitFork,
   Moon,
-  Network,
   Sparkles,
   Sun,
   Monitor,
@@ -16,12 +16,13 @@ import type { AppState, Stage, Theme } from '../types'
 const stages = [
   { id: 1, key: 'stage1', Icon: Activity },
   { id: 2, key: 'stage2', Icon: GitFork },
-  { id: 3, key: 'stage3', Icon: Network },
 ] as const
 export function TopBar({
   state,
   atlasOpen,
+  playgroundOpen,
   toggleAtlas,
+  togglePlayground,
   go,
   setTheme,
   toggleLanguage,
@@ -29,7 +30,9 @@ export function TopBar({
 }: {
   state: AppState
   atlasOpen: boolean
+  playgroundOpen: boolean
   toggleAtlas: () => void
+  togglePlayground: () => void
   go: (stage: Stage) => void
   setTheme: (theme: Theme) => void
   toggleLanguage: () => void
@@ -38,14 +41,10 @@ export function TopBar({
   const t = translator(state.language)
   const adoptedCount = Object.keys(state.adoptedRoutes).length
   const strategyCount = state.strategies.length
-  const stage3Summary =
-    state.language === 'zh'
-      ? `${adoptedCount} 采纳 · ${strategyCount} 试算`
-      : `${adoptedCount} adopted · ${strategyCount} what-if`
+  const playgroundCount = adoptedCount + strategyCount
   const counts = [
     `${state.selectedEventIds.length} ${t('eventsSelected')}`,
     `${state.runProgress ?? state.simulation?.rounds.length ?? 0}/3 ${t('rounds')}`,
-    stage3Summary,
   ]
   const ThemeIcon = state.theme === 'dark' ? Moon : state.theme === 'light' ? Sun : Monitor
   return (
@@ -83,8 +82,8 @@ export function TopBar({
         {stages.map(({ id, key, Icon }, index) => (
           <div className="step-wrap" key={id}>
             <button
-              className={`step ${!atlasOpen && state.stage === id ? 'current' : ''}`}
-              aria-current={!atlasOpen && state.stage === id ? 'step' : undefined}
+              className={`step ${!atlasOpen && !playgroundOpen && state.stage === id ? 'current' : ''}`}
+              aria-current={!atlasOpen && !playgroundOpen && state.stage === id ? 'step' : undefined}
               onClick={() => go(id)}
             >
               <Icon size={15} />
@@ -93,9 +92,29 @@ export function TopBar({
                 <small>{counts[index]}</small>
               </span>
             </button>
-            {id !== 3 && <ArrowRight className="step-arrow" size={12} />}
+            {id === 1 && <ArrowRight className="step-arrow" size={12} />}
           </div>
         ))}
+        <span className="nav-divider" aria-hidden="true" />
+        <button
+          className={`step step-playground ${playgroundOpen ? 'current' : ''}`}
+          aria-current={playgroundOpen ? 'page' : undefined}
+          onClick={togglePlayground}
+        >
+          <FlaskConical size={15} />
+          <span>
+            <strong>{t('playground')}</strong>
+            <small>
+              {playgroundCount > 0
+                ? state.language === 'zh'
+                  ? `${adoptedCount} 采纳 · ${strategyCount} 试算`
+                  : `${adoptedCount} adopted · ${strategyCount} what-if`
+                : state.language === 'zh'
+                  ? '独立算法沙盒'
+                  : 'Algorithm sandbox'}
+            </small>
+          </span>
+        </button>
       </nav>
       <div className="top-controls">
         <button

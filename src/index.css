@@ -117,6 +117,9 @@ small{font-size:13px}
 .step.current,.step:hover{background:var(--primary-tint);border-color:color-mix(in srgb,var(--primary) 25%,var(--border));color:var(--primary-text)}
 .step.current strong{color:var(--primary-text)}
 .step-arrow{color:var(--muted);opacity:.7}
+.nav-divider{width:1px;height:28px;background:var(--border-strong);margin-inline:6px;flex:none;opacity:.8}
+.step-playground.current,.step-playground:hover{background:var(--violet-tint);border-color:color-mix(in srgb,var(--violet) 28%,var(--border));color:var(--violet)}
+.step-playground.current strong{color:var(--violet)}
 .top-controls{justify-self:end;display:flex;align-items:center;gap:8px}
 .top-controls .button{min-height:36px;padding:6px 12px;font-size:13px}
 .language-button{white-space:nowrap}
@@ -418,6 +421,20 @@ small{font-size:13px}
 .oasis-stance-bar .stance-observer{background:var(--muted)}
 .oasis-consensus{display:flex;align-items:flex-start;gap:10px;padding-top:8px;border-top:1px solid var(--border)}
 .oasis-consensus p{font-size:13px;line-height:1.45;color:var(--secondary)}
+.oasis-tools-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid var(--border)}
+.oasis-tools-label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text)}
+.oasis-tool-card{padding:11px 13px;border-radius:8px;border:1px solid color-mix(in srgb,var(--primary) 24%,var(--border));background:var(--elevated);display:grid;gap:8px}
+.oasis-tool-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.oasis-tool-title{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.oasis-tool-title svg{color:var(--primary-text);flex:none}
+.oasis-tool-title strong{font-size:13px;color:var(--text)}
+.oasis-tool-title small{font-size:12px;color:var(--muted)}
+.oasis-tool-metrics{display:flex;flex-wrap:wrap;gap:8px}
+.oasis-tool-metric{padding:5px 9px;border-radius:6px;border:1px solid var(--border);background:var(--surface);display:grid;gap:1px;min-width:92px}
+.oasis-tool-metric small{font-size:11.5px;color:var(--muted)}
+.oasis-tool-metric strong{font-size:13px;color:var(--tone,var(--text))}
+.oasis-tool-conclusion{font-size:12.5px;line-height:1.45;color:var(--secondary)}
+.oasis-tool-footer{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:14px}
 .oasis-interview{padding:12px 15px;display:grid;gap:9px}
 .oasis-interview-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 .oasis-interview-head strong{display:inline-flex;align-items:center;gap:6px;font-size:14px}

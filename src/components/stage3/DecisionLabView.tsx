@@ -229,7 +229,11 @@ export function DecisionLabView({
     <div className="stage-view">
       <div className="page-heading">
         <div>
-          <h1>{t('stage3')}</h1>
+          <div className="chip-row">
+            <h1>{t('stage3')}</h1>
+            <Badge tone="violet">{t('playground')}</Badge>
+          </div>
+          <p className="muted" style={{ marginTop: 4 }}>{t('playgroundSubtitle')}</p>
         </div>
         <button className="button" onClick={() => setBriefOpen(true)}>
           <FileText size={15} />

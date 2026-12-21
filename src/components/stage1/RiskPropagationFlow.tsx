@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Box,
   Clock,
+  FlaskConical,
   GitFork,
   Layers,
   Network,
@@ -550,13 +551,13 @@ export function RiskPropagationFlow({
 
           <div className="propagation-footer">
             <div className="propagation-footer-actions">
-              <button type="button" className="button" onClick={onOpenSimulation}>
-                <GitFork size={14} />
-                {p('多轮博弈推演与人设', 'Multi-round simulation')[lang]}
+              <button type="button" className="button" onClick={onOpenDecisionLab}>
+                <FlaskConical size={14} />
+                {p('在预案沙盒中试算', 'Try in Playground')[lang]}
               </button>
-              <button type="button" className="button primary" onClick={onOpenDecisionLab}>
-                <Route size={14} />
-                {p('直接制定绕行与仓网预案', 'Open Decision Lab')[lang]}
+              <button type="button" className="button primary" onClick={onOpenSimulation}>
+                <GitFork size={14} />
+                {p('进入网络影响评估', 'Run network impact')[lang]}
                 <ArrowRight size={14} />
               </button>
             </div>

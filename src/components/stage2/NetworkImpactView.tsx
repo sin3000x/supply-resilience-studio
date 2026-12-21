@@ -1,19 +1,20 @@
 import { useState } from 'react'
 import {
-  ArrowRight, Bot, Box, Clock, FileText, Heart, MapPin,
-  MessageSquare, Network, Play, Printer, Repeat2, Route, Send, Settings2,
-  TrendingUp, X,
+  ArrowRight, Bot, Box, Clock, FileText, FlaskConical, Heart, MapPin,
+  MessageSquare, Network, Play, Printer, RefreshCw, Repeat2, Route, Send, Settings2,
+  TrendingUp, Wrench, X,
 } from 'lucide-react'
 import { laneLabel, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
 import { mirofishSimulationService } from '../../services/mirofishSimulationService'
+import { runLiveRouteCompareTool } from '../../services/agentToolsService'
 import {
   activeBranch, entityTypeLabels, formatDelay, inventoryLabels,
   likelihoodLabels, pressureLabels, simulationTracks, stanceLabels,
 } from '../../services/simulationContext'
 import { pair as p, translator } from '../../i18n'
 import type {
-  AgentPersona, AgentStance, AppState, EntityType, Localized,
+  AgentPersona, AgentStance, AgentToolCall, AppState, EntityType, Localized,
   OasisActionType, OasisPost, Stage,
 } from '../../types'
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
@@ -54,8 +55,10 @@ const labels = {
 }
 type PersonaEdit = Partial<Pick<AgentPersona, 'stance' | 'enabled'>>
 
-export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent, run, setBranch, updatePersona }: {
-  state: AppState; isManualRun?: boolean; go: (stage: Stage) => void; toggleEvent: (id: string) => void; run: () => void;
+type PlaygroundOpts = { view?: 'routes' | 'nodes'; laneId?: string; strategies?: string[]; avoid?: string[] }
+
+export function NetworkImpactView({ state, isManualRun = false, go, openPlayground, toggleEvent, run, setBranch, updatePersona }: {
+  state: AppState; isManualRun?: boolean; go: (stage: Stage) => void; openPlayground: (opts?: PlaygroundOpts) => void; toggleEvent: (id: string) => void; run: () => void;
   setBranch: (id: string) => void; updatePersona: (id: string, patch: PersonaEdit) => void
 }) {
   const t = translator(state.language)
@@ -76,7 +79,10 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
   const [interviewAgentId, setInterviewAgentId] = useState<string>('')
   const [interviewQuestion, setInterviewQuestion] = useState<string>('')
   const [interviewAnswer, setInterviewAnswer] = useState<Localized | null>(null)
+  const [interviewToolCall, setInterviewToolCall] = useState<AgentToolCall | null>(null)
   const [interviewBusy, setInterviewBusy] = useState(false)
+  const [liveTools, setLiveTools] = useState<Record<string, AgentToolCall>>({})
+  const [runningToolId, setRunningToolId] = useState<string | null>(null)
 
   const branch = activeBranch(state.simulation, state.branchId)
   const rounds = state.simulation?.rounds ?? []
@@ -133,12 +139,39 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
     setInterviewOpen(true)
     setInterviewAgentId(agentId)
     setInterviewQuestion(q)
+    setInterviewToolCall(null)
     setInterviewBusy(true)
     try {
       const res = await mirofishSimulationService.interrogateAgent(state.simulation?.sessionId ?? 'demo', agentId, q)
       setInterviewAnswer(res.answer)
+      setInterviewToolCall(res.toolCall ?? null)
     } finally {
       setInterviewBusy(false)
+    }
+  }
+
+  const verifyRouteTool = async (toolCall: AgentToolCall) => {
+    if (toolCall.input.kind !== 'route_compare') return
+    setRunningToolId(toolCall.id)
+    try {
+      const updated = await runLiveRouteCompareTool(
+        toolCall.input.laneId,
+        toolCall.input.avoid,
+        state.lanes,
+        branch,
+        toolCall.id,
+      )
+      setLiveTools(current => ({ ...current, [toolCall.id]: updated }))
+    } finally {
+      setRunningToolId(current => (current === toolCall.id ? null : current))
+    }
+  }
+
+  const openToolInPlayground = (toolCall: AgentToolCall) => {
+    if (toolCall.input.kind === 'route_compare') {
+      openPlayground({ view: 'routes', laneId: toolCall.input.laneId, avoid: toolCall.input.avoid })
+    } else {
+      openPlayground({ view: 'nodes', strategies: toolCall.input.strategyIds })
     }
   }
 
@@ -305,6 +338,16 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
                 )
               })}
             </div>
+            <div className="oasis-tools-bar">
+              <div className="chip-row">
+                <strong className="oasis-tools-label"><Wrench size={14} />{p('Agent 算法工具', 'Agent Tools')[lang]}</strong>
+                <Badge tone="plain"><span className="code">route_compare</span> · {p('多式联运路径算法', 'Route Compare')[lang]}</Badge>
+                <Badge tone="plain"><span className="code">node_resilience</span> · {p('仓网韧性试算算法', 'Node Resilience')[lang]}</Badge>
+              </div>
+              <button className="text-button" onClick={() => openPlayground()}>
+                <FlaskConical size={13} />{p('打开预案沙盒', 'Open Playground')[lang]}
+              </button>
+            </div>
             <div className="oasis-consensus">
               <Badge tone="good">{labels.settlement[lang]}</Badge>
               <p>{oasis.consensus[lang]}</p>
@@ -331,6 +374,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
                   p('你的战略红线和否决条件是什么？', 'What are your red lines and veto conditions?'),
                   p('当前情景下你建议执行什么预案动作？', 'What action do you recommend under this scenario?'),
                   p('总结你在本轮博弈中的立场依据。', 'Summarize your stance and evidence basis.'),
+                  p('调用算法测算绕行路径与仓网预案 ROI', 'Run routing & warehouse ROI tools for this scenario'),
                 ].map(preset => (
                   <button key={preset.en} className="chip" onClick={() => void askAgent(activeInterviewId, preset[lang])}>
                     {preset[lang]}
@@ -349,6 +393,15 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
                 </button>
               </form>
               {interviewAnswer && <div className="oasis-interview-answer">{interviewAnswer[lang]}</div>}
+              {interviewToolCall && (
+                <AgentToolCallCard
+                  toolCall={liveTools[interviewToolCall.id] ?? interviewToolCall}
+                  lang={lang}
+                  verifying={runningToolId === interviewToolCall.id}
+                  onVerify={() => void verifyRouteTool(interviewToolCall)}
+                  onOpenPlayground={() => openToolInPlayground(interviewToolCall)}
+                />
+              )}
             </div>
           )}
 
@@ -377,7 +430,20 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
           </div>
 
           <div className="oasis-feed">
-            {filteredPosts.map(post => <OasisPostCard key={post.id} post={post} lang={lang} replyToRole={post.replyToUserName ? roleByUserName.get(post.replyToUserName)?.[lang] : undefined} onInterview={() => void askAgent(post.authorId, p('你的战略红线和否决条件是什么？', 'What are your red lines and veto conditions?')[lang])} onOpenPersona={() => showPersona(post.authorId)} />)}
+            {filteredPosts.map(post => (
+              <OasisPostCard
+                key={post.id}
+                post={post}
+                lang={lang}
+                liveTools={liveTools}
+                runningToolId={runningToolId}
+                onVerifyTool={tc => void verifyRouteTool(tc)}
+                onOpenToolPlayground={openToolInPlayground}
+                replyToRole={post.replyToUserName ? roleByUserName.get(post.replyToUserName)?.[lang] : undefined}
+                onInterview={() => void askAgent(post.authorId, p('你的战略红线和否决条件是什么？', 'What are your red lines and veto conditions?')[lang])}
+                onOpenPersona={() => showPersona(post.authorId)}
+              />
+            ))}
           </div>
         </div> : <p className="surface simulation-message" role="status">{resultMessage}</p>)}
 
@@ -396,8 +462,8 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
             : <p className="muted">{resultMessage}</p>}
         </div>
         <div className="report-footer">
-          <button className="button" disabled={!branch} onClick={() => setOpenReport(true)}><FileText size={15} />{t('fullReport')}</button>
-          <button className="button primary" onClick={() => go(3)} disabled={!eventStrip.length}>{p('进入预案模拟及推演', 'Open Decision Lab')[lang]}<ArrowRight size={15} /></button>
+          <button className="button primary" disabled={!branch} onClick={() => setOpenReport(true)}><FileText size={15} />{t('fullReport')}</button>
+          <button className="button" onClick={() => openPlayground()} disabled={!eventStrip.length}><FlaskConical size={15} />{p('在预案沙盒中试算', 'Try in Playground')[lang]}</button>
         </div>
       </aside>
     </div>
@@ -411,8 +477,16 @@ export function NetworkImpactView({ state, isManualRun = false, go, toggleEvent,
   </div>
 }
 
-function OasisPostCard({ post, lang, replyToRole, onInterview, onOpenPersona }: {
-  post: OasisPost; lang: AppState['language']; replyToRole?: string; onInterview: () => void; onOpenPersona: () => void
+function OasisPostCard({ post, lang, liveTools, runningToolId, onVerifyTool, onOpenToolPlayground, replyToRole, onInterview, onOpenPersona }: {
+  post: OasisPost
+  lang: AppState['language']
+  liveTools: Record<string, AgentToolCall>
+  runningToolId: string | null
+  onVerifyTool: (tc: AgentToolCall) => void
+  onOpenToolPlayground: (tc: AgentToolCall) => void
+  replyToRole?: string
+  onInterview: () => void
+  onOpenPersona: () => void
 }) {
   return (
     <article className={`surface oasis-post action-${post.actionType}`}>
@@ -432,6 +506,19 @@ function OasisPostCard({ post, lang, replyToRole, onInterview, onOpenPersona }: 
         <div className="oasis-reply-pill">↳ {p('回复', 'Replying to')[lang]} {replyToRole ?? post.replyToUserName}</div>
       )}
       <p className="oasis-post-body">{post.content[lang]}</p>
+      {post.toolCalls?.map(tc => {
+        const resolved = liveTools[tc.id] ?? tc
+        return (
+          <AgentToolCallCard
+            key={tc.id}
+            toolCall={resolved}
+            lang={lang}
+            verifying={runningToolId === tc.id}
+            onVerify={() => onVerifyTool(tc)}
+            onOpenPlayground={() => onOpenToolPlayground(tc)}
+          />
+        )
+      })}
       <div className="oasis-post-footer">
         <div className="chip-row">
           {post.evidenceTags.map(tag => <Badge key={tag} tone="guarded"><span className="code">{tag}</span></Badge>)}
@@ -443,6 +530,56 @@ function OasisPostCard({ post, lang, replyToRole, onInterview, onOpenPersona }: 
         </div>
       </div>
     </article>
+  )
+}
+
+const toolStatusMeta = {
+  live: { label: p('实时算路', 'Live router'), tone: 'good' as const },
+  computed: { label: p('算法试算', 'Computed'), tone: 'good' as const },
+  fallback: { label: p('参考估算', 'Baseline est.'), tone: 'guarded' as const },
+}
+
+function AgentToolCallCard({ toolCall, lang, verifying, onVerify, onOpenPlayground }: {
+  toolCall: AgentToolCall
+  lang: AppState['language']
+  verifying: boolean
+  onVerify: () => void
+  onOpenPlayground: () => void
+}) {
+  const status = toolStatusMeta[toolCall.status]
+  const ToolIcon = toolCall.tool === 'route_compare' ? Route : Network
+  return (
+    <div className="oasis-tool-card">
+      <div className="oasis-tool-head">
+        <div className="oasis-tool-title">
+          <ToolIcon size={14} />
+          <strong>{toolCall.toolName[lang]}</strong>
+          <small>{toolCall.summary[lang]}</small>
+        </div>
+        <Badge tone={status.tone}>{status.label[lang]}</Badge>
+      </div>
+      <div className="oasis-tool-metrics">
+        {toolCall.metrics.map(metric => (
+          <div className={`oasis-tool-metric tone-${metric.tone ?? 'plain'}`} key={metric.label.en}>
+            <small>{metric.label[lang]}</small>
+            <strong className="code">{metric.value}</strong>
+          </div>
+        ))}
+      </div>
+      <p className="oasis-tool-conclusion">{toolCall.conclusion[lang]}</p>
+      <div className="oasis-tool-footer">
+        {toolCall.input.kind === 'route_compare' && toolCall.status !== 'live' && (
+          <button className="text-button" disabled={verifying} onClick={onVerify}>
+            <RefreshCw size={13} />
+            {verifying ? p('验算中…', 'Verifying…')[lang] : p('实时验算', 'Verify live')[lang]}
+          </button>
+        )}
+        <button className="text-button" onClick={onOpenPlayground}>
+          <FlaskConical size={13} />
+          {p('在沙盒中打开', 'Open in Playground')[lang]}
+        </button>
+      </div>
+    </div>
   )
 }
 

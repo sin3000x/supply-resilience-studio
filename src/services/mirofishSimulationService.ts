@@ -1,11 +1,16 @@
 import fallbackBundle from '../generated/mirofishBundle.json'
 import { adaptMirofishDataset, type MirofishStudioOverlay } from './mirofishAdapter'
-import { anchors, fir, hormuz, lanes, mandeb, sites, suez } from './scenarioCatalog'
+import { anchors, fir, hormuz, lanes, mandeb, sites, suez, topLanes } from './scenarioCatalog'
+import {
+  buildRouteCompareFallbackTool,
+  runLiveRouteCompareTool,
+  runNodeResilienceTool,
+} from './agentToolsService'
 import type { MirofishEvidenceFile, MirofishGraphFile, MirofishSnapshotFile } from '../types/mirofish'
 import { pair as p } from '../i18n'
 import { createId } from '../id'
 import type {
-  AgentPersona, AgentStance, CostPressure, Likelihood, Localized, OasisActionType, OasisPost,
+  AgentPersona, AgentStance, AgentToolCall, CostPressure, Likelihood, Localized, OasisActionType, OasisPost,
   OasisRoundMetric, OasisSimulationTrace, OntologyGraph, RiskEvent, SimulationBranch,
   SimulationResult, SimulationRound, SimulationTrack, WarehouseImpact,
 } from '../types'
@@ -21,7 +26,7 @@ export interface SimulationRunOptions {
   onProgress?: (completedRounds: number) => void
 }
 
-export interface AgentInterview { answer: Localized }
+export interface AgentInterview { answer: Localized; toolCall?: AgentToolCall }
 export interface MirofishSimulationProvider {
   getOntologyGraph(signal?: AbortSignal): Promise<OntologyGraph>
   getAgentPersonas(signal?: AbortSignal): Promise<AgentPersona[]>
@@ -257,6 +262,19 @@ function buildOasisTrace(
     !request.events.length && '#常规基线巡检',
   ].filter((tag): tag is string => Boolean(tag))
 
+  const avoidAnchors = [...new Set(request.events.flatMap(event => event.avoidance))]
+  const eventLaneIds = request.events.flatMap(event => event.lanes.map(lane => lane.id))
+  const primaryLane =
+    (facts.gulf || facts.air) && eventLaneIds.includes('CNSNZ-AEDXB')
+      ? 'CNSNZ-AEDXB'
+      : facts.redSea && eventLaneIds.includes('CNSNZ-SARUH')
+        ? 'CNSNZ-SARUH'
+        : eventLaneIds[0] ?? topLanes[0]
+  const secondaryLane =
+    primaryLane === 'CNSNZ-AEDXB' ? 'CNSNZ-SARUH' : 'CNSNZ-AEDXB'
+  const r1Branch = rounds[0]?.branches.find(branch => branch.track === 'proactive') ?? rounds[0]?.branches[0]
+  const r2Branch = rounds[1]?.branches.find(branch => branch.track === 'proactive') ?? rounds[1]?.branches[0]
+
   const clampSentiment = (value: number) => Number(Math.max(-1, Math.min(1, value)).toFixed(2))
   const evTags = (persona: AgentPersona) => (persona.resolvedEvidence ?? []).slice(0, 2).map(ev => `[E${ev.index}]`)
   const hourAt = (persona: AgentPersona, idx: number) => {
@@ -275,6 +293,7 @@ function buildOasisTrace(
     sentimentDelta: number,
     replyTo?: OasisPost,
     extraTags: string[] = [],
+    toolCalls?: AgentToolCall[],
   ) => {
     const baseBias = persona.scenarioOverlay?.sentiment_bias ?? STANCE_SENTIMENT[stance]
     const idx = posts.length
@@ -304,6 +323,7 @@ function buildOasisTrace(
       sentiment: clampSentiment(baseBias + sentimentDelta),
       likes: baseLikes + (hashSeed % 9),
       reposts: baseReposts + (hashSeed % 5),
+      ...(toolCalls?.length ? { toolCalls } : {}),
     }
     posts.push(post)
     return post
@@ -345,7 +365,11 @@ function buildOasisTrace(
                     `已收到风险事件广播，正在核对节点库存、清关封签与替代通道可用运力。`,
                     `Received disruption broadcast; verifying node buffers, bonded seals, and alternate corridor capacity.`,
                   )
-      r1Posts.push(pushPost(1, round1.window, persona, 'post', msg, persona.stance, -0.15))
+      const toolCalls =
+        request.events.length && persona.entityId === 'LSP_SEA_MAIN'
+          ? [buildRouteCompareFallbackTool(primaryLane, avoidAnchors, r1Branch, 'r1-route')]
+          : undefined
+      r1Posts.push(pushPost(1, round1.window, persona, 'post', msg, persona.stance, -0.15, undefined, [], toolCalls))
     }
   }
 
@@ -373,6 +397,12 @@ function buildOasisTrace(
       0.15,
       anchorPost,
       ['#海湾直供预案', '#沙特陆路直供'],
+      request.events.length
+        ? [
+            buildRouteCompareFallbackTool(secondaryLane, avoidAnchors, r2Branch, 'r2-route'),
+            runNodeResilienceTool(['fujairah', 'salalah'], r2Branch, 'r2-node'),
+          ]
+        : undefined,
     )
     r2Posts.push(coordProposal)
 
@@ -402,7 +432,11 @@ function buildOasisTrace(
                 `补充约束：${persona.constraints[0].zh} 需按批次核验单证与边境查验时窗。`,
                 `Operational note: ${persona.constraints[0].en} Batch verification of customs filings and border slots required.`,
               )
-      r2Posts.push(pushPost(2, round2.window, persona, action, msg, persona.stance, action === 'endorse' ? 0.2 : -0.1, coordProposal))
+      const toolCalls =
+        request.events.length && (persona.entityId === 'WH_GCC_OMN' || persona.entityId === 'WH_UAE_DXB')
+          ? [runNodeResilienceTool(['salalah'], r2Branch, 'r2-wh-node')]
+          : undefined
+      r2Posts.push(pushPost(2, round2.window, persona, action, msg, persona.stance, action === 'endorse' ? 0.2 : -0.1, coordProposal, [], toolCalls))
     }
   }
 
@@ -558,6 +592,26 @@ export class DemoMirofishProvider implements MirofishSimulationProvider {
     const evZh = topEvidence ? `（参考 [E${topEvidence.index}] ${topEvidence.item.title}）` : ''
     const evEn = topEvidence ? ` (citing [E${topEvidence.index}] ${topEvidence.item.title})` : ''
 
+    if (/路径|路线|绕行|改靠|运价|时效|航线|route|detour|lane|cost/.test(q)) {
+      const toolCall = await runLiveRouteCompareTool('CNSNZ-AEDXB', [hormuz, mandeb], lanes)
+      return {
+        answer: p(
+          `[${persona.role.zh}] 已调用多式联运路径对比算法：${toolCall.conclusion.zh}${evZh}`,
+          `[${persona.role.en}] Executed multimodal route comparison tool: ${toolCall.conclusion.en}${evEn}`,
+        ),
+        toolCall,
+      }
+    }
+    if (/预案|方案|仓|库存|节点|塞拉莱|富查伊拉|roi|sla|hub|warehouse|plan|action|strategy/.test(q)) {
+      const toolCall = runNodeResilienceTool(['fujairah', 'salalah'])
+      return {
+        answer: p(
+          `[${persona.role.zh}] 已调用仓网韧性试算算法评估「富查伊拉 + 塞拉莱」预案：${toolCall.conclusion.zh}${evZh}`,
+          `[${persona.role.en}] Executed node resilience estimator for Fujairah + Salalah: ${toolCall.conclusion.en}${evEn}`,
+        ),
+        toolCall,
+      }
+    }
     if (/红线|底线|风险|red|risk|veto|block/.test(q)) {
       return {
         answer: p(
