@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(({ mode }) => {
   const { MULTIMODAL_ROUTER_URL } = loadEnv(mode, process.cwd(), 'MULTIMODAL_ROUTER_')
   const proxy = {
-    '^/api/router/v1/(?:nodes|routes/compare)(?:\\?|$)': {
+    '^/api/router/v1/(?:nodes|routes/compare|model/params)(?:\\?|$)': {
       target: MULTIMODAL_ROUTER_URL || 'http://127.0.0.1:4180',
       changeOrigin: true,
       rewrite: (path: string) => path.replace(/^\/api\/router/, ''),

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { anchors, computeResilience, strategies, warehouses } from '../../services/scenarioCatalog'
 import { formatWindowLabel } from '../../services/riskIntelligenceService'
-import { multimodalDataService, useMapResource } from '../../services/multimodalDataService'
+import { multimodalDataService, useMapResource, useRouteParamOverrides } from '../../services/multimodalDataService'
 import { activeBranch } from '../../services/simulationContext'
 import { nodeScenarioBaseline } from '../../services/nodeScenarioBaseline'
 import { decisionSignature, routeTitle } from '../../services/routeDecisions'
@@ -80,6 +80,7 @@ export function DecisionLabView({
         'Planning uses the midpoint of the delay range. Days of stock use baseline stock, safety stock +2 days for warnings, and safety stock for redlines.',
       )
     : pair('当前使用常态库存与时效基线。', 'Planning uses normal stock and no disruption delay.')
+  const overrides = useRouteParamOverrides()
   const entries = useMemo(() => Object.entries(state.adoptedRoutes), [state.adoptedRoutes])
   const avoid = state.avoidedAnchors
   const loadChecks = useMemo(
@@ -100,7 +101,7 @@ export function DecisionLabView({
               ),
             )
         : undefined,
-    [entries, avoid],
+    [entries, avoid, overrides],
   )
   const checks = useMapResource(loadChecks)
   const allAdopted = entries.map(([lane, decision]) => ({

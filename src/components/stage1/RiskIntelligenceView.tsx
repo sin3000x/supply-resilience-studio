@@ -25,7 +25,7 @@ import { createId } from '../../id'
 import type { AppState, Channel, Coordinates, NewsSource, ReferenceLane, RiskEvent, SourceCategory, WatchlistKeyword } from '../../types'
 import { Badge, Modal, Tabs, Toggle } from '../ui'
 import { MultimodalMapCanvas, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
-import { multimodalDataService, nodeName, useMapResource } from '../../services/multimodalDataService'
+import { multimodalDataService, nodeName, useMapResource, useRouteParamOverrides } from '../../services/multimodalDataService'
 import { anchorGraphNode, loadRiskLaneRoutes, routeRoleLabel } from '../../services/laneRoutes'
 import { formatDeltaDays } from '../../map/compare-model'
 import { modeTitle } from '../../map/mode-labels'
@@ -83,12 +83,13 @@ export function RiskIntelligenceView({
   }, [layersOpen])
   const { loaded, errors } = useGraphLayers(enabledLayers)
   const graph = useMapResource(multimodalDataService.nodes)
+  const overrides = useRouteParamOverrides()
   const contextLoader = useMemo(() => {
     if (!graph?.data) return undefined
     const byId = new Map(state.lanes.map(lane => [lane.id, lane]))
     const contextLanes = topLanes.slice(0, 5).flatMap(id => byId.get(id) ?? [])
     return () => loadRiskLaneRoutes(contextLanes, graph.data!, state.avoidedAnchors)
-  }, [graph?.data, state.lanes, state.avoidedAnchors])
+  }, [graph?.data, state.lanes, state.avoidedAnchors, overrides])
   const context = useMapResource(contextLoader, { keepPreviousData: true })
   const timelineDates = deriveTimelineDates(feedWindow)
   const [channel, setChannel] = useState<'all' | Channel>('all')

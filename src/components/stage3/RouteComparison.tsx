@@ -1,3 +1,4 @@
+import { RouteCalculation } from './RouteCalculation'
 import { useState } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react'
 import {
@@ -69,6 +70,7 @@ export function RouteComparison({
         <small>
           {formatKm(route.metrics.distanceKm)} · {route.metrics.costIndex.toFixed(2)}
         </small>
+        <RouteCalculation route={route} />
       </>
     ) : (
       '—'
@@ -117,7 +119,7 @@ export function RouteComparison({
                     <th>{zh ? '绕行' : 'Detour'}</th>
                     <th
                       title={
-                        zh ? '成本指以基准海运=1.00的相对倍率' : 'Cost relative to baseline ocean (1.00)'
+                        zh ? '成本变化为绕行与基线的成本指数之比' : 'Cost relative to baseline ocean (1.00)'
                       }
                     >
                       {zh ? '变化 · 时效 / 里程 / 成本指数' : 'Change · time / distance / cost index'}

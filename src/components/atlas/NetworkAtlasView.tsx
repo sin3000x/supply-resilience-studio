@@ -16,7 +16,7 @@ import {
 import { laneModes } from '../../services/laneCatalogService'
 import { exportLaneCatalog, saveLanes } from '../../services/laneCatalogStorage'
 import { modeTitle } from '../../map/mode-labels'
-import { multimodalDataService, nodeName, useMapResource } from '../../services/multimodalDataService'
+import { multimodalDataService, nodeName, useMapResource, useRouteParamOverrides } from '../../services/multimodalDataService'
 import { type GraphLayer, type GraphLink, type GraphNode } from '../../map/types'
 import type { Coordinates, Language, Mode, ReferenceLane, RouteRole } from '../../types'
 import { Badge } from '../ui'
@@ -335,6 +335,7 @@ export function NetworkAtlasView({
       }),
     [working, ids, mapOrigin, mapMode, mapRole],
   )
+  const overrides = useRouteParamOverrides()
   const loadOverview = useMemo(() => {
     if (!catalog?.data || !showLanes || hasEditor || !overviewLanes.length) return undefined
     return async () => {
@@ -348,7 +349,7 @@ export function NetworkAtlasView({
         routerUnavailable: results.some((result) => result.status === 'rejected'),
       }
     }
-  }, [catalog?.data, showLanes, overviewLanes, ids, mapMode, mapRole, hasEditor])
+  }, [catalog?.data, showLanes, overviewLanes, ids, mapMode, mapRole, hasEditor, overrides])
   const overview = useMapResource(loadOverview)
   const schematics = useMemo(
     () =>

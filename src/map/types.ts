@@ -82,12 +82,56 @@ export interface Leg {
   detouredAround?: string[]
   detourEstimated?: boolean
 }
+export type RouteParamOverrides = Readonly<Record<string, number>>
+export type RouteParam = {
+  key: string
+  group: string
+  label: string
+  unit: string
+  default: number
+  description: string
+} & ({ adjustable: true; min: number; max: number } | { adjustable: false })
+
+export interface RouteModelParams {
+  modelVersion: string
+  costUnit: string
+  formulas: { id: string; label: string; days: string; cost: string }[]
+  groups: {
+    id: string
+    section: 'cost'
+    label: string
+    description: string
+    params: RouteParam[]
+  }[]
+}
+
+export interface CalculationItem {
+  label: string
+  expr: string
+  value: number
+  params: string[]
+}
+
+export interface RouteBreakdown {
+  legs: {
+    from: string
+    to: string
+    mode: RouteMode
+    kind: string
+    distanceKm: number
+    days: CalculationItem[]
+    cost: CalculationItem[]
+    subtotal: { distanceKm: number; transitDays: number; costIndex: number }
+  }[]
+  roundingDays?: number
+}
+
 export interface Waypoint extends GraphNode { role?: string }
 export interface Route<M extends RouteMode = Mode> {
   routeId: string
   mode: M
   modeLabel?: string
-  metrics: { distanceKm: number; transitDays: number; costIndex: number; transferCount?: number; reliabilityScore?: number }
+  metrics: { distanceKm: number; transitDays: number; costIndex: number; transferCount?: number; breakdown?: RouteBreakdown }
   nodeSequence: string[]
   legs: Leg[]
   waypoints: Waypoint[]
@@ -97,7 +141,7 @@ export interface Route<M extends RouteMode = Mode> {
   viaHub?: NamedNode
   detouredAround?: string[]
   segments?: { mode: Mode }[]
-  transfers?: { at: string; fromMode: Mode; toMode: Mode; dwellDays: number; costIndex: number; reliabilityDrop: number }[]
+  transfers?: { at: string; fromMode: Mode; toMode: Mode; dwellDays: number; costIndex: number }[]
   deltaDays?: number | null
   costMultiplier?: number | null
   modeled?: boolean

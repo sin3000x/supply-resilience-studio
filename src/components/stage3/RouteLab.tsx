@@ -1,3 +1,5 @@
+import { RouteParameters } from './RouteParameters'
+import { RouteCalculation } from './RouteCalculation'
 import { useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -17,6 +19,7 @@ import {
   nodeIdMap,
   nodeName,
   useMapResource,
+  useRouteParamOverrides,
 } from '../../services/multimodalDataService'
 import {
   currentRouteQuery,
@@ -73,8 +76,9 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
     () => currentRouteQuery(state),
     [state.lanes, state.laneId, state.routeSelection, state.avoidedAnchors],
   )
+  const overrides = useRouteParamOverrides()
   const [attempt, setAttempt] = useState(0)
-  const fetchComparison = useMemo(() => () => multimodalDataService.compare(query), [query, attempt])
+  const fetchComparison = useMemo(() => () => multimodalDataService.compare(query), [query, attempt, overrides])
   const comparison = useMapResource(
     query.from && query.to && query.modes.length ? fetchComparison : undefined,
   )
@@ -372,6 +376,10 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
                 <small>{planLabel(query, language, state.lanes)}</small>
               </div>
             </div>
+            {model && Object.keys(overrides).length > 0 && (
+              <Badge tone="guarded">已使用自定义参数（{Object.keys(overrides).length} 项）</Badge>
+            )}
+            <RouteParameters />
           </div>
           <MultimodalMapCanvas
             language={language}
@@ -576,7 +584,7 @@ function SelectedRouteCard({
           {route.showDelta && <small>{formatDeltaDays(route.deltaDays, language)}</small>}
         </div>
         <div
-          title={zh ? '以基准海运为 1.00 的相对综合成本指数' : 'Relative cost index (baseline ocean = 1.00)'}
+          title={zh ? '成本指数为相对值，仅用于方案之间横向比较' : 'Relative cost index (baseline ocean = 1.00)'}
         >
           <small>{zh ? '成本指数' : 'Cost index'}</small>
           <strong>{cost}</strong>
@@ -634,6 +642,7 @@ function SelectedRouteCard({
           </ol>
         </div>
       )}
+      <RouteCalculation route={route} />
       {adopt && (
         <button
           className={`button ${adopted ? 'adopted' : 'primary'}`}

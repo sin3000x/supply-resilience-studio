@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Language } from '../types'
-import type { CompareData, GraphLayer, GraphLayers, GraphNode, NamedNode, RouteQuery, WorldGeometry } from '../map/types'
+import type { CompareData, GraphLayer, GraphLayers, GraphNode, NamedNode, RouteModelParams, RouteParamOverrides, RouteQuery, WorldGeometry } from '../map/types'
 
 export interface MultimodalProvider {
   world(): Promise<WorldGeometry>
   nodes(): Promise<GraphNode[]>
   searchNodes(query: string, options: NodeSearchOptions, signal: AbortSignal): Promise<GraphNode[]>
   layer<K extends GraphLayer>(layer: K): Promise<GraphLayers[K]>
+  params(): Promise<RouteModelParams>
   compare(query: RouteQuery): Promise<CompareData>
 }
 
@@ -48,6 +49,46 @@ export function nodeIdMap(nodes: GraphNode[]) {
 const routerBase = (import.meta.env.VITE_MULTIMODAL_ROUTER_BASE_URL || '/api/router').replace(/\/+$/, '')
 const pendingComparisons = new Map<string, Promise<CompareData>>()
 
+const storageKey = 'resilflow.routeParams.v2'
+const listeners = new Set<() => void>()
+
+function readOverrides(): RouteParamOverrides {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
+    if (saved && typeof saved === 'object' && !Array.isArray(saved) && Object.values(saved).every(Number.isFinite)) {
+      return saved
+    }
+  } catch {
+    // Storage may be unavailable or contain invalid JSON.
+  }
+  return {}
+}
+
+let overrides = readOverrides()
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function useRouteParamOverrides() {
+  return useSyncExternalStore(subscribe, () => overrides)
+}
+
+export function setRouteParamOverrides(next: RouteParamOverrides) {
+  const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b)))
+  const serialized = JSON.stringify(sorted)
+  if (serialized === JSON.stringify(overrides)) return
+  overrides = sorted
+  try {
+    if (Object.keys(sorted).length) localStorage.setItem(storageKey, serialized)
+    else localStorage.removeItem(storageKey)
+  } catch {
+    // Keep in-memory changes usable when storage is disabled.
+  }
+  listeners.forEach(listener => listener())
+}
+
 interface NodeSearchOptions {
   endpoint?: boolean
   type?: string
@@ -76,9 +117,11 @@ export const multimodalDataService: MultimodalProvider = {
     const { nodes } = await routerJson<{ nodes: GraphNode[] }>(`/v1/nodes?${params}`, { signal })
     return nodes
   },
+  params: () => routerJson<RouteModelParams>('/v1/model/params', {}),
   compare({ from, to, modes, avoid, via }) {
     if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
-    const body = JSON.stringify({ from, to, modes, avoid, via, maxRoutes: 12, includeGeometry: true })
+    const params = Object.keys(overrides).length ? overrides : undefined
+    const body = JSON.stringify({ from, to, modes, avoid, via, params, maxRoutes: 12, includeGeometry: true })
     const pending = pendingComparisons.get(body)
     if (pending) return pending
     const request = routerJson<CompareData>('/v1/routes/compare', {

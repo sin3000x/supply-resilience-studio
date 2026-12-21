@@ -1,0 +1,32 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { RouteQuery } from '../../map/types'
+import { multimodalDataService, setRouteParamOverrides } from '../multimodalDataService'
+
+const query: RouteQuery = { from: 'CNSNZ', to: 'AEDXB', modes: ['sea'], via: [], avoid: [] }
+
+afterEach(() => {
+  setRouteParamOverrides({})
+  vi.unstubAllGlobals()
+})
+
+it('deduplicates only identical comparisons and omits params after reset', async () => {
+  const bodies: string[] = []
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    bodies.push(String(init.body))
+    return Response.json({})
+  })
+  const original = multimodalDataService.compare(query)
+  const params = { 'mode.sea.speedKmh': 25, 'mode.sea.baseCost': 2 }
+  setRouteParamOverrides(params)
+  const custom = multimodalDataService.compare(query)
+  setRouteParamOverrides({ 'mode.sea.baseCost': 2, 'mode.sea.speedKmh': 25 })
+  expect(multimodalDataService.compare(query)).toBe(custom)
+  expect(custom).not.toBe(original)
+  await Promise.all([original, custom])
+  setRouteParamOverrides({})
+  await multimodalDataService.compare(query)
+  expect(bodies).toHaveLength(3)
+  expect(JSON.parse(bodies[0])).not.toHaveProperty('params')
+  expect(JSON.parse(bodies[1]).params).toEqual(params)
+  expect(bodies[2]).toBe(bodies[0])
+})

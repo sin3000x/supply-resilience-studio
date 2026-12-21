@@ -5,7 +5,7 @@ import { modeTitle } from '../../map/mode-labels'
 import { routingModes, type CompareData, type GraphNode, type Route } from '../../map/types'
 import { laneModes, recomputeAnchorExposure } from '../../services/laneCatalogService'
 import { candidateAnchors, laneEndpoints, laneRouteNodes, routeRoleLabel } from '../../services/laneRoutes'
-import { multimodalDataService, nodeName, useMapResource } from '../../services/multimodalDataService'
+import { multimodalDataService, nodeName, useMapResource, useRouteParamOverrides } from '../../services/multimodalDataService'
 import type { Language, Mode, ReferenceLane, ReferencePath, RouteRole } from '../../types'
 import { Badge } from '../ui'
 import { NodePicker } from './NodePicker'
@@ -14,10 +14,11 @@ type LaneNodes = ReturnType<typeof laneRouteNodes>
 const roles = ['primary', 'alternate'] as const
 
 export function useLaneComparison(from: string | undefined, to: string | undefined, avoid: string[]) {
+  const overrides = useRouteParamOverrides()
   const [attempt, setAttempt] = useState(0)
   const load = useMemo(() => from && to && from !== to
     ? () => multimodalDataService.compare({ from, to, modes: routingModes, avoid, via: [] })
-    : undefined, [from, to, avoid, attempt])
+    : undefined, [from, to, avoid, attempt, overrides])
   const result = useMapResource(load)
   return {
     data: result?.data, failed: Boolean(result?.error), loading: Boolean(load && !result),
