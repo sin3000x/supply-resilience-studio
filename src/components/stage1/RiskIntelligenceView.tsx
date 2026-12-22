@@ -101,6 +101,7 @@ export function RiskIntelligenceView({
   const [query, setQuery] = useState('')
   const [keywordInput, setKeywordInput] = useState('')
   const [activeKeyword, setActiveKeyword] = useState<string | null>(null)
+  const [keywordFilterOnly, setKeywordFilterOnly] = useState(true)
   const [hovered, setHovered] = useState<string | null>(null)
   const [hoveredLane, setHoveredLane] = useState<string | null>(null)
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null)
@@ -111,17 +112,22 @@ export function RiskIntelligenceView({
   const startDate = periodDays === Infinity
     ? timelineDates[0] ?? feedWindow.start
     : timelineDates[Math.max(0, timelineDates.length - periodDays)] ?? feedWindow.start
+  const enabledKeywords = watchlist.filter(item => item.enabled)
+  const enabledEventIds = new Set(enabledKeywords.flatMap(item => item.eventIds))
   const keyword = watchlist.find(item => item.id === activeKeyword && item.enabled)
+  const isKeywordNarrowed = Boolean(keyword) || (keywordFilterOnly && enabledKeywords.length < watchlist.length)
 
-  const filtered = events.filter(event => {
+  const scopedEvents = events.filter(event => {
     const eventDate = eventDateKey(event.date)
     return (
       eventDate <= latestDate &&
       eventDate >= startDate &&
-      (channel === 'all' || event.channel === channel || (channel === 'maritime' && event.channel === 'policy')) &&
-      (!keyword || keyword.eventIds.includes(event.id))
+      (keyword ? keyword.eventIds.includes(event.id) : (!keywordFilterOnly || enabledEventIds.has(event.id)))
     )
   })
+  const filtered = scopedEvents.filter(event =>
+    channel === 'all' || event.channel === channel || (channel === 'maritime' && event.channel === 'policy'),
+  )
 
   const currentIds = filtered.map(event => event.id)
   const enabledSources = new Set(sources.filter(source => source.enabled).map(source => source.name))
@@ -237,6 +243,7 @@ export function RiskIntelligenceView({
     if (!value) return
     const match = watchlist.find(item => Object.values(item.label).some(label => label.toLowerCase() === value.toLowerCase()))
     if (match) {
+      setKeywordFilterOnly(true)
       setActiveKeyword(match.id)
       if (!match.enabled) setWatchlist(watchlist.map(item => item.id === match.id ? { ...item, enabled: true } : item))
     } else {
@@ -246,6 +253,7 @@ export function RiskIntelligenceView({
         .map(item => item.id)
       const id = createId()
       setWatchlist([...watchlist, { id, label: pair(value, value), enabled: true, count: eventIds.length, eventIds }])
+      setKeywordFilterOnly(true)
       setActiveKeyword(id)
     }
     setKeywordInput('')
@@ -274,10 +282,14 @@ export function RiskIntelligenceView({
             {t('rawSignals')}
             <span className="code tnum">{visibleSignals.length}</span>
           </button>
-          <button type="button" className={`button ${activeKeyword ? 'active-filter' : ''}`} onClick={() => setWatchlistOpen(true)}>
+          <button type="button" className={`button ${isKeywordNarrowed ? 'active-filter' : ''}`} onClick={() => setWatchlistOpen(true)}>
             <Hash size={14} />
             {t('watchlist')}
-            {keyword && <span className="utility-tag">{keyword.label[language]}</span>}
+            {keyword
+              ? <span className="utility-tag">{keyword.label[language]}</span>
+              : keywordFilterOnly
+                ? <span className="code tnum">{enabledKeywords.length}/{watchlist.length}</span>
+                : <span className="utility-tag">{t('all')}</span>}
           </button>
           <button type="button" className="button" onClick={() => setSourceOpen(true)}>
             <Settings2 size={14} />
@@ -305,7 +317,7 @@ export function RiskIntelligenceView({
               { id: 'weather', label: 'weather', Icon: Wind },
               { id: 'market', label: 'market', Icon: ChartNoAxesCombined },
             ] as const).map(({ id, label, Icon }) => {
-              const count = events.filter(e => id === 'all' || e.channel === id || (id === 'maritime' && e.channel === 'policy')).length
+              const count = scopedEvents.filter(e => id === 'all' || e.channel === id || (id === 'maritime' && e.channel === 'policy')).length
               return (
                 <button
                   key={id}
@@ -320,7 +332,7 @@ export function RiskIntelligenceView({
                 </button>
               )
             })}
-            {keyword && (
+            {keyword ? (
               <button
                 type="button"
                 className="chip rail-channel-chip active"
@@ -331,7 +343,18 @@ export function RiskIntelligenceView({
                 <span>{keyword.label[language]}</span>
                 <X size={12} />
               </button>
-            )}
+            ) : keywordFilterOnly && enabledKeywords.length < watchlist.length ? (
+              <button
+                type="button"
+                className="chip rail-channel-chip active"
+                onClick={() => setKeywordFilterOnly(false)}
+                title={t('keywordFilterAll')}
+              >
+                <Hash size={12} />
+                <span>{t('watchlist')} {enabledKeywords.length}/{watchlist.length}</span>
+                <X size={12} />
+              </button>
+            ) : null}
           </div>
 
           <div className="rail-event-list">
@@ -550,6 +573,32 @@ export function RiskIntelligenceView({
 
       {watchlistOpen && (
         <Modal title={t('watchlist')} close={() => setWatchlistOpen(false)} t={t}>
+          <p className="muted modal-help">{t('keywordFilterHelp')}</p>
+          <div className="keyword-filter-bar">
+            <div className="keyword-filter-bar-left">
+              <Toggle
+                label={t('keywordFilterEnabled')}
+                checked={keywordFilterOnly}
+                onChange={() => {
+                  setKeywordFilterOnly(prev => !prev)
+                  if (keywordFilterOnly) setActiveKeyword(null)
+                }}
+              />
+              <span>{keywordFilterOnly ? t('keywordFilterEnabled') : t('keywordFilterAll')}</span>
+            </div>
+            <div className="keyword-filter-bar-right">
+              <span className="code tnum">{enabledKeywords.length}/{watchlist.length}</span>
+              {enabledKeywords.length < watchlist.length && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setWatchlist(watchlist.map(entry => ({ ...entry, enabled: true })))}
+                >
+                  {pair('全部启用', 'Enable all')[language]}
+                </button>
+              )}
+            </div>
+          </div>
           <label className="search-field">
             <Search size={14} />
             <input placeholder={t('searchKeywords')} value={query} onChange={event => setQuery(event.target.value)} />
@@ -565,7 +614,9 @@ export function RiskIntelligenceView({
                   <button
                     className="watch-filter"
                     onClick={() => {
-                      setActiveKeyword(activeKeyword === item.id ? null : item.id)
+                      const next = activeKeyword === item.id ? null : item.id
+                      if (next) setKeywordFilterOnly(true)
+                      setActiveKeyword(next)
                       setWatchlistOpen(false)
                     }}
                     disabled={!item.enabled}
