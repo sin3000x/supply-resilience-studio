@@ -29,7 +29,6 @@ export interface GraphNode extends NamedNode {
   airportSize?: string
   routeCount?: number
   landDegree?: number
-  affectedLaneCount?: number
   snapDistanceKm?: number
   roadSnapKm?: number
   marnetVertexId?: number

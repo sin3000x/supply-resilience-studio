@@ -5,11 +5,14 @@ import { fileURLToPath } from 'node:url';
 
 const studio = fileURLToPath(new URL('..', import.meta.url));
 const routerRoot = resolve(process.env.MULTIMODAL_ROUTER_DIR || join(studio, '..', 'multimodal-router'));
-const compiled = resolve(process.env.MULTIMODAL_COMPILED_DIR || join(routerRoot, 'data/compiled'));
+const runtimeCompiled = join(routerRoot, 'var/compiled');
+const baselineCompiled = join(routerRoot, 'data/compiled');
+const explicitCompiled = process.env.MULTIMODAL_COMPILED_DIR ? resolve(process.env.MULTIMODAL_COMPILED_DIR) : null;
+const compiled = explicitCompiled
+  ?? (existsSync(join(runtimeCompiled, 'graph.json')) ? runtimeCompiled : baselineCompiled);
 const output = join(studio, 'public/data');
 const generated = join(studio, 'src/generated');
 const graphFile = join(compiled, 'graph.json');
-const snapshotFile = join(compiled, 'precomputed.json');
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const data = join(studio, 'data');
 const official = join(data, 'official');
@@ -94,7 +97,7 @@ const mirofish = resolveMirofishInputs(studio);
 
 const hash = createHash('sha256');
 for (const bytes of [
-  readFileSync(fileURLToPath(import.meta.url)), readFileSync(graphFile), readFileSync(snapshotFile),
+  readFileSync(fileURLToPath(import.meta.url)), readFileSync(graphFile),
   anchorBytes, regionBytes, countries, siteBytes, laneBytes, customAnchorBytes,
   mirofish.evidenceBytes, mirofish.graphBytes, mirofish.snapshotBytes, mirofish.overlayBytes,
 ]) {
@@ -122,10 +125,6 @@ const sites = JSON.parse(siteBytes);
 const lanes = JSON.parse(laneBytes);
 
 const graph = readJson(graphFile);
-const snapshot = readJson(snapshotFile);
-if (graph.graphVersion !== snapshot.graphVersion) {
-  throw new Error(`Graph ${graph.graphVersion} and snapshot ${snapshot.graphVersion} differ in ${compiled}`);
-}
 const files = [];
 function writeAsset(file, value) {
   const target = join(output, file);
@@ -223,7 +222,7 @@ writeAsset('graph/nodes.json', {
     return { id, refId, refIds, legacyIds, type, code, codeStandard, functions, name_zh, name_en, country, region, lon, lat, aliases, isHub, major, portTier, airportSize, routeCount, snapDistanceKm, roadSnapKm,
       marnetVertexId, roadVertexId, gatewayType: gatewayTypes.get(id), featured: Boolean(curated || isMajor || major),
       hasMarnet: Number.isInteger(marnetVertexId), hasRoadnet: Number.isInteger(roadVertexId),
-      landDegree: landDegrees.get(id), affectedLaneCount: snapshot.chokepointIndex[id]?.affectedLaneCount };
+      landDegree: landDegrees.get(id) };
   }),
 });
 writeAsset('graph/links-sea.json', graph.marnet.edges.map(({ coords, u, v, distanceKm, passage }) => ({ mode: 'sea', coords, vertexFrom: u, vertexTo: v, distanceKm, passage })));
