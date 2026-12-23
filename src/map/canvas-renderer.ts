@@ -296,7 +296,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
         ? [4, 4]
         : route.routeRole ? (isSecondary ? [2, 4] : isAlt ? [6, 4] : []) : route.modeled ? [2,5] : style.dash
       const alpha = route.soft
-        ? (selected || isHovered ? 1 : route.muted ? .1 : route.emphasis === 'highlight' ? (isAir ? .32 : .42) : (isAir ? .2 : .28))
+        ? (selected || isHovered ? 1 : route.muted ? .05 : route.emphasis === 'highlight' ? (isAir ? .24 : .30) : (isAir ? .16 : .22))
         : (selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (isSecondary ? .26 : isAlt ? .34 : .52) : isSecondary ? .45 : isAlt ? .58 : .78)
           : route.emphasis === 'context' ? .38 : .64)
       const fromLabel = wpName(leg.from) ?? leg.fromName ?? leg.from
@@ -320,7 +320,9 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
         ctx.strokeStyle = legColor
         ctx.setLineDash(isDistribution ? [5, 4] : dash)
         ctx.lineWidth = isDistribution ? Math.max(widthPx, 1.35) : widthPx
-        ctx.globalAlpha = isDistribution ? Math.max(alpha, selected || isHovered ? 1 : route.muted ? .14 : .65) : alpha
+        ctx.globalAlpha = isDistribution
+          ? (route.soft ? (selected || isHovered ? 1 : route.muted ? .06 : .48) : Math.max(alpha, selected || isHovered ? 1 : route.muted ? .14 : .65))
+          : alpha
         ctx.beginPath()
         line(points)
         ctx.stroke()
@@ -344,7 +346,9 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
             const ny = ux
             ctx.setLineDash([])
             ctx.fillStyle = legColor
-            ctx.globalAlpha = isDistribution ? Math.max(alpha, selected || isHovered ? 1 : route.muted ? .2 : .75) : alpha
+            ctx.globalAlpha = isDistribution
+              ? (route.soft ? (selected || isHovered ? 1 : route.muted ? .08 : .56) : Math.max(alpha, selected || isHovered ? 1 : route.muted ? .2 : .75))
+              : alpha
             ctx.beginPath()
             ctx.moveTo(tipX, tipY)
             ctx.lineTo(baseX + nx * halfW, baseY + ny * halfW)

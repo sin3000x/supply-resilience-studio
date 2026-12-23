@@ -18,7 +18,7 @@ import {
   ChartNoAxesCombined,
   X,
 } from 'lucide-react'
-import { anchors, avoidanceIds, channels, endpointAnchor, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../services/scenarioCatalog'
+import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import { createId } from '../../id'
@@ -38,9 +38,11 @@ const riskMapExtent: Coordinates[] = [[16, -28], [120, 41]]
 const iconByChannel = { maritime: Waves, policy: ShieldAlert, weather: Wind, market: ChartNoAxesCombined }
 const channelStyle = { maritime: 'plain', policy: 'plain', weather: 'plain', market: 'plain' } as const
 const markerOffsets: [number, number][] = [[23, -14], [-14, 20], [-11, -21], [30, 17], [-15, 2], [-19, -8]]
-const extraMapHubs = ['city:CNSNZ', 'city:AEDXB', 'city:SARUH', 'city:EGCAI', 'city:KWKWI', 'city:QADOH', 'city:OMMCT', 'city:BHAMH'] as const
+const extraMapHubs = ['city:CNGGZ', 'city:CNSNZ', 'city:HKHKG', 'city:AEDXB', 'city:SARUH', 'city:EGCAI', 'city:KWKWI', 'city:QADOH', 'city:OMMCT', 'city:BHAMH'] as const
 const hubOffsets: Partial<Record<typeof extraMapHubs[number], [number, number]>> = {
-  'city:CNSNZ': [-3, -5],
+  'city:CNGGZ': [-36, -12],
+  'city:CNSNZ': [8, -6],
+  'city:HKHKG': [8, 12],
   'city:AEDXB': [10, -8],
   'city:SARUH': [-12, 8],
   'city:KWKWI': [8, -14],
@@ -90,12 +92,7 @@ export function RiskIntelligenceView({
   const graph = useMapResource(multimodalDataService.nodes)
   const contextLoader = useMemo(() => {
     if (!graph?.data) return undefined
-    const shenzhenLanes = state.lanes.filter(lane => endpointAnchor(lane.origin) === 'city:CNSNZ')
-    const byId = new Map(state.lanes.map(lane => [lane.id, lane]))
-    const contextLanes = shenzhenLanes.length
-      ? shenzhenLanes
-      : topLanes.flatMap(id => byId.get(id) ?? [])
-    return () => loadRiskLaneRoutes(contextLanes, graph.data!)
+    return () => loadRiskLaneRoutes(state.lanes, graph.data!)
   }, [graph?.data, state.lanes])
   const context = useMapResource(contextLoader, { keepPreviousData: true })
   const timelineDates = deriveTimelineDates(feedWindow)
@@ -111,6 +108,7 @@ export function RiskIntelligenceView({
   const [keywordFilterOnly, setKeywordFilterOnly] = useState(true)
   const [hovered, setHovered] = useState<string | null>(null)
   const [hoveredLane, setHoveredLane] = useState<string | null>(null)
+  const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null)
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<string[]>([])
 
@@ -142,17 +140,15 @@ export function RiskIntelligenceView({
   const activeLanes = new Set(uniqueLanes(deriveSelectedImpacts(events, selectedEventIds)))
   const focusedLanes = new Set(uniqueLanes(events.find(event => event.id === hovered)?.lanes ?? []))
 
-  const selectedLane = context?.data?.find(route => route.routeId === selectedRoute)?.laneId
-  const hasFocus = Boolean(focusedLanes.size || hoveredLane || selectedLane)
+  const selectedRouteObj = context?.data?.find(route => route.routeId === selectedRoute)
+  const hasFocus = Boolean(focusedLanes.size || hoveredLane || selectedLaneId || selectedRoute)
   const routes: MapRoute[] = context?.data?.map(route => {
     const id = route.laneId!
-    const isFocused = focusedLanes.has(id) || hoveredLane === id || selectedLane === id
-    const filteredLegs = route.legs.length > 1
-      ? route.legs.filter(leg => !(leg.mode === 'road' && (leg.distanceKm ?? 0) < 120))
-      : route.legs
+    const isFocused = selectedRoute
+      ? (route.routeId === selectedRoute || focusedLanes.has(id) || hoveredLane === id)
+      : (focusedLanes.has(id) || hoveredLane === id || selectedLaneId === id)
     return {
       ...route,
-      legs: filteredLegs.length ? filteredLegs : route.legs,
       touchesAvoidance: false,
       soft: true,
       uniformColor: true,
@@ -169,7 +165,11 @@ export function RiskIntelligenceView({
   const laneChips = routes.filter((route, index, all) =>
     all.findIndex(item => item.laneId === route.laneId) === index,
   )
-  const selectedGeometry = routes.filter(route => route.laneId === selectedLane).flatMap(route => route.legs.flatMap(leg => leg.geometry ?? []))
+  const selectedGeometry = selectedRoute
+    ? (selectedRouteObj?.legs.flatMap(leg => leg.geometry ?? []) ?? [])
+    : selectedLaneId
+      ? routes.filter(route => route.laneId === selectedLaneId).flatMap(route => route.legs.flatMap(leg => leg.geometry ?? []))
+      : []
 
   const roleLabel = (route: MapRoute) => routeRoleLabel(route.routeRole ?? 'primary', language)
   const routeMetrics = (route: MapRoute) => route.metrics ? [
@@ -192,7 +192,7 @@ export function RiskIntelligenceView({
     if (space && !affectedAirspaces.includes(space)) affectedAirspaces.push(space)
   }
 
-  const markers: MapOverlay[] = [
+  const baseMarkers: MapOverlay[] = [
     ...(showChokes ? avoidanceIds : [])
       .filter(id => id !== avoidanceIds[3])
       .filter(id => !filtered.some(event => {
@@ -254,6 +254,24 @@ export function RiskIntelligenceView({
         ),
       }
     }),
+  ]
+
+  const markers: MapOverlay[] = [
+    ...baseMarkers,
+    ...(selectedRouteObj?.waypoints ?? [])
+      .filter(wp => !baseMarkers.some(marker =>
+        (marker.kind === 'hub' || marker.kind === 'choke') &&
+        Math.hypot(marker.point[0] - wp.lon, marker.point[1] - wp.lat) < 0.05,
+      ))
+      .map(wp => ({
+        id: `wp:${wp.id}`,
+        point: [wp.lon, wp.lat] as Coordinates,
+        label: nodeName(wp, language),
+        node: wp,
+        kind: 'waypoint' as const,
+        tone: 'guarded' as const,
+        selected: true,
+      })),
   ]
 
   const toggleExpanded = (id: string) => setExpanded(list => list.includes(id) ? list.filter(item => item !== id) : [...list, id])
@@ -460,10 +478,13 @@ export function RiskIntelligenceView({
                       key={route.laneId}
                       type="button"
                       className={`chip ${activeLanes.has(route.laneId!) ? 'impacted' : ''}`}
-                      aria-pressed={selectedLane === route.laneId}
+                      aria-pressed={selectedLaneId === route.laneId || selectedRouteObj?.laneId === route.laneId}
                       onMouseEnter={() => setHoveredLane(route.laneId!)}
                       onMouseLeave={() => setHoveredLane(null)}
-                      onClick={() => setSelectedRoute(selectedLane === route.laneId ? null : route.routeId)}
+                      onClick={() => {
+                        setSelectedRoute(null)
+                        setSelectedLaneId(prev => prev === route.laneId ? null : route.laneId!)
+                      }}
                     >
                       <span>{route.label}</span>
                       {activeLanes.has(route.laneId!) && (
@@ -481,12 +502,17 @@ export function RiskIntelligenceView({
               markers={markers}
               height={340}
               fitPoints={selectedGeometry?.length ? selectedGeometry : riskMapExtent}
-              fitKey={selectedLane ?? 'risk-context'}
+              fitKey={selectedRoute ?? selectedLaneId ?? 'risk-context'}
               hoveredId={hovered}
               selectedRoute={selectedRoute ?? undefined}
               popupRoute={selectedRoute ?? undefined}
               onPopupClose={() => setSelectedRoute(null)}
-              onHit={hit => { if (hit.route) setSelectedRoute(hit.route.routeId) }}
+              onHit={hit => {
+                if (hit.route) {
+                  setSelectedLaneId(null)
+                  setSelectedRoute(hit.route.routeId)
+                }
+              }}
               onHover={id => setHovered(events.some(event => event.id === id) ? id : null)}
               links={{ sea: enabledLayers.includes('sea') ? loaded.sea : undefined }}
               spaces={enabledLayers.includes('airspace') ? loaded.airspace : undefined}
@@ -504,6 +530,11 @@ export function RiskIntelligenceView({
                       <Badge>{modeTitle(route.mode, language)}</Badge>
                     </div>
                     <p>{routeMetrics(route)}</p>
+                    {route.waypoints.length > 0 && (
+                      <p className="map-popup-meta">
+                        {zh ? '途径节点' : 'Route'} · {route.waypoints.map(wp => nodeName(wp, language)).join(' → ')}
+                      </p>
+                    )}
                     <p className="map-popup-meta">{routePassages(route)}</p>
                     {hittingEvents.length > 0 ? (
                       <details open>

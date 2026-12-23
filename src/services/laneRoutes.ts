@@ -126,39 +126,12 @@ export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph: GraphNod
 
   for (const lane of lanes) {
     const routes = catalogRoutes(lane, nodes, [], precomputed)
-    const destAnchor = endpointAnchor(lane.destination)
-
-    // Sea: keep one clean trunk per lane.
-    // - Egypt (EGCAI) via Red Sea / SAJED
-    // - Dubai (AEDXB) & Gulf markets via AEJEA -> Dubai HUB (schematic arrows fan out from AEDXB)
-    const seaData = lane.modes.sea
-    if (seaData) {
-      const seaPrimaries = seaData.paths.filter(path => path.role === 'primary')
-      const preferredSeaPath = destAnchor === 'city:EGCAI'
-        ? seaPrimaries.find(path => path.anchors.includes('port:SAJED'))
-        : seaPrimaries.find(path => path.anchors.includes('port:AEJEA') && path.anchors.includes('city:AEDXB'))
-      const seaRoute = routes.find(r => r.mode === 'sea' && r.catalogPathId === (preferredSeaPath?.id ?? seaPrimaries[0]?.id))
-      if (seaRoute && seaRoute.legs.length > 0) {
-        const sig = routeSignature(seaRoute)
-        if (!seen.has(sig)) {
-          seen.add(sig)
-          picked.push({ ...seaRoute, touchesAvoidance: false })
-        }
-      }
-    }
-
-    // Air: keep one clean direct primary route per lane
-    const airData = lane.modes.air
-    if (airData) {
-      const firstPrimary = airData.paths.find(path => path.role === 'primary')
-      const airRoute = routes.find(r => r.mode === 'air' && r.catalogPathId === firstPrimary?.id)
-      if (airRoute && airRoute.legs.length > 0) {
-        const sig = routeSignature(airRoute)
-        if (!seen.has(sig)) {
-          seen.add(sig)
-          picked.push({ ...airRoute, touchesAvoidance: false })
-        }
-      }
+    for (const route of routes) {
+      if (route.routeRole !== 'primary' || route.legs.length === 0) continue
+      const sig = `${lane.id}:${routeSignature(route)}`
+      if (seen.has(sig)) continue
+      seen.add(sig)
+      picked.push({ ...route, touchesAvoidance: false })
     }
   }
 
