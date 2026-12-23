@@ -740,11 +740,14 @@ small{font-size:13px}
 .lane-path-focus{width:100%;min-width:0;text-align:left;border-radius:4px;font-size:13px;padding:2px}
 .lane-chain{overflow-wrap:anywhere;font-size:13px;line-height:1.5}
 .lane-directory-card>.lane-chain{font-size:14px}
+.lane-meta{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
 .lane-advanced{min-width:0;font-size:13px;color:var(--secondary);border-top:1px solid var(--border);padding-top:6px}
 .lane-advanced>summary{cursor:pointer}
 .lane-advanced[open]>summary{margin-bottom:6px}
 .lane-anchors{gap:4px;margin-bottom:7px}
 .lane-anchors li{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:3px;align-items:center;font-size:13px}
+.lane-anchor-label{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.lane-anchor-kind{font-size:11px;color:var(--secondary);background:var(--elevated);border:1px solid var(--border);border-radius:4px;padding:0 5px;line-height:1.5;flex-shrink:0}
 .lane-restore{flex-direction:column;align-items:flex-start;text-align:left}
 .lane-delete{display:grid;gap:7px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px}
 .lane-danger .text-button{color:var(--critical)}

@@ -34,10 +34,79 @@ function anchorName(id: string, ids: LaneNodes, language: Language) {
   return node ? nodeName(node, language) : id
 }
 
-function pathName(path: ReferencePath, lane: ReferenceLane, ids: LaneNodes, language: Language) {
-  return [endpointAnchor(lane.origin), ...path.anchors, endpointAnchor(lane.destination)]
-    .filter((id, index, sequence) => index === 0 || ids.router(id) !== ids.router(sequence[index - 1]))
-    .map(id => anchorName(id, ids, language)).join(' → ')
+function anchorKind(id: string, ids: LaneNodes): string {
+  if (Object.hasOwn(anchors, id)) return anchors[id].kind
+  const type = ids.point(id)?.type
+  if (type) return type
+  return id.includes(':') ? id.split(':')[0] : ''
+}
+
+function anchorKindLabel(kind: string, language: Language): string {
+  const zh = language === 'zh'
+  switch (kind) {
+    case 'city': return zh ? '城市' : 'City'
+    case 'port': return zh ? '港口' : 'Port'
+    case 'airport': return zh ? '机场' : 'Airport'
+    case 'terminal':
+    case 'rail-terminal':
+    case 'rail': return zh ? '场站' : 'Terminal'
+    case 'chokepoint': return zh ? '咽喉' : 'Chokepoint'
+    case 'sea':
+    case 'sea_area': return zh ? '海域' : 'Sea'
+    case 'airspace': return zh ? '空域' : 'Airspace'
+    case 'country': return zh ? '国家' : 'Country'
+    case 'border': return zh ? '口岸' : 'Border'
+    default: return zh ? '锚点' : 'Anchor'
+  }
+}
+
+function pathSummary(path: ReferencePath, lane: ReferenceLane, ids: LaneNodes, language: Language) {
+  const sequence = [endpointAnchor(lane.origin), ...path.anchors, endpointAnchor(lane.destination)]
+    .filter((id, index, all) => index === 0 || ids.router(id) !== ids.router(all[index - 1]))
+  const stopIds: string[] = []
+  const stopNames: string[] = []
+  const chokepoints: string[] = []
+  const seas: string[] = []
+  const airspaces: string[] = []
+  const seenChokepoints = new Set<string>()
+  const seenSeas = new Set<string>()
+  const seenAirspaces = new Set<string>()
+
+  for (const id of sequence) {
+    const kind = anchorKind(id, ids)
+    const name = anchorName(id, ids, language)
+    if (kind === 'chokepoint') {
+      if (!seenChokepoints.has(name)) {
+        seenChokepoints.add(name)
+        chokepoints.push(name)
+      }
+    } else if (kind === 'sea' || kind === 'sea_area') {
+      if (!seenSeas.has(name)) {
+        seenSeas.add(name)
+        seas.push(name)
+      }
+    } else if (kind === 'airspace') {
+      if (!seenAirspaces.has(name)) {
+        seenAirspaces.add(name)
+        airspaces.push(name)
+      }
+    } else if (kind === 'country') {
+      continue
+    } else {
+      const routerId = ids.router(id)
+      if (!stopIds.length || stopIds[stopIds.length - 1] !== routerId) {
+        stopIds.push(routerId)
+        stopNames.push(name)
+      }
+    }
+  }
+
+  return {
+    chain: stopNames.join(' → '),
+    chokepoints,
+    seas,
+    airspaces,
+  }
 }
 
 const anchorKey = (sequence: string[], ids: LaneNodes) => sequence.map(ids.router).join('|')
@@ -229,13 +298,17 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
               const nextRole: RouteRole = path.role === 'primary' ? 'alternate' : path.role === 'alternate' ? 'secondary_alternate' : 'primary'
               const isSelected = selectedRouteId === `catalog:${lane.id}:${mode}:${path.id}`
               const lastPath = data.paths.length === 1
+              const summary = pathSummary(path, lane, ids, language)
               return <article key={path.id} className={`lane-path${isSelected ? ' selected' : ''}`}>
                 <button type="button" className="lane-path-focus" aria-pressed={isSelected} onClick={() => highlight(mode, path)}>
                   <span className="lane-card-heading">
                     <Badge tone={path.role === 'primary' ? 'guarded' : undefined}>{routeRoleLabel(path.role, language)}</Badge>
                     <span className="muted">{modeTitle(mode, language)}</span>
                   </span>
-                  <strong className="lane-chain">{pathName(path, lane, ids, language)}</strong>
+                  <strong className="lane-chain">{summary.chain}</strong>
+                  {summary.chokepoints.length > 0 && <small className="muted lane-meta">{zh ? '途经咽喉' : 'Chokepoints'} · {summary.chokepoints.join(' · ')}</small>}
+                  {summary.seas.length > 0 && <small className="muted lane-meta">{zh ? '途经海域' : 'Sea areas'} · {summary.seas.join(' · ')}</small>}
+                  {summary.airspaces.length > 0 && <small className="muted lane-meta">{zh ? '途经空域' : 'Airspaces'} · {summary.airspaces.join(' · ')}</small>}
                 </button>
                 <div className="chip-row">
                   <button type="button" className="button" onClick={() => update({ ...path, role: nextRole })}>
@@ -255,7 +328,11 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
                       update({ ...path, anchors: updated })
                     }
                     const name = anchorName(id, ids, language)
-                    return <li key={`${id}-${index}`}><span title={id}>{name}</span>
+                    return <li key={`${id}-${index}`}>
+                      <span className="lane-anchor-label" title={id}>
+                        <span>{name}</span>
+                        <small className="lane-anchor-kind">{anchorKindLabel(anchorKind(id, ids), language)}</small>
+                      </span>
                       <button type="button" className="icon-button mini" aria-label={zh ? `上移 ${name}` : `Move ${name} up`}
                         disabled={index === 0 || isEndpoint(id) || isEndpoint(path.anchors[index - 1])} onClick={() => move(-1)}>↑</button>
                       <button type="button" className="icon-button mini" aria-label={zh ? `下移 ${name}` : `Move ${name} down`}
@@ -279,7 +356,7 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
             })}
             {savedLane?.modes[mode]?.paths.filter(path => !data.paths.some(item => item.id === path.id)).map(path =>
               <button type="button" key={path.id} className="button lane-restore" onClick={() => setPaths(mode, [...data.paths, path])}>
-                <strong>{zh ? '重新启用路径' : 'Restore path'}</strong><span className="lane-chain">{pathName(path, lane, ids, language)}</span>
+                <strong>{zh ? '重新启用路径' : 'Restore path'}</strong><span className="lane-chain">{pathSummary(path, lane, ids, language).chain}</span>
               </button>)}
           </div>
         })}

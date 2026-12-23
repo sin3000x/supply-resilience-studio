@@ -638,7 +638,6 @@
           "airport:DWC": "main",
           "airport:DXB": "main",
           "airport:IST": "alt_only",
-          "airport:JED": "main",
           "airport:MCT": "alt_only",
           "airport:RUH": "main",
           "airport:SZX": "must",
@@ -669,7 +668,7 @@
               "country:CN",
               "airport:SZX",
               "airspace:middle-east",
-              "airport:JED",
+              "airport:RUH",
               "country:SA",
               "city:SARUH"
             ]
@@ -721,19 +720,6 @@
           },
           {
             "id": "CNSNZ-SARUH.air.5",
-            "role": "primary",
-            "anchors": [
-              "city:CNSNZ",
-              "country:CN",
-              "airport:SZX",
-              "airspace:middle-east",
-              "airport:RUH",
-              "country:SA",
-              "city:SARUH"
-            ]
-          },
-          {
-            "id": "CNSNZ-SARUH.air.6",
             "role": "alternate",
             "anchors": [
               "city:CNSNZ",
@@ -746,7 +732,7 @@
             ]
           },
           {
-            "id": "CNSNZ-SARUH.air.7",
+            "id": "CNSNZ-SARUH.air.6",
             "role": "alternate",
             "anchors": [
               "city:CNSNZ",
@@ -764,7 +750,7 @@
             ]
           },
           {
-            "id": "CNSNZ-SARUH.air.8",
+            "id": "CNSNZ-SARUH.air.7",
             "role": "secondary_alternate",
             "anchors": [
               "city:CNSNZ",
@@ -3145,7 +3131,6 @@
           "airport:DXB": "main",
           "airport:HKG": "must",
           "airport:IST": "alt_only",
-          "airport:JED": "main",
           "airport:MCT": "alt_only",
           "airport:RUH": "main",
           "airspace:middle-east": "must",
@@ -3175,7 +3160,7 @@
               "country:HK",
               "airport:HKG",
               "airspace:middle-east",
-              "airport:JED",
+              "airport:RUH",
               "country:SA",
               "city:SARUH"
             ]
@@ -3227,19 +3212,6 @@
           },
           {
             "id": "HKHKG-SARUH.air.5",
-            "role": "primary",
-            "anchors": [
-              "city:HKHKG",
-              "country:HK",
-              "airport:HKG",
-              "airspace:middle-east",
-              "airport:RUH",
-              "country:SA",
-              "city:SARUH"
-            ]
-          },
-          {
-            "id": "HKHKG-SARUH.air.6",
             "role": "alternate",
             "anchors": [
               "city:HKHKG",
@@ -3252,7 +3224,7 @@
             ]
           },
           {
-            "id": "HKHKG-SARUH.air.7",
+            "id": "HKHKG-SARUH.air.6",
             "role": "alternate",
             "anchors": [
               "city:HKHKG",
@@ -3270,7 +3242,7 @@
             ]
           },
           {
-            "id": "HKHKG-SARUH.air.8",
+            "id": "HKHKG-SARUH.air.7",
             "role": "secondary_alternate",
             "anchors": [
               "city:HKHKG",
@@ -5138,7 +5110,6 @@
           "airport:DWC": "main",
           "airport:DXB": "main",
           "airport:IST": "alt_only",
-          "airport:JED": "main",
           "airport:MCT": "alt_only",
           "airport:RUH": "main",
           "airspace:middle-east": "must",
@@ -5168,7 +5139,7 @@
               "country:CN",
               "airport:CAN",
               "airspace:middle-east",
-              "airport:JED",
+              "airport:RUH",
               "country:SA",
               "city:SARUH"
             ]
@@ -5220,19 +5191,6 @@
           },
           {
             "id": "CNGGZ-SARUH.air.5",
-            "role": "primary",
-            "anchors": [
-              "city:CNGGZ",
-              "country:CN",
-              "airport:CAN",
-              "airspace:middle-east",
-              "airport:RUH",
-              "country:SA",
-              "city:SARUH"
-            ]
-          },
-          {
-            "id": "CNGGZ-SARUH.air.6",
             "role": "alternate",
             "anchors": [
               "city:CNGGZ",
@@ -5245,7 +5203,7 @@
             ]
           },
           {
-            "id": "CNGGZ-SARUH.air.7",
+            "id": "CNGGZ-SARUH.air.6",
             "role": "alternate",
             "anchors": [
               "city:CNGGZ",
@@ -5263,7 +5221,7 @@
             ]
           },
           {
-            "id": "CNGGZ-SARUH.air.8",
+            "id": "CNGGZ-SARUH.air.7",
             "role": "secondary_alternate",
             "anchors": [
               "city:CNGGZ",

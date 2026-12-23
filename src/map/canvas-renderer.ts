@@ -63,6 +63,7 @@ export function readMapTokens(canvas: HTMLCanvasElement) {
     ocean: token('map-ocean'), land: token('map-land'), border: token('map-border'), grid: token('map-grid'),
     label: token('text'), mapLabel: token('map-label'), glass: token('map-glass'),
     baseline: token('critical-fill'), emphasis: token('high-fill'), accent: token('primary'), passage: token('high'),
+    distribution: token('secondary') || '#64748b',
     tones: { critical: token('critical-fill'), high: token('high-fill'), guarded: token('guarded-fill'), good: token('good-fill'), violet: token('violet') },
     modes: Object.fromEntries(['sea','air','rail','road','sea-land','sea-air','local'].map(mode => [mode,token(`map-${mode}`)])) as Record<Mode,string>,
   }
@@ -315,7 +316,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
           ctx.stroke()
         }
         const isDistribution = Boolean(leg.schematicArrow || leg.kind === 'distribution')
-        ctx.strokeStyle = strokeColor
+        const legColor = isDistribution && !isDisrupted ? tokens.distribution : strokeColor
+        ctx.strokeStyle = legColor
         ctx.setLineDash(isDistribution ? [5, 4] : dash)
         ctx.lineWidth = isDistribution ? Math.max(widthPx, 1.35) : widthPx
         ctx.globalAlpha = isDistribution ? Math.max(alpha, selected || isHovered ? 1 : route.muted ? .14 : .65) : alpha
@@ -341,7 +343,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
             const nx = -uy
             const ny = ux
             ctx.setLineDash([])
-            ctx.fillStyle = strokeColor
+            ctx.fillStyle = legColor
             ctx.globalAlpha = isDistribution ? Math.max(alpha, selected || isHovered ? 1 : route.muted ? .2 : .75) : alpha
             ctx.beginPath()
             ctx.moveTo(tipX, tipY)

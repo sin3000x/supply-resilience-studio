@@ -242,6 +242,95 @@ export function buildLaneGeometries(lanes, anchorsById, graph) {
     return result;
   }
 
+  // Build roadnet adjacency list
+  const roadVertices = graph.roadnet?.vertices ?? [];
+  const roadAdj = Array.from({ length: roadVertices.length }, () => []);
+  for (const edge of graph.roadnet?.edges ?? []) {
+    const { u, v, distanceKm, coords } = edge;
+    if (!Number.isInteger(u) || !Number.isInteger(v)) continue;
+    const line = Array.isArray(coords) && coords.length >= 2
+      ? coords
+      : [[roadVertices[u].lon, roadVertices[u].lat], [roadVertices[v].lon, roadVertices[v].lat]];
+    roadAdj[u].push({ to: v, distanceKm, coords: line });
+    roadAdj[v].push({ to: u, distanceKm, coords: [...line].reverse() });
+  }
+
+  const nearestRoadVertexCache = new Map();
+  function nearestRoadVertex(lon, lat, maxKm = 90) {
+    const key = `${roundCoord(lon)},${roundCoord(lat)},${maxKm}`;
+    if (nearestRoadVertexCache.has(key)) return nearestRoadVertexCache.get(key);
+    let bestId = null;
+    let bestDist = Infinity;
+    const target = [lon, lat];
+    for (const v of roadVertices) {
+      const d = haversineKm(target, [v.lon, v.lat]);
+      if (d <= maxKm && d < bestDist) {
+        bestDist = d;
+        bestId = v.id;
+      }
+    }
+    nearestRoadVertexCache.set(key, bestId);
+    return bestId;
+  }
+
+  const roadCache = new Map();
+  function shortestRoadPath(fromV, toV) {
+    if (fromV == null || toV == null || fromV === toV) return null;
+    if (fromV < 0 || fromV >= roadVertices.length || toV < 0 || toV >= roadVertices.length) return null;
+    if (roadVertices[fromV]?.comp !== roadVertices[toV]?.comp) return null;
+    const key = `${fromV}>${toV}`;
+    if (roadCache.has(key)) return roadCache.get(key);
+
+    const n = roadVertices.length;
+    const dist = new Float64Array(n).fill(Infinity);
+    const closed = new Uint8Array(n);
+    const prevNode = new Int32Array(n).fill(-1);
+    const prevEdge = new Int32Array(n).fill(-1);
+    const endCoord = [roadVertices[toV].lon, roadVertices[toV].lat];
+    dist[fromV] = 0;
+    const heap = new MinHeap();
+    heap.push(fromV, haversineKm([roadVertices[fromV].lon, roadVertices[fromV].lat], endCoord));
+
+    while (heap.size > 0) {
+      const { node: u } = heap.pop();
+      if (closed[u]) continue;
+      closed[u] = 1;
+      if (u === toV) break;
+      const gU = dist[u];
+      const edges = roadAdj[u];
+      for (let i = 0; i < edges.length; i++) {
+        const e = edges[i];
+        if (closed[e.to]) continue;
+        const nd = gU + e.distanceKm;
+        if (nd < dist[e.to]) {
+          dist[e.to] = nd;
+          prevNode[e.to] = u;
+          prevEdge[e.to] = i;
+          heap.push(e.to, nd + haversineKm([roadVertices[e.to].lon, roadVertices[e.to].lat], endCoord));
+        }
+      }
+    }
+
+    if (!Number.isFinite(dist[toV])) {
+      roadCache.set(key, null);
+      return null;
+    }
+
+    const segments = [];
+    let cur = toV;
+    while (cur !== fromV) {
+      const p = prevNode[cur];
+      const ei = prevEdge[cur];
+      segments.push(roadAdj[p][ei].coords);
+      cur = p;
+    }
+    segments.reverse();
+    const coords = dedupeCoords(segments.flat());
+    const result = { coords, distanceKm: round1(dist[toV]) };
+    roadCache.set(key, result);
+    return result;
+  }
+
   function resolveStop(anchorId) {
     const anchor = anchorsById.get(anchorId);
     const gNode = refToGraphNode.get(anchorId)
@@ -263,12 +352,20 @@ export function buildLaneGeometries(lanes, anchorsById, graph) {
       lon: roundCoord(lon),
       lat: roundCoord(lat),
       marnetVertexId: Number.isInteger(gNode?.marnetVertexId) ? gNode.marnetVertexId : null,
+      roadVertexId: Number.isInteger(gNode?.roadVertexId) ? gNode.roadVertexId : null,
     };
   }
 
   function resolveSeaVertex(stop) {
     if (Number.isInteger(stop.marnetVertexId)) return stop.marnetVertexId;
     return nearestMarnetVertex(stop.lon, stop.lat);
+  }
+
+  function resolveRoadVertex(stop) {
+    if (Number.isInteger(stop.roadVertexId) && stop.roadVertexId >= 0 && stop.roadVertexId < roadVertices.length) {
+      return stop.roadVertexId;
+    }
+    return nearestRoadVertex(stop.lon, stop.lat, 90);
   }
 
   function legTransitDays(leg) {
@@ -396,16 +493,38 @@ export function buildLaneGeometries(lanes, anchorsById, graph) {
               geometry: greatCircleArc(fromPt, toPt, 20),
             });
           } else {
-            legs.push({
-              kind: 'drayage',
-              mode: 'road',
-              from: from.id,
-              to: to.id,
-              fromName: from.name_zh,
-              toName: to.name_zh,
-              distanceKm: round1(haversineKm(fromPt, toPt) * 1.2),
-              geometry: [fromPt, toPt],
-            });
+            const road = haversineKm(fromPt, toPt) >= 40
+              ? shortestRoadPath(resolveRoadVertex(from), resolveRoadVertex(to))
+              : null;
+            if (road && road.coords.length >= 2) {
+              const geometry = dedupeCoords([fromPt, ...road.coords, toPt]);
+              const distanceKm = round1(
+                road.distanceKm
+                + haversineKm(fromPt, road.coords[0])
+                + haversineKm(road.coords[road.coords.length - 1], toPt),
+              );
+              legs.push({
+                kind: 'drayage',
+                mode: 'road',
+                from: from.id,
+                to: to.id,
+                fromName: from.name_zh,
+                toName: to.name_zh,
+                distanceKm,
+                geometry,
+              });
+            } else {
+              legs.push({
+                kind: 'drayage',
+                mode: 'road',
+                from: from.id,
+                to: to.id,
+                fromName: from.name_zh,
+                toName: to.name_zh,
+                distanceKm: round1(haversineKm(fromPt, toPt) * 1.2),
+                geometry: [fromPt, toPt],
+              });
+            }
           }
         }
 
