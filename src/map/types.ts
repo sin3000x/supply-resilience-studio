@@ -1,8 +1,8 @@
 import type { Coordinates, Mode } from '../types'
 
 export type RouteMode = Mode | `${string}-${string}`
-export type RoutingMode = 'sea' | 'air' | 'sea-air' | 'rail' | 'road'
-export const routingModes: RoutingMode[] = ['sea', 'air', 'sea-air', 'rail', 'road']
+export type RoutingMode = 'sea' | 'air' | 'rail' | 'road'
+export const routingModes: RoutingMode[] = ['sea', 'air', 'rail', 'road']
 export type CompareRole = 'baseline-affected' | 'baseline' | 'detour' | 'land-sub' | 'via' | 'unchanged'
 export type CompareLayer = 'both' | 'detour' | 'baseline'
 

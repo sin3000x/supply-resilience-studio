@@ -120,8 +120,12 @@ export const multimodalDataService: MultimodalProvider = {
   params: () => routerJson<RouteModelParams>('/v1/model/params', {}),
   compare({ from, to, modes, avoid, via }) {
     if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
+    const requestModes =
+      modes.includes('sea') && modes.includes('air')
+        ? [...new Set([...modes, 'sea-air'])]
+        : modes
     const params = Object.keys(overrides).length ? overrides : undefined
-    const body = JSON.stringify({ from, to, modes, avoid, via, params, maxRoutes: 12, includeGeometry: true })
+    const body = JSON.stringify({ from, to, modes: requestModes, avoid, via, params, maxRoutes: 12, includeGeometry: true })
     const pending = pendingComparisons.get(body)
     if (pending) return pending
     const request = routerJson<CompareData>('/v1/routes/compare', {

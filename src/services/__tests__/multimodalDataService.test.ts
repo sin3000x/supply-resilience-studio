@@ -30,3 +30,19 @@ it('deduplicates only identical comparisons and omits params after reset', async
   expect(JSON.parse(bodies[1]).params).toEqual(params)
   expect(bodies[2]).toBe(bodies[0])
 })
+
+it('automatically includes sea-air only when both sea and air are selected', async () => {
+  const bodies: Array<{ modes: string[] }> = []
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)))
+    return Response.json({})
+  })
+  await Promise.all([
+    multimodalDataService.compare({ ...query, modes: ['sea', 'air'] }),
+    multimodalDataService.compare({ ...query, modes: ['sea'] }),
+    multimodalDataService.compare({ ...query, modes: ['air'] }),
+  ])
+  expect(bodies[0].modes).toEqual(['sea', 'air', 'sea-air'])
+  expect(bodies[1].modes).toEqual(['sea'])
+  expect(bodies[2].modes).toEqual(['air'])
+})

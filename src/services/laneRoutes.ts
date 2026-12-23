@@ -112,16 +112,7 @@ export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph: GraphNod
       ?? representativePrimary(lane, baseline, catalogRoutes(lane, nodes, baseline))
     if (!primary) return []
     const touchesAvoidance = affected(primary)
-    const alternate = touchesAvoidance
-      ? [...comparison.alternatives, ...comparison.landSubstitutions]
-        .filter(route => geographicRoute(route) && routeSignature(route) !== routeSignature(primary))
-        .sort((a, b) => Number(b.mode === primary.mode) - Number(a.mode === primary.mode)
-          || a.metrics.transitDays - b.metrics.transitDays)[0]
-      : undefined
-    return [
-      { ...primary, touchesAvoidance, deltaDays: 0 },
-      ...alternate ? [{ ...withRole(lane, alternate, 'alternate'), deltaDays: alternate.metrics.transitDays - primary.metrics.transitDays }] : [],
-    ]
+    return [{ ...primary, touchesAvoidance, deltaDays: 0 }]
   }))
   const loaded = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
   const failure = results.find(result => result.status === 'rejected')

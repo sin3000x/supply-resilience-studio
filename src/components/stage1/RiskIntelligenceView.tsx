@@ -66,7 +66,7 @@ export function RiskIntelligenceView({
   const { language, events, feedWindow, selectedEventIds, sources, watchlist } = state
   const t = translator(language)
   const zh = language === 'zh'
-  const [enabledLayers, setEnabledLayers] = useState<GraphLayer[]>(['airspace'])
+  const [enabledLayers, setEnabledLayers] = useState<GraphLayer[]>([])
   const [showChokes, setShowChokes] = useState(true)
   const [showHubs, setShowHubs] = useState(true)
   const [layersOpen, setLayersOpen] = useState(false)
@@ -149,7 +149,6 @@ export function RiskIntelligenceView({
   }) ?? []
 
   const laneChips = routes.filter(route => route.routeRole === 'primary')
-  const alternates = new Set(routes.filter(route => route.routeRole === 'alternate').map(route => route.laneId))
   const routeModes = (['sea', 'air', 'rail', 'road', 'sea-air', 'sea-land'] as const).filter(mode =>
     routes.some(route => route.mode === mode || route.legs.some(leg => leg.mode === mode)),
   )
@@ -445,9 +444,7 @@ export function RiskIntelligenceView({
                       onClick={() => setSelectedRoute(selectedLane === route.laneId ? null : route.routeId)}
                     >
                       <span>{route.label}</span>
-                      {alternates.has(route.laneId) ? (
-                        <small>{zh ? '含备选' : 'Has alternate'}</small>
-                      ) : (route.touchesAvoidance || activeLanes.has(route.laneId!)) && (
+                      {(route.touchesAvoidance || activeLanes.has(route.laneId!)) && (
                         <small>{zh ? '受影响' : 'Impacted'}</small>
                       )}
                     </button>
@@ -515,7 +512,6 @@ export function RiskIntelligenceView({
               <span><i className="legend-ring" />{zh ? '枢纽城市' : 'Hub city'}</span>
               <i className="legend-sep" />
               <span><i className="legend-line neutral primary" />{zh ? '主线' : 'Primary'}</span>
-              <span><i className="legend-line neutral" />{zh ? '备选' : 'Alternate'}</span>
               {hasDisrupted && <span><i className="legend-line primary baseline" />{zh ? '受阻线路' : 'Disrupted lane'}</span>}
               {routeModes.map(mode => (
                 <span key={mode}>
