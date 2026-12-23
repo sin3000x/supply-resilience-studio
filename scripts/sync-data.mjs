@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildLaneGeometries } from './build-lane-geometries.mjs';
 
 const studio = fileURLToPath(new URL('..', import.meta.url));
 const routerRoot = resolve(process.env.MULTIMODAL_ROUTER_DIR || join(studio, '..', 'multimodal-router'));
@@ -97,7 +98,9 @@ const mirofish = resolveMirofishInputs(studio);
 
 const hash = createHash('sha256');
 for (const bytes of [
-  readFileSync(fileURLToPath(import.meta.url)), readFileSync(graphFile),
+  readFileSync(fileURLToPath(import.meta.url)),
+  readFileSync(fileURLToPath(new URL('./build-lane-geometries.mjs', import.meta.url))),
+  readFileSync(graphFile),
   anchorBytes, regionBytes, countries, siteBytes, laneBytes, customAnchorBytes,
   mirofish.evidenceBytes, mirofish.graphBytes, mirofish.snapshotBytes, mirofish.overlayBytes,
 ]) {
@@ -230,6 +233,10 @@ writeAsset('graph/links-air.json', graph.airnet.edges);
 writeAsset('graph/links-land.json', land);
 writeAsset('graph/links-road.json', graph.roadnet.edges.map(({ coords, u, v, distanceKm }) => ({ mode: 'road', coords, vertexFrom: u, vertexTo: v, distanceKm })));
 writeAsset('graph/links-fir.json', graph.firs);
+
+const laneGeometries = buildLaneGeometries(lanes, anchorsById, graph);
+writeAsset('lane-geometries.json', laneGeometries);
+console.log(`Precomputed geometries for ${Object.keys(laneGeometries).length} lane paths.`);
 
 writeAtomic(indexFile, JSON.stringify({ revision, graphVersion: graph.graphVersion, files }));
 console.log(`Synchronized map assets for router graph ${graph.graphVersion} (${drawable.length} nodes).`);

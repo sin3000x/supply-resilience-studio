@@ -1,4 +1,4 @@
-import type { Coordinates, Language, Mode } from '../types'
+import type { Coordinates, Language, Mode, RouteRole } from '../types'
 import { airspaceStates } from './airspace-view'
 import { DETOUR_OFFSET_PX, getLegStrokeStyle } from './map-config'
 import { offsetPolyline, ringsLabelPoint, segmentsInsideRings, type MercatorRing } from './map-geometry'
@@ -6,6 +6,7 @@ import { bounds, latToMy, lonToMx, nearestCopyMx, spaceRings, toMercator, unwrap
 import type { AirspaceGeometry, CompareRoute, GraphLink, GraphNode, Leg, Route, RouteMode, WorldGeometry } from './types'
 import { modeTitle } from './mode-labels'
 import { nodeName } from '../services/multimodalDataService'
+import { routeRoleLabel } from '../services/laneRoutes'
 
 export interface MapMarker {
   id: string
@@ -19,11 +20,11 @@ export interface MapMarker {
   node?: GraphNode
   hideLabel?: boolean
 }
-type MapLeg = Omit<Leg, 'distanceKm'> & { distanceKm?: number }
+type MapLeg = Omit<Leg, 'distanceKm'> & { distanceKm?: number; schematicArrow?: boolean }
 export interface MapRoute extends Omit<Route<RouteMode>, 'metrics' | 'legs'> {
   metrics?: Route['metrics']
   legs: MapLeg[]
-  routeRole?: 'primary' | 'alternate'
+  routeRole?: RouteRole
   catalogPathId?: string
   touchesAvoidance?: boolean
   muted?: boolean
@@ -263,7 +264,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
   }
 
   const routeOrder = (route: MapRoute) => route.routeId === scene.selected ? 5
-    : (route.emphasis === 'focus' ? 2 : 0) + Number(route.routeRole === 'alternate')
+    : (route.emphasis === 'focus' ? 2 : 0) + (route.routeRole === 'secondary_alternate' ? 2 : route.routeRole === 'alternate' ? 1 : 0)
   for (const {route,legs} of [...scene.routes].sort((a,b) => routeOrder(a.route) - routeOrder(b.route))) {
     const selected = route.routeId === scene.selected || route.emphasis === 'focus'
     const wpName = (id: string) => {
@@ -277,11 +278,13 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
     for (const {leg,path,blocked} of legs) {
       const style = getLegStrokeStyle(route,leg,tokens)
       const isHovered = scene.hovered === route.routeId
-      const alternate = route.routeRole === 'alternate'
+      const isAlt = route.routeRole === 'alternate'
+      const isSecondary = route.routeRole === 'secondary_alternate'
+      const isNonPrimary = isAlt || isSecondary
       const isAir = route.mode === 'air'
       let widthPx = selected || isHovered ? 3.2 : route.emphasis === 'context' ? 1.15 : 1.7
-      if (route.routeRole) widthPx += alternate ? -.2 : .35
-      if (selected || isHovered) widthPx = alternate ? 2.6 : 3.2
+      if (route.routeRole) widthPx += isSecondary ? -.35 : isAlt ? -.2 : .35
+      if (selected || isHovered) widthPx = isNonPrimary ? 2.6 : 3.2
       if (route.soft) widthPx = selected || isHovered ? (isAir ? 2.4 : 3.0) : (isAir ? 1.15 : 1.45)
       const strokeColor = isDisrupted
         ? tokens.baseline
@@ -290,10 +293,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
           : style.color
       const dash = route.soft && isAir
         ? [4, 4]
-        : route.routeRole ? (alternate ? [6,4] : []) : route.modeled ? [2,5] : style.dash
+        : route.routeRole ? (isSecondary ? [2, 4] : isAlt ? [6, 4] : []) : route.modeled ? [2,5] : style.dash
       const alpha = route.soft
         ? (selected || isHovered ? 1 : route.muted ? .1 : route.emphasis === 'highlight' ? (isAir ? .32 : .42) : (isAir ? .2 : .28))
-        : (selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (alternate ? .34 : .52) : alternate ? .58 : .78)
+        : (selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (isSecondary ? .26 : isAlt ? .34 : .52) : isSecondary ? .45 : isAlt ? .58 : .78)
           : route.emphasis === 'context' ? .38 : .64)
       const fromLabel = wpName(leg.from) ?? leg.fromName ?? leg.from
       const toLabel = wpName(leg.to) ?? leg.toName ?? leg.to
@@ -301,7 +304,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       for (const shift of copies(path)) {
         let points = path.points.map(([x,y]) => project(x + shift,y))
         if (leg.detourEstimated) points = offsetPolyline(points,DETOUR_OFFSET_PX)
-        if (alternate && !leg.detourEstimated) points = offsetPolyline(points, 3)
+        if (isNonPrimary && !leg.detourEstimated) points = offsetPolyline(points, isSecondary ? 6 : 3)
         if (selected || isHovered) {
           ctx.strokeStyle = tokens.glass
           ctx.lineWidth = widthPx + 4
@@ -311,13 +314,43 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
           line(points)
           ctx.stroke()
         }
+        const isDistribution = Boolean(leg.schematicArrow || leg.kind === 'distribution')
         ctx.strokeStyle = strokeColor
-        ctx.setLineDash(dash)
-        ctx.lineWidth = widthPx
-        ctx.globalAlpha = alpha
+        ctx.setLineDash(isDistribution ? [5, 4] : dash)
+        ctx.lineWidth = isDistribution ? Math.max(widthPx, 1.35) : widthPx
+        ctx.globalAlpha = isDistribution ? Math.max(alpha, selected || isHovered ? 1 : route.muted ? .14 : .65) : alpha
         ctx.beginPath()
         line(points)
         ctx.stroke()
+        if (isDistribution && points.length >= 2) {
+          const end = points[points.length - 1]
+          const prev = points[points.length - 2]
+          const dx = end[0] - prev[0]
+          const dy = end[1] - prev[1]
+          const len = Math.hypot(dx, dy)
+          if (len > 1) {
+            const ux = dx / len
+            const uy = dy / len
+            const pullback = Math.min(6, len * 0.25)
+            const tipX = end[0] - ux * pullback
+            const tipY = end[1] - uy * pullback
+            const arrowLen = selected || isHovered ? 9 : 7.5
+            const halfW = selected || isHovered ? 4.5 : 3.6
+            const baseX = tipX - ux * arrowLen
+            const baseY = tipY - uy * arrowLen
+            const nx = -uy
+            const ny = ux
+            ctx.setLineDash([])
+            ctx.fillStyle = strokeColor
+            ctx.globalAlpha = isDistribution ? Math.max(alpha, selected || isHovered ? 1 : route.muted ? .2 : .75) : alpha
+            ctx.beginPath()
+            ctx.moveTo(tipX, tipY)
+            ctx.lineTo(baseX + nx * halfW, baseY + ny * halfW)
+            ctx.lineTo(baseX - nx * halfW, baseY - ny * halfW)
+            ctx.closePath()
+            ctx.fill()
+          }
+        }
         if (route.modeled && route.routeRole && (selected || isHovered)) {
           ctx.setLineDash([])
           ctx.fillStyle = tokens.glass
@@ -332,7 +365,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
           }
         }
         const title = [
-          route.routeRole && (alternate ? (language === 'zh' ? '[备选]' : '[Alternate]') : (language === 'zh' ? '[主路线]' : '[Primary]')),
+          route.routeRole && `[${routeRoleLabel(route.routeRole, language)}]`,
           routeLabel,
           modeTitle(leg.mode,language),
           routeLabel && legPair !== routeLabel ? `(${legPair})` : (!routeLabel ? legPair : ''),

@@ -11,7 +11,7 @@ import { Badge } from '../ui'
 import { NodePicker } from './NodePicker'
 
 type LaneNodes = ReturnType<typeof laneRouteNodes>
-const roles = ['primary', 'alternate'] as const
+const roles: RouteRole[] = ['primary', 'alternate', 'secondary_alternate']
 
 export function useLaneComparison(from: string | undefined, to: string | undefined, avoid: string[]) {
   const overrides = useRouteParamOverrides()
@@ -199,7 +199,10 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
     highlight(mode, path)
   }
   const addLabel = (role: RouteRole) => role === 'primary'
-    ? (zh ? '+ 设为主路线' : '+ Add as primary') : (zh ? '+ 加为备选' : '+ Add as alternate')
+    ? (zh ? '+ 设为主路线' : '+ Add as primary')
+    : role === 'alternate'
+      ? (zh ? '+ 加为主备选' : '+ Add as primary alt')
+      : (zh ? '+ 加为次备选' : '+ Add as secondary alt')
   return <>
     <header className="lane-heading">
       <BackButton language={language} onClick={close}/>
@@ -223,7 +226,7 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
             <h4>{modeTitle(mode, language)} <small className="muted">· {data.paths.length}</small></h4>
             {data.paths.map(path => {
               const update = (updated: ReferencePath) => setPaths(mode, data.paths.map(item => item.id === path.id ? updated : item))
-              const nextRole = path.role === 'primary' ? 'alternate' : 'primary'
+              const nextRole: RouteRole = path.role === 'primary' ? 'alternate' : path.role === 'alternate' ? 'secondary_alternate' : 'primary'
               const isSelected = selectedRouteId === `catalog:${lane.id}:${mode}:${path.id}`
               const lastPath = data.paths.length === 1
               return <article key={path.id} className={`lane-path${isSelected ? ' selected' : ''}`}>
@@ -236,7 +239,7 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
                 </button>
                 <div className="chip-row">
                   <button type="button" className="button" onClick={() => update({ ...path, role: nextRole })}>
-                    {nextRole === 'primary' ? (zh ? '设为主路线' : 'Set as primary') : (zh ? '设为备选' : 'Set as alternate')}
+                    {zh ? `设为${routeRoleLabel(nextRole, language)}` : `Set as ${routeRoleLabel(nextRole, language).toLowerCase()}`}
                   </button>
                   <button type="button" className="button" disabled={lastPath}
                     onClick={() => setPaths(mode, data.paths.filter(item => item.id !== path.id))}>{zh ? '删除路径' : 'Delete path'}</button>

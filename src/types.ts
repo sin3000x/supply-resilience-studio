@@ -24,7 +24,7 @@ export type SourceCategory = 'world' | 'regional' | 'trade' | 'shipping' | 'offi
 export type Coordinates = [number, number]
 
 export interface Anchor { id: string; kind: string; name: Localized; lon: number | null; lat: number | null; region: string | null; codes: Record<string, unknown> }
-export type RouteRole = 'primary' | 'alternate'
+export type RouteRole = 'primary' | 'alternate' | 'secondary_alternate'
 export interface ReferencePath { id: string; role: RouteRole; anchors: string[] }
 export interface LaneMode { confidence: string; anchor_exposure: Partial<Record<string, Exposure>>; paths: ReferencePath[] }
 export interface ReferenceLane {

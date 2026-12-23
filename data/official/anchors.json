@@ -151,6 +151,27 @@
     "basis": "verified"
   },
   {
+    "id": "airport:BAH",
+    "kind": "airport",
+    "name": {
+      "en": "Bahrain International Airport",
+      "zh": "巴林国际机场"
+    },
+    "aliases": [
+      "Bahrain Airport",
+      "巴林机场"
+    ],
+    "country": "BH",
+    "region": "middle-east",
+    "lon": 50.64,
+    "lat": 26.27,
+    "codes": {
+      "iata": "BAH",
+      "icao": "OBBI"
+    },
+    "basis": "verified"
+  },
+  {
     "id": "airport:BKK",
     "kind": "airport",
     "name": {

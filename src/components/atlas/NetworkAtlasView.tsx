@@ -101,11 +101,12 @@ function overviewRoutes(
   mode: Mode | 'all',
   role: RouteRole | 'all',
   candidates: Parameters<typeof catalogRoutes>[2] = [],
+  precomputed?: Parameters<typeof catalogRoutes>[3],
 ) {
-  const paths = catalogRoutes(lane, ids, candidates).filter(
+  const paths = catalogRoutes(lane, ids, candidates, precomputed).filter(
     (route) => route.legs.length > 0 && (mode === 'all' || route.mode === mode),
   )
-  return (['primary', 'alternate'] as const).flatMap((value) => {
+  return (['primary', 'alternate', 'secondary_alternate'] as const).flatMap((value) => {
     if (role !== 'all' && role !== value) return []
     const eligible = paths.filter((route) => route.routeRole === value)
     return eligible.find(geographicRoute) ?? eligible.slice(0, 1)
@@ -336,27 +337,37 @@ export function NetworkAtlasView({
     [working, ids, mapOrigin, mapMode, mapRole],
   )
   const overrides = useRouteParamOverrides()
+  const laneGeoms = useMapResource(multimodalDataService.laneGeometries)
+  const precomputed = laneGeoms?.data
   const loadOverview = useMemo(() => {
     if (!catalog?.data || !showLanes || hasEditor || !overviewLanes.length) return undefined
+    if (precomputed) {
+      return async () => ({
+        routes: overviewLanes.flatMap((lane) =>
+          overviewRoutes(lane, ids, mapMode, mapRole, [], precomputed),
+        ),
+        routerUnavailable: false,
+      })
+    }
     return async () => {
       const results = await Promise.allSettled(overviewLanes.map((lane) => compareLane(lane, ids)))
       return {
         routes: results.flatMap((result, index) => {
           const data = result.status === 'fulfilled' ? result.value : undefined
           const candidates = data ? [...data.baseline, ...data.alternatives, ...data.landSubstitutions] : []
-          return overviewRoutes(overviewLanes[index], ids, mapMode, mapRole, candidates)
+          return overviewRoutes(overviewLanes[index], ids, mapMode, mapRole, candidates, precomputed)
         }),
         routerUnavailable: results.some((result) => result.status === 'rejected'),
       }
     }
-  }, [catalog?.data, showLanes, overviewLanes, ids, mapMode, mapRole, hasEditor, overrides])
+  }, [catalog?.data, showLanes, overviewLanes, ids, mapMode, mapRole, hasEditor, overrides, precomputed])
   const overview = useMapResource(loadOverview)
   const schematics = useMemo(
     () =>
       showLanes && !hasEditor
-        ? overviewLanes.flatMap((lane) => overviewRoutes(lane, ids, mapMode, mapRole))
+        ? overviewLanes.flatMap((lane) => overviewRoutes(lane, ids, mapMode, mapRole, [], precomputed))
         : empty,
-    [overviewLanes, ids, mapMode, mapRole, showLanes, hasEditor],
+    [overviewLanes, ids, mapMode, mapRole, showLanes, hasEditor, precomputed],
   )
   const focusedRoutes = useMemo(() => {
     if (!editedLane || !showLanes) return empty
@@ -365,8 +376,9 @@ export function NetworkAtlasView({
       editedLane,
       ids,
       data ? [...data.baseline, ...data.alternatives, ...data.landSubstitutions] : [],
+      precomputed,
     ).filter((route) => route.legs.length > 0)
-  }, [editedLane, ids, detailed.data, showLanes])
+  }, [editedLane, ids, detailed.data, showLanes, precomputed])
   const laneLabels = new Map(namedLanes.map(({ lane, label }) => [lane.id, label]))
   const visibleRoutes = editedLane
     ? focusedRoutes
@@ -737,7 +749,13 @@ export function NetworkAtlasView({
               {visibleRoutes.some((route) => route.routeRole === 'alternate') && (
                 <span>
                   <i className="legend-line neutral" />
-                  {zh ? '备选路线（虚线）' : 'Alternate (dashed)'}
+                  {zh ? '主备选（虚线）' : 'Primary alt (dashed)'}
+                </span>
+              )}
+              {visibleRoutes.some((route) => route.routeRole === 'secondary_alternate') && (
+                <span>
+                  <i className="legend-line neutral" style={{ borderTopStyle: 'dotted' }} />
+                  {zh ? '次备选（点线）' : 'Secondary alt (dotted)'}
                 </span>
               )}
               {visibleRoutes.some((route) => route.modeled) && (
@@ -1010,7 +1028,8 @@ export function NetworkAtlasView({
                       >
                         <option value="all">{zh ? '全部角色' : 'All roles'}</option>
                         <option value="primary">{zh ? '有主路线' : 'Has primary'}</option>
-                        <option value="alternate">{zh ? '有备选' : 'Has alternate'}</option>
+                        <option value="alternate">{zh ? '有主备选' : 'Has primary alt'}</option>
+                        <option value="secondary_alternate">{zh ? '有次备选' : 'Has secondary alt'}</option>
                       </select>
                       <select
                         value={activeOrigin}

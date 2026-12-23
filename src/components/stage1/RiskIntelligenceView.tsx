@@ -25,7 +25,7 @@ import { createId } from '../../id'
 import type { AppState, Channel, Coordinates, NewsSource, ReferenceLane, RiskEvent, SourceCategory, WatchlistKeyword } from '../../types'
 import { Badge, Modal, Tabs, Toggle } from '../ui'
 import { MultimodalMapCanvas, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
-import { multimodalDataService, nodeName, useMapResource, useRouteParamOverrides } from '../../services/multimodalDataService'
+import { multimodalDataService, nodeName, useMapResource } from '../../services/multimodalDataService'
 import { anchorGraphNode, loadRiskLaneRoutes, routeRoleLabel } from '../../services/laneRoutes'
 import { modeTitle } from '../../map/mode-labels'
 import { layerName, useGraphLayers } from '../atlas/graphLayers'
@@ -88,7 +88,6 @@ export function RiskIntelligenceView({
   }, [layersOpen])
   const { loaded, errors } = useGraphLayers(enabledLayers)
   const graph = useMapResource(multimodalDataService.nodes)
-  const overrides = useRouteParamOverrides()
   const contextLoader = useMemo(() => {
     if (!graph?.data) return undefined
     const shenzhenLanes = state.lanes.filter(lane => endpointAnchor(lane.origin) === 'city:CNSNZ')
@@ -97,7 +96,7 @@ export function RiskIntelligenceView({
       ? shenzhenLanes
       : topLanes.flatMap(id => byId.get(id) ?? [])
     return () => loadRiskLaneRoutes(contextLanes, graph.data!)
-  }, [graph?.data, state.lanes, overrides])
+  }, [graph?.data, state.lanes])
   const context = useMapResource(contextLoader, { keepPreviousData: true })
   const timelineDates = deriveTimelineDates(feedWindow)
   const [channel, setChannel] = useState<'all' | Channel>('all')

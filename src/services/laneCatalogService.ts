@@ -1,6 +1,7 @@
-import type { Exposure, LaneMode, Mode, ReferenceLane, ReferencePath } from '../types'
+import type { Exposure, LaneMode, Mode, ReferenceLane, ReferencePath, RouteRole } from '../types'
 
 export const laneModes: Mode[] = ['sea', 'air', 'rail', 'road', 'sea-air', 'sea-land', 'local']
+export const routeRoles: RouteRole[] = ['primary', 'alternate', 'secondary_alternate']
 
 export function recomputeAnchorExposure(paths: ReferencePath[]): LaneMode['anchor_exposure'] {
   const primary = new Map<string, number>()
@@ -59,12 +60,12 @@ export function validateLaneCatalog(value: unknown, references?: {
       const pathIds = new Set<string>()
       const paths = data.paths.map((path: unknown): ReferencePath => {
         if (!object(path) || !identifier(path.id) || pathIds.has(path.id)
-          || (path.role !== 'primary' && path.role !== 'alternate') || !Array.isArray(path.anchors)
+          || !routeRoles.includes(path.role as RouteRole) || !Array.isArray(path.anchors)
           || !path.anchors.length || !path.anchors.every(id => identifier(id) && (!references || references.anchors.has(id)))) {
           throw new Error('path')
         }
         pathIds.add(path.id)
-        return { id: path.id, role: path.role, anchors: path.anchors }
+        return { id: path.id, role: path.role as RouteRole, anchors: path.anchors }
       })
       modes[mode as Mode] = { confidence: data.confidence, anchor_exposure: recomputeAnchorExposure(paths), paths }
     }

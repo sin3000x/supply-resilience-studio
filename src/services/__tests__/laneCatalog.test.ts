@@ -16,6 +16,35 @@ describe('laneCatalogService', () => {
     })
   })
 
+  it('supports secondary_alternate role in validation and anchor exposure', () => {
+    const valid = validateLaneCatalog([
+      {
+        id: 'CNSNZ-AEDXB',
+        origin: 'site:CNSNZ',
+        destination: 'site:AEDXB',
+        basis: 'verified',
+        modes: {
+          air: {
+            confidence: 'high',
+            anchor_exposure: {},
+            paths: [
+              { id: 'p1', role: 'primary', anchors: ['airport:SZX', 'airport:DXB'] },
+              { id: 'a1', role: 'alternate', anchors: ['airport:SZX', 'airport:MCT'] },
+              { id: 's1', role: 'secondary_alternate', anchors: ['airport:SZX', 'airport:CAI', 'port:EGALY'] },
+            ],
+          },
+        },
+      },
+    ])
+    expect(valid[0].modes.air?.anchor_exposure).toEqual({
+      'airport:CAI': 'alt_only',
+      'airport:DXB': 'must',
+      'airport:MCT': 'alt_only',
+      'airport:SZX': 'must',
+      'port:EGALY': 'alt_only',
+    })
+  })
+
   it('validates a well-formed lane catalog and rejects duplicate OD pairs', () => {
     const valid = validateLaneCatalog([
       {

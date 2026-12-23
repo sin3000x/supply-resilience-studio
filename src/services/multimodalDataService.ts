@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Language } from '../types'
 import type { CompareData, GraphLayer, GraphLayers, GraphNode, NamedNode, RouteModelParams, RouteParamOverrides, RouteQuery, WorldGeometry } from '../map/types'
+import type { MapRoute } from '../map/canvas-renderer'
+
+export type PrecomputedLaneRoute = Pick<MapRoute, 'mode' | 'legs' | 'nodeSequence' | 'waypoints' | 'metrics' | 'chokepoints'>
 
 export interface MultimodalProvider {
   world(): Promise<WorldGeometry>
   nodes(): Promise<GraphNode[]>
+  laneGeometries(): Promise<Record<string, PrecomputedLaneRoute>>
   searchNodes(query: string, options: NodeSearchOptions, signal: AbortSignal): Promise<GraphNode[]>
   layer<K extends GraphLayer>(layer: K): Promise<GraphLayers[K]>
   params(): Promise<RouteModelParams>
@@ -109,6 +113,7 @@ async function routerJson<T>(path: string, options: RequestInit): Promise<T> {
 export const multimodalDataService: MultimodalProvider = {
   world: () => asset('countries.geojson'),
   nodes: () => asset<{ nodes: GraphNode[] }>('graph/nodes.json').then(catalog => catalog.nodes),
+  laneGeometries: () => asset<Record<string, PrecomputedLaneRoute>>('lane-geometries.json'),
   layer: layer => asset(`graph/links-${layer}.json`),
   async searchNodes(query, { endpoint, type }, signal) {
     const params = new URLSearchParams({ q: query, limit: '8' })
