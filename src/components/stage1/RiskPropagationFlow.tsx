@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
-  Box,
-  Clock,
   FlaskConical,
   GitFork,
   Layers,
@@ -16,9 +14,7 @@ import { pair as p, translator } from '../../i18n'
 import {
   activeBranch,
   entityTypeLabels,
-  formatDelay,
   inventoryLabels,
-  pressureLabels,
 } from '../../services/simulationContext'
 import {
   buildRiskPropagation,
@@ -274,26 +270,6 @@ export function RiskPropagationFlow({
           />
         </div>
       </div>
-
-      {hasSelection && branch && (
-        <div className="propagation-summary-bar">
-          <div className="propagation-summary-badges">
-            <Badge tone="high">
-              <Clock size={12} />
-              {p('预计时效', 'Lead time')[lang]} {formatDelay(branch.delayDays, lang)}
-            </Badge>
-            <Badge tone={branch.costPressure === 'extreme' || branch.costPressure === 'high' ? 'critical' : 'plain'}>
-              {p('成本压力', 'Cost')[lang]} · {pressureLabels[branch.costPressure][lang]}
-            </Badge>
-            {model.summary.atRiskWarehouses > 0 && (
-              <Badge tone="critical">
-                <Box size={12} />
-                {model.summary.atRiskWarehouses} {p('个风险仓预警', 'at-risk warehouses')[lang]}
-              </Badge>
-            )}
-          </div>
-        </div>
-      )}
 
       {!hasSelection ? (
         <div className="empty propagation-empty">

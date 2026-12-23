@@ -17,6 +17,7 @@ export interface MapMarker {
   selected?: boolean
   offset?: Coordinates
   node?: GraphNode
+  hideLabel?: boolean
 }
 type MapLeg = Omit<Leg, 'distanceKm'> & { distanceKm?: number }
 export interface MapRoute extends Omit<Route<RouteMode>, 'metrics' | 'legs'> {
@@ -26,6 +27,8 @@ export interface MapRoute extends Omit<Route<RouteMode>, 'metrics' | 'legs'> {
   catalogPathId?: string
   touchesAvoidance?: boolean
   muted?: boolean
+  soft?: boolean
+  uniformColor?: boolean
   compareRole?: CompareRoute['compareRole']
   emphasis?: 'context' | 'highlight' | 'focus'
   laneId?: string
@@ -275,13 +278,23 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       const style = getLegStrokeStyle(route,leg,tokens)
       const isHovered = scene.hovered === route.routeId
       const alternate = route.routeRole === 'alternate'
+      const isAir = route.mode === 'air'
       let widthPx = selected || isHovered ? 3.2 : route.emphasis === 'context' ? 1.15 : 1.7
       if (route.routeRole) widthPx += alternate ? -.2 : .35
       if (selected || isHovered) widthPx = alternate ? 2.6 : 3.2
-      const strokeColor = isDisrupted ? tokens.baseline : style.color
-      const dash = route.routeRole ? (alternate ? [6,4] : []) : route.modeled ? [2,5] : style.dash
-      const alpha = selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (alternate ? .34 : .52) : alternate ? .58 : .78)
-        : route.emphasis === 'context' ? .38 : .64
+      if (route.soft) widthPx = selected || isHovered ? (isAir ? 2.4 : 3.0) : (isAir ? 1.15 : 1.45)
+      const strokeColor = isDisrupted
+        ? tokens.baseline
+        : route.uniformColor
+          ? (tokens.modes[route.mode as Mode] ?? style.color)
+          : style.color
+      const dash = route.soft && isAir
+        ? [4, 4]
+        : route.routeRole ? (alternate ? [6,4] : []) : route.modeled ? [2,5] : style.dash
+      const alpha = route.soft
+        ? (selected || isHovered ? 1 : route.muted ? .1 : route.emphasis === 'highlight' ? (isAir ? .32 : .42) : (isAir ? .2 : .28))
+        : (selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (alternate ? .34 : .52) : alternate ? .58 : .78)
+          : route.emphasis === 'context' ? .38 : .64)
       const fromLabel = wpName(leg.from) ?? leg.fromName ?? leg.from
       const toLabel = wpName(leg.to) ?? leg.toName ?? leg.to
       const legPair = `${fromLabel} → ${toLabel}`
@@ -464,6 +477,7 @@ const markerPriority = (kind: MapMarker['kind']) =>
   kind === 'risk' ? 4 : kind === 'choke' ? 3 : kind === 'warehouse' || kind === 'candidate' ? 2 : kind === 'hub' ? 1 : 0
 function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene, airspaceLabels:AirspaceLabel[]) {
   const ordered = [...markers].reverse().filter(marker => !marker.count &&
+    !(marker.hideLabel && !marker.selected && marker.id !== scene.hovered) &&
     (marker.kind !== 'node' || marker.selected || marker.id === scene.hovered || scene.view.zoom >= 3 && marker.node?.featured || scene.view.zoom >= 10))
     .sort((a,b) => Number(Boolean(b.selected || b.id === scene.hovered)) - Number(Boolean(a.selected || a.id === scene.hovered))
       || markerPriority(b.kind) - markerPriority(a.kind))

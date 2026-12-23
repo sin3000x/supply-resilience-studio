@@ -99,20 +99,23 @@ export function withRole(lane: ReferenceLane, route: Route, role: RouteRole): Ma
   return { ...route, routeId: `router:${lane.id}:${role}:${route.routeId}`, laneId: lane.id, routeRole: role }
 }
 
-export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph: GraphNode[], avoided: string[]) {
+export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph: GraphNode[]) {
   const nodes = laneRouteNodes(graph)
   const results = await Promise.allSettled(lanes.map(async lane => {
-    const comparison = await compareLane(lane, nodes, avoided)
-    const affectedSignatures = new Set(comparison.affected.map(routeSignature))
-    const affected = (route: Route) => affectedSignatures.has(routeSignature(route))
+    const comparison = await compareLane(lane, nodes, [])
     const baseline = comparison.baseline.filter(geographicRoute)
-    // Prefer a disrupted mode for the representative line when there is one.
-    const affectedBaseline = baseline.filter(affected)
-    const primary = representativePrimary(lane, affectedBaseline, catalogRoutes(lane, nodes, affectedBaseline))
-      ?? representativePrimary(lane, baseline, catalogRoutes(lane, nodes, baseline))
-    if (!primary) return []
-    const touchesAvoidance = affected(primary)
-    return [{ ...primary, touchesAvoidance, deltaDays: 0 }]
+    const matched = catalogRoutes(lane, nodes, baseline)
+    const seen = new Set<string>()
+    const primaryRoutes = Object.entries(lane.modes).flatMap(([mode, data]) => {
+      if (!data.paths.some(path => path.role === 'primary')) return []
+      const primary = representativePrimary(lane, baseline, matched, mode as Mode)
+      if (!primary) return []
+      const sig = routeSignature(primary)
+      if (seen.has(sig)) return []
+      seen.add(sig)
+      return [{ ...primary, touchesAvoidance: false, deltaDays: 0 }]
+    })
+    return primaryRoutes
   }))
   const loaded = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
   const failure = results.find(result => result.status === 'rejected')

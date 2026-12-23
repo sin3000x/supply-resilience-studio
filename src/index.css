@@ -833,8 +833,6 @@ small{font-size:13px}
 .propagation-card{overflow:hidden}
 .propagation-head{border-bottom:1px solid var(--border);flex-wrap:wrap}
 .propagation-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.propagation-summary-bar{display:flex;align-items:center;justify-content:flex-end;gap:10px 16px;flex-wrap:wrap;padding:9px 16px;background:var(--elevated);border-bottom:1px solid var(--border);font-size:13px}
-.propagation-summary-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .propagation-empty{padding:36px 20px}
 
 .propagation-board-wrap{display:grid}

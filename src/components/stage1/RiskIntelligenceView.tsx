@@ -18,7 +18,7 @@ import {
   ChartNoAxesCombined,
   X,
 } from 'lucide-react'
-import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../services/scenarioCatalog'
+import { anchors, avoidanceIds, channels, endpointAnchor, laneLabel, severity, stampLabel, topLanes, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import { createId } from '../../id'
@@ -27,7 +27,6 @@ import { Badge, Modal, Tabs, Toggle } from '../ui'
 import { MultimodalMapCanvas, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
 import { multimodalDataService, nodeName, useMapResource, useRouteParamOverrides } from '../../services/multimodalDataService'
 import { anchorGraphNode, loadRiskLaneRoutes, routeRoleLabel } from '../../services/laneRoutes'
-import { formatDeltaDays } from '../../map/compare-model'
 import { modeTitle } from '../../map/mode-labels'
 import { layerName, useGraphLayers } from '../atlas/graphLayers'
 import type { GraphLayer } from '../../map/types'
@@ -39,9 +38,15 @@ const riskMapExtent: Coordinates[] = [[16, -28], [120, 41]]
 const iconByChannel = { maritime: Waves, policy: ShieldAlert, weather: Wind, market: ChartNoAxesCombined }
 const channelStyle = { maritime: 'plain', policy: 'plain', weather: 'plain', market: 'plain' } as const
 const markerOffsets: [number, number][] = [[23, -14], [-14, 20], [-11, -21], [30, 17], [-15, 2], [-19, -8]]
-const extraMapHubs = ['city:CNSNZ', 'city:HKHKG', 'city:AEDXB', 'city:SARUH', 'city:EGCAI', 'city:ZAJNB', 'city:ETADD'] as const
+const extraMapHubs = ['city:CNSNZ', 'city:AEDXB', 'city:SARUH', 'city:EGCAI', 'city:KWKWI', 'city:QADOH', 'city:OMMCT', 'city:BHAMH'] as const
 const hubOffsets: Partial<Record<typeof extraMapHubs[number], [number, number]>> = {
-  'city:CNSNZ': [-3, -5], 'city:HKHKG': [11, 10], 'city:AEDXB': [10, -8], 'city:SARUH': [-12, 8],
+  'city:CNSNZ': [-3, -5],
+  'city:AEDXB': [10, -8],
+  'city:SARUH': [-12, 8],
+  'city:KWKWI': [8, -14],
+  'city:BHAMH': [-44, -14],
+  'city:QADOH': [-36, 8],
+  'city:OMMCT': [10, 6],
 }
 
 export function RiskIntelligenceView({
@@ -86,10 +91,13 @@ export function RiskIntelligenceView({
   const overrides = useRouteParamOverrides()
   const contextLoader = useMemo(() => {
     if (!graph?.data) return undefined
+    const shenzhenLanes = state.lanes.filter(lane => endpointAnchor(lane.origin) === 'city:CNSNZ')
     const byId = new Map(state.lanes.map(lane => [lane.id, lane]))
-    const contextLanes = topLanes.slice(0, 5).flatMap(id => byId.get(id) ?? [])
-    return () => loadRiskLaneRoutes(contextLanes, graph.data!, state.avoidedAnchors)
-  }, [graph?.data, state.lanes, state.avoidedAnchors, overrides])
+    const contextLanes = shenzhenLanes.length
+      ? shenzhenLanes
+      : topLanes.flatMap(id => byId.get(id) ?? [])
+    return () => loadRiskLaneRoutes(contextLanes, graph.data!)
+  }, [graph?.data, state.lanes, overrides])
   const context = useMapResource(contextLoader, { keepPreviousData: true })
   const timelineDates = deriveTimelineDates(feedWindow)
   const [channel, setChannel] = useState<'all' | Channel>('all')
@@ -135,34 +143,40 @@ export function RiskIntelligenceView({
   const activeLanes = new Set(uniqueLanes(deriveSelectedImpacts(events, selectedEventIds)))
   const focusedLanes = new Set(uniqueLanes(events.find(event => event.id === hovered)?.lanes ?? []))
 
+  const selectedLane = context?.data?.find(route => route.routeId === selectedRoute)?.laneId
+  const hasFocus = Boolean(focusedLanes.size || hoveredLane || selectedLane)
   const routes: MapRoute[] = context?.data?.map(route => {
     const id = route.laneId!
+    const isFocused = focusedLanes.has(id) || hoveredLane === id || selectedLane === id
+    const filteredLegs = route.legs.length > 1
+      ? route.legs.filter(leg => !(leg.mode === 'road' && (leg.distanceKm ?? 0) < 120))
+      : route.legs
     return {
       ...route,
+      legs: filteredLegs.length ? filteredLegs : route.legs,
+      touchesAvoidance: false,
+      soft: true,
+      uniformColor: true,
+      muted: hasFocus && !isFocused,
       label: laneLabel(id, language, state.lanes),
-      emphasis: focusedLanes.has(id) || hoveredLane === id || selectedRoute === route.routeId
+      emphasis: isFocused
         ? 'focus'
-        : route.touchesAvoidance
+        : activeLanes.has(id)
           ? 'highlight'
           : 'context',
     }
   }) ?? []
 
-  const laneChips = routes.filter(route => route.routeRole === 'primary')
-  const routeModes = (['sea', 'air', 'rail', 'road', 'sea-air', 'sea-land'] as const).filter(mode =>
-    routes.some(route => route.mode === mode || route.legs.some(leg => leg.mode === mode)),
+  const laneChips = routes.filter((route, index, all) =>
+    all.findIndex(item => item.laneId === route.laneId) === index,
   )
-  const hasDisrupted = routes.some(route => route.touchesAvoidance)
-  const selectedLane = routes.find(route => route.routeId === selectedRoute)?.laneId
   const selectedGeometry = routes.filter(route => route.laneId === selectedLane).flatMap(route => route.legs.flatMap(leg => leg.geometry ?? []))
 
   const roleLabel = (route: MapRoute) => routeRoleLabel(route.routeRole ?? 'primary', language)
   const routeMetrics = (route: MapRoute) => route.metrics ? [
     `${Math.round(route.metrics.distanceKm).toLocaleString(language)} km`,
     `${route.metrics.transitDays.toFixed(1)} ${zh ? '天' : 'd'}`,
-    `${zh ? '时效变化' : 'Lead-time change'} ${formatDeltaDays(route.deltaDays, language)}`,
-    route.touchesAvoidance ? (zh ? '触及避让点' : 'Touches an avoided anchor') : '',
-  ].filter(Boolean).join(' · ') : ''
+  ].join(' · ') : ''
   const routePassages = (route: MapRoute) => `${zh ? '途经咽喉' : 'Chokepoints'} · ${route.chokepoints.map(cp => nodeName(cp, language)).join(' · ') || '—'}`
 
   const airspaceEvents = useMemo(
@@ -180,14 +194,23 @@ export function RiskIntelligenceView({
   }
 
   const markers: MapOverlay[] = [
-    ...(showChokes ? avoidanceIds : []).filter(id => id !== avoidanceIds[3]).map(id => ({
-      id,
-      point: [anchors[id].lon, anchors[id].lat] as [number, number],
-      label: anchors[id].name[language],
-      node: anchorGraphNode(anchors[id]),
-      kind: 'choke' as const,
-      tone: 'high' as const,
-    })),
+    ...(showChokes ? avoidanceIds : [])
+      .filter(id => id !== avoidanceIds[3])
+      .filter(id => !filtered.some(event => {
+        const anchor = anchors[id]
+        return event.anchors[0] === id || (
+          anchor.lon !== null && anchor.lat !== null &&
+          Math.hypot(event.coordinates[0] - anchor.lon, event.coordinates[1] - anchor.lat) < 2
+        )
+      }))
+      .map(id => ({
+        id,
+        point: [anchors[id].lon, anchors[id].lat] as [number, number],
+        label: anchors[id].name[language],
+        node: anchorGraphNode(anchors[id]),
+        kind: 'choke' as const,
+        tone: 'high' as const,
+      })),
     ...(showHubs ? extraMapHubs : []).map(id => ({
       id,
       point: [anchors[id].lon, anchors[id].lat] as [number, number],
@@ -437,15 +460,15 @@ export function RiskIntelligenceView({
                     <button
                       key={route.laneId}
                       type="button"
-                      className={`chip ${route.touchesAvoidance || activeLanes.has(route.laneId!) ? 'impacted' : ''}`}
+                      className={`chip ${activeLanes.has(route.laneId!) ? 'impacted' : ''}`}
                       aria-pressed={selectedLane === route.laneId}
                       onMouseEnter={() => setHoveredLane(route.laneId!)}
                       onMouseLeave={() => setHoveredLane(null)}
                       onClick={() => setSelectedRoute(selectedLane === route.laneId ? null : route.routeId)}
                     >
                       <span>{route.label}</span>
-                      {(route.touchesAvoidance || activeLanes.has(route.laneId!)) && (
-                        <small>{zh ? '受影响' : 'Impacted'}</small>
+                      {activeLanes.has(route.laneId!) && (
+                        <small>{zh ? '风险预警' : 'Risk alert'}</small>
                       )}
                     </button>
                   ))}
@@ -468,7 +491,7 @@ export function RiskIntelligenceView({
               onHover={id => setHovered(events.some(event => event.id === id) ? id : null)}
               links={{ sea: enabledLayers.includes('sea') ? loaded.sea : undefined }}
               spaces={enabledLayers.includes('airspace') ? loaded.airspace : undefined}
-              avoid={affectedAirspaces}
+              avoid={enabledLayers.includes('airspace') ? affectedAirspaces : []}
               showSpaces={enabledLayers.includes('airspace')}
               renderPopup={hit => {
                 const route = hit.route
@@ -511,14 +534,8 @@ export function RiskIntelligenceView({
               <span><i className="legend-diamond" />{t('chokepoint')}</span>
               <span><i className="legend-ring" />{zh ? '枢纽城市' : 'Hub city'}</span>
               <i className="legend-sep" />
-              <span><i className="legend-line neutral primary" />{zh ? '主线' : 'Primary'}</span>
-              {hasDisrupted && <span><i className="legend-line primary baseline" />{zh ? '受阻线路' : 'Disrupted lane'}</span>}
-              {routeModes.map(mode => (
-                <span key={mode}>
-                  <i className="legend-line primary" style={{ borderColor: `var(--map-${mode})` }} />
-                  {modeTitle(mode, language)}
-                </span>
-              ))}
+              <span><i className="legend-line primary" style={{ borderColor: 'var(--map-sea)' }} />{zh ? '海运主线' : 'Sea primary'}</span>
+              <span><i className="legend-line primary" style={{ borderColor: 'var(--map-air)', borderTopStyle: 'dashed' }} />{zh ? '空运主线' : 'Air primary'}</span>
             </div>
           </section>
 
