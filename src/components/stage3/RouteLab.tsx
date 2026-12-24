@@ -34,11 +34,11 @@ import { modeTitle } from '../../map/mode-labels'
 import { formatCostMultiplier, formatDeltaDays, formatKm, routeSignature } from '../../map/compare-model'
 import { detourChipLabels, withDetourEstimate } from '../../map/detour-labels'
 import {
-  routingModes,
   type CompareRoute,
   type GraphNode,
   type Leg,
   type RouteQuery,
+  type RoutingMode,
 } from '../../map/types'
 import type { AppState, Coordinates, Language } from '../../types'
 import { Badge } from '../ui'
@@ -52,6 +52,15 @@ const empty: never[] = []
 const fetchSpaces = () => multimodalDataService.layer('airspace')
 const avoids = ['all', 'chokepoint', 'airspace', 'node'] as const
 type AvoidType = (typeof avoids)[number]
+const modeToggleGroups: ReadonlyArray<{
+  key: 'sea' | 'air' | 'land'
+  modes: readonly RoutingMode[]
+  color: string
+}> = [
+  { key: 'sea', modes: ['sea'], color: 'var(--map-sea)' },
+  { key: 'air', modes: ['air'], color: 'var(--map-air)' },
+  { key: 'land', modes: ['rail', 'road'], color: 'var(--map-rail)' },
+]
 
 function mapCorridorKey(route: CompareRoute): string {
   const source = route.businessMeta ? 'business' : 'system'
@@ -520,21 +529,21 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
         <section className="side-section">
           <h2>{zh ? '运输方式' : 'Transport modes'}</h2>
           <div className="route-mode-list">
-            {routingModes.map((mode) => (
-              <label className="network-check" key={mode}>
+            {modeToggleGroups.map((group) => (
+              <label className="network-check" key={group.key}>
                 <input
                   type="checkbox"
-                  checked={query.modes.includes(mode)}
+                  checked={group.modes.some((mode) => query.modes.includes(mode))}
                   onChange={(event) =>
                     setRouteSelection({
                       modes: event.target.checked
-                        ? [...query.modes, mode]
-                        : query.modes.filter((item) => item !== mode),
+                        ? Array.from(new Set([...query.modes, ...group.modes]))
+                        : query.modes.filter((item) => !group.modes.includes(item)),
                     })
                   }
                 />
-                <i style={{ background: `var(--map-${mode})` }} />
-                {modeTitle(mode, language)}
+                <i style={{ background: group.color }} />
+                {modeTitle(group.key, language)}
               </label>
             ))}
           </div>

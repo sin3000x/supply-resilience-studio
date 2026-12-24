@@ -7,7 +7,7 @@ const labels: Record<string, [string, string]> = {
   land: ['陆运', 'Land'], local: ['本地接驳', 'Local'],
 }
 
-export function modeTitle(mode: RouteMode, lang: Language) {
+export function modeTitle(mode: RouteMode | 'land', lang: Language) {
   const index = lang === 'zh' ? 0 : 1
   return labels[mode]?.[index] ?? mode.split('-').map(part => labels[part]?.[index] ?? part).join(' → ')
 }
