@@ -229,13 +229,23 @@ export function buildRiskPropagation(
     }
   }
 
-  // 3. Mid-tier: exposed chokepoints, airspaces, ports, and logistics services
-  const midTypeOrder: Record<string, number> = { chokepoint: 0, airspace: 1, port: 2, logistics_service: 3 }
+  // 3. Mid-tier: exposed chokepoints, airspaces, ports, logistics services, and backup providers
+  const midTypeOrder: Record<string, number> = {
+    chokepoint: 0,
+    airspace: 1,
+    port: 2,
+    logistics_service: 3,
+    backup_provider: 4,
+  }
   const exposedMidNodes = ontology.nodes
     .filter(
       node =>
         exposure.affected.has(node.id) &&
-        (node.type === 'chokepoint' || node.type === 'airspace' || node.type === 'port' || node.type === 'logistics_service'),
+        (node.type === 'chokepoint' ||
+          node.type === 'airspace' ||
+          node.type === 'port' ||
+          node.type === 'logistics_service' ||
+          node.type === 'backup_provider'),
     )
     .sort((a, b) => {
       const directDiff = Number(exposure.direct.has(b.id)) - Number(exposure.direct.has(a.id))
@@ -261,7 +271,14 @@ export function buildRiskPropagation(
   }
 
   const exposedOutcomes = ontology.nodes
-    .filter(node => exposure.affected.has(node.id) && (node.type === 'warehouse' || node.type === 'hub'))
+    .filter(
+      node =>
+        exposure.affected.has(node.id) &&
+        (node.type === 'warehouse' ||
+          node.type === 'consolidation_warehouse' ||
+          node.type === 'hub' ||
+          node.type === 'market'),
+    )
     .map((node): PropagationOutcomeItem => {
       const impact = warehouseImpactById.get(node.id)
       const staleHealthy = simulationPending && impact?.level === 'healthy'

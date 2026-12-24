@@ -49,8 +49,11 @@ const LIGHT_PALETTE: ThemePalette = {
     port: 0x2563eb,
     hub: 0x0d9488,
     warehouse: 0xd97706,
+    consolidation_warehouse: 0xea580c,
+    market: 0x0891b2,
     product: 0x8b5cf6,
     logistics_service: 0x4f46e5,
+    backup_provider: 0xc026d3,
     chokepoint: 0xe11d48,
     airspace: 0xf43f5e,
   },
@@ -80,8 +83,11 @@ const DARK_PALETTE: ThemePalette = {
     port: 0x38bdf8,
     hub: 0x2dd4bf,
     warehouse: 0xfbbf24,
+    consolidation_warehouse: 0xfb923c,
+    market: 0x22d3ee,
     product: 0xc084fc,
     logistics_service: 0x818cf8,
+    backup_provider: 0xe879f9,
     chokepoint: 0xfb7185,
     airspace: 0xfda4af,
   },
@@ -114,8 +120,11 @@ const LAYER_Y: Record<EntityType, number> = {
   port: 1.5,
   factory: 0.7,
   hub: 0.7,
+  market: 0.5,
+  consolidation_warehouse: 0.25,
   warehouse: 0.1,
   logistics_service: -1.1,
+  backup_provider: -1.1,
   product: -1.8,
 }
 
@@ -177,12 +186,20 @@ function createNodeGeometry(type: EntityType): THREE.BufferGeometry {
     case 'factory':
     case 'hub':
       return new THREE.CylinderGeometry(0.82, 0.82, 0.44, 6)
+    case 'market':
+      return new THREE.CylinderGeometry(0.8, 0.8, 0.4, 8)
     case 'warehouse':
       return new THREE.BoxGeometry(1.18, 0.56, 1.18)
+    case 'consolidation_warehouse':
+      return new THREE.BoxGeometry(1.12, 0.56, 1.12)
     case 'logistics_service':
       return new THREE.SphereGeometry(0.72, 20, 16)
+    case 'backup_provider':
+      return new THREE.SphereGeometry(0.68, 20, 16)
     case 'product':
       return new THREE.CylinderGeometry(0.76, 0.76, 0.34, 4)
+    default:
+      return new THREE.SphereGeometry(0.7, 16, 12)
   }
 }
 
@@ -412,7 +429,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       group.position.copy(initPos)
 
       const mat = new THREE.MeshStandardMaterial({
-        color: palette.entity[item.type],
+        color: palette.entity[item.type] ?? palette.entity.logistics_service,
         roughness: 0.35,
         metalness: 0.12,
         transparent: true,
@@ -518,9 +535,10 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
 
       const dash = EDGE_DASH[edge.type]
+      const edgeColor = palette.relation[edge.type] ?? palette.relation.DEPENDS_ON
       const mat = dash
         ? new THREE.LineDashedMaterial({
-            color: palette.relation[edge.type],
+            color: edgeColor,
             dashSize: dash.dashSize,
             gapSize: dash.gapSize,
             transparent: true,
@@ -528,7 +546,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
             depthWrite: false,
           })
         : new THREE.LineBasicMaterial({
-            color: palette.relation[edge.type],
+            color: edgeColor,
             transparent: true,
             opacity: 0.5,
             depthWrite: false,
@@ -835,7 +853,11 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
         const isHovered = hoveredId === id
         rec.mat.opacity = opacity
         rec.mat.emissive.setHex(
-          isSelected || isHovered || isEdgeEndpoint ? palette.entity[rec.node.type] : isDirect ? palette.direct : 0x000000,
+          isSelected || isHovered || isEdgeEndpoint
+            ? (palette.entity[rec.node.type] ?? palette.entity.logistics_service)
+            : isDirect
+              ? palette.direct
+              : 0x000000,
         )
         rec.mat.emissiveIntensity = isSelected ? 0.22 : isHovered ? 0.14 : isEdgeEndpoint ? 0.16 : isDirect ? 0.18 : 0
 
@@ -888,7 +910,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
         }
 
         const isSelectedEdge = selEdge === edge.id
-        edge.mat.color.setHex(isSelectedEdge ? palette.select : palette.relation[edge.type])
+        edge.mat.color.setHex(isSelectedEdge ? palette.select : (palette.relation[edge.type] ?? palette.relation.DEPENDS_ON))
         edge.mat.opacity = opacity
       }
 
@@ -919,7 +941,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       eqMat.color.setHex(palette.shell)
       eqMat.opacity = dark ? 0.21 : 0.2
       for (const rec of nodeRecords.values()) {
-        rec.mat.color.setHex(palette.entity[rec.node.type])
+        rec.mat.color.setHex(palette.entity[rec.node.type] ?? palette.entity.logistics_service)
         if (rec.dropMat) rec.dropMat.color.setHex(palette.dropLine)
       }
       applyVisualState()

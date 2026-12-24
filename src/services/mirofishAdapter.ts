@@ -67,13 +67,37 @@ export function stripEvidencePrefix(ref: string, packageSha256 = ''): string {
   return ref.startsWith(prefix) ? ref.slice(prefix.length) : ref
 }
 
+const ENGLISH_CLASS_TO_MAPPING = Object.fromEntries(
+  Object.values(MIROFISH_NODE_TYPE_MAP).map(m => [m.englishClass.toLowerCase(), m]),
+)
+
+const FALLBACK_NODE_TYPE_MAPPING = {
+  englishClass: 'LogisticsService' as const,
+  studioType: 'logistics_service' as const,
+  isAgent: true,
+}
+
+function resolveNodeTypeMapping(rawType: string | undefined) {
+  if (!rawType) return FALLBACK_NODE_TYPE_MAPPING
+  const exact = MIROFISH_NODE_TYPE_MAP[rawType as MirofishNodeType]
+  if (exact) return exact
+  const trimmed = rawType.trim()
+  return (
+    MIROFISH_NODE_TYPE_MAP[trimmed as MirofishNodeType] ??
+    ENGLISH_CLASS_TO_MAPPING[trimmed.toLowerCase()] ??
+    FALLBACK_NODE_TYPE_MAPPING
+  )
+}
+
 function defaultColumnForNode(node: MirofishGraphNode): number {
+  const props = (node.props ?? {}) as { port_role?: string }
   switch (node.type) {
     case '供应中心':
       return 0
     case '口岸':
-      return node.props.port_role === 'origin' ? 1 : 4
+      return props.port_role === 'origin' ? 1 : 4
     case '物流服务':
+    case '备选服务商':
       return 2
     case '海峡运河':
     case '空域':
@@ -81,14 +105,19 @@ function defaultColumnForNode(node: MirofishGraphNode): number {
     case '交付中心':
       return 5
     case '仓库':
+    case '集拼仓':
       return 6
     case '产品':
       return 7
+    case '市场':
+      return 8
+    default:
+      return 5
   }
 }
 
 function inferNodeAnchors(node: MirofishGraphNode, anchorsCatalog: Record<string, Anchor>): string[] {
-  const props = node.props as unknown as Record<string, unknown>
+  const props = (node.props ?? {}) as unknown as Record<string, unknown>
   const candidates: string[] = []
   for (const key of ['source_id', 'code', 'hub_code', 'warehouse_code']) {
     const val = props[key]
@@ -112,13 +141,13 @@ function inferNodeAnchors(node: MirofishGraphNode, anchorsCatalog: Record<string
 }
 
 function nodeCountryLabel(node: MirofishGraphNode, countryEnMap: Record<string, string>): Localized {
-  const props = node.props as { country?: string; region?: string }
+  const props = (node.props ?? {}) as { country?: string; region?: string }
   const zh = props.country ?? props.region ?? '中东非'
   return p(zh, countryEnMap[zh] ?? zh)
 }
 
 function nodeConstraintLabel(node: MirofishGraphNode): Localized {
-  const props = node.props as {
+  const props = (node.props ?? {}) as {
     note?: string | null
     fallback_trigger?: string
     risk_exposure?: string
@@ -177,7 +206,8 @@ export function adaptMirofishDataset(
   const colRowCounts = new Map<number, number>()
 
   const projectedNodes: OntologyNode[] = graph.graph.nodes.map(node => {
-    const mapping = MIROFISH_NODE_TYPE_MAP[node.type]
+    const props = (node.props ?? {}) as unknown as Record<string, unknown>
+    const mapping = resolveNodeTypeMapping(node.type)
     let coords = overlay.nodeGridCoords?.[node.id]
     if (!coords) {
       const col = defaultColumnForNode(node)
@@ -186,12 +216,14 @@ export function adaptMirofishDataset(
       coords = [col, 0.5 + row * 1.15]
     }
     const [col, row] = coords
-    const zhName = node.props.name
+    const zhName = typeof props.name === 'string' && props.name.trim() ? props.name : node.id
     const enName = overlay.nodeEnNames?.[node.id] ?? zhName
     const anchors = overlay.nodeAnchors?.[node.id] ?? inferNodeAnchors(node, context.anchors)
     const inventoryAnchor =
       overlay.warehouseInventoryAnchors?.[node.id] ??
-      (node.type === '仓库' ? anchors.find(a => a.startsWith('city:') || a.startsWith('port:')) : undefined)
+      (node.type === '仓库' || node.type === '集拼仓'
+        ? anchors.find(a => a.startsWith('city:') || a.startsWith('port:'))
+        : undefined)
 
     return {
       id: node.id,
@@ -202,7 +234,7 @@ export function adaptMirofishDataset(
       capability: p(node.summary, `${enName} (${mapping.englishClass})`),
       constraint: nodeConstraintLabel(node),
       summary: node.summary,
-      props: node.props as unknown as Record<string, unknown>,
+      props,
       isAgentEligible: mapping.isAgent,
       anchors,
       inventoryAnchor,
@@ -272,7 +304,8 @@ export function adaptMirofishDataset(
     .filter(profile => allowedAgentTypes.has(profile.entity_type) && nodeLookup.has(profile.node_id))
     .map(profile => {
       const node = nodeLookup.get(profile.node_id)!
-      const typeLabel = entityTypeLabels[node.type]
+      const typeLabel =
+        entityTypeLabels[node.type] ?? p(String(node.rawType ?? node.type), String(node.rawType ?? node.type))
       const tpl =
         overlay.personaTemplates?.[profile.node_id] ??
         synthesizePersonaTemplate(

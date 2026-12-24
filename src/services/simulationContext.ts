@@ -6,8 +6,11 @@ export const entityTypeLabels: Record<EntityType, Localized> = {
   port: pair('口岸', 'Port'),
   hub: pair('交付中心', 'Hub'),
   warehouse: pair('仓库', 'Warehouse'),
+  consolidation_warehouse: pair('集拼仓', 'Consolidation Warehouse'),
+  market: pair('市场', 'Market'),
   product: pair('产品', 'Product'),
   logistics_service: pair('物流服务', 'Logistics Service'),
+  backup_provider: pair('备选服务商', 'Backup Provider'),
   chokepoint: pair('海峡运河', 'Chokepoint'),
   airspace: pair('空域', 'Airspace'),
 }

@@ -405,7 +405,7 @@ function EdgeInspector({
     <aside className="ontology-inspector-float" aria-label={edgeId}>
       <div className="ontology-inspector-title">
         <div>
-          <h3>{relations[edge.type].label[lang]}</h3>
+          <h3>{(relations[edge.type] ?? { label: p(edge.type, edge.type), color: 'var(--muted)' }).label[lang]}</h3>
           <p className="muted"><span className="code">{edgeId}</span></p>
         </div>
         <button className="icon-button mini" aria-label={labels.close[lang]} onClick={onClose}>

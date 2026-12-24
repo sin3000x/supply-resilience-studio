@@ -233,6 +233,145 @@ describe('mirofishAdapter', () => {
     expect(personas[0].actionSpace).toHaveLength(3)
   })
 
+  it('supports 集拼仓, 市场, 备选服务商 node types and falls back safely for unknown types or missing props', () => {
+    const fingerprint = 'ab'.repeat(32)
+    const evidence: MirofishEvidenceFile = {
+      fictional: true,
+      disclaimer: 'test disclaimer',
+      items: [],
+    }
+    const graph = {
+      meta: {
+        name: 'extended-types-test',
+        version: '2.1.0',
+        source: 'intranet',
+        llm_allowed: false,
+        disclaimer: 'meta disclaimer',
+        units: { quantity: '箱', time: '周', price: 'EUR/箱' },
+        value_provenance: 'test',
+        assumptions: 'test',
+        decisions: [],
+        external_risk_note: '',
+        agent_policy: '',
+        edit_notes: [],
+        sidecars: { route_playbook: '', scenarios: '', profiles: '', evidence: '', activation_sequence: '' },
+        changes: '',
+        fictional_evidence: true,
+        fictional_evidence_note: 'meta fictional note',
+      },
+      graph: {
+        nodes: [
+          {
+            id: 'CWH_SZ_1',
+            type: '集拼仓',
+            summary: '深圳集拼仓',
+            props: { name: '深圳集拼仓', country: '中国', city: '深圳' },
+          },
+          {
+            id: 'MKT_UAE_1',
+            type: '市场',
+            summary: '阿联酋终端市场',
+            props: { name: '阿联酋市场', country: '阿联酋' },
+          },
+          {
+            id: 'BKP_SEA_1',
+            type: '备选服务商',
+            summary: '备选驳船服务商',
+            props: { name: '备选海运服务商', country: '阿曼' },
+          },
+          {
+            id: 'UNK_1',
+            type: '未知类型',
+            summary: '未知类型兜底节点',
+            props: undefined,
+          },
+        ],
+        edges: [],
+      },
+      ontology: { node_types: [], edge_types: [] },
+      episodes: [],
+    } as unknown as MirofishGraphFile
+
+    const makeProfile = (
+      agentId: number,
+      nodeId: string,
+      entityType: MirofishSnapshotFile['profiles'][number]['entity_type'],
+      name: string,
+    ): MirofishSnapshotFile['profiles'][number] => ({
+      agent_id: agentId,
+      node_id: nodeId,
+      entity_key: `${fingerprint.slice(0, 12)}:${nodeId}`,
+      entity_uuid: `00000000-0000-4000-8000-00000000000${agentId}`,
+      entity_type: entityType,
+      unstable_id: false,
+      stable_version_id: 'v1',
+      version: 1,
+      content_hash: 'aa'.repeat(32),
+      profile_key: 'bb'.repeat(32),
+      source: 'cache',
+      origin_source: 'llm',
+      cache_hit: true,
+      degraded: false,
+      template_id: `tpl_${agentId}`,
+      evidence_refs: [],
+      matched_evidence: [],
+      stable_content: {
+        name,
+        user_name: nodeId.toLowerCase(),
+        bio: `${name} bio`,
+        persona: `${name} persona`,
+        karma: 50,
+        friend_count: 1,
+        follower_count: 2,
+        statuses_count: 3,
+        age: 35,
+        gender: 'other',
+        mbti: 'ISTJ',
+        country: '中国',
+        profession: name,
+        interested_topics: ['补货'],
+        evidence_refs: [],
+        review: null,
+        review_required: false,
+      },
+      scenario_overlay: { stance: 'neutral', sentiment_bias: 0, activity_level: 0.5, active_hours: [9] },
+      quality: { passed: true, score: 0.9, failed_checks: [], warnings: [], generation_attempts: [] },
+    })
+
+    const snapshot: MirofishSnapshotFile = {
+      snapshot_id: 'snap_ext_test',
+      graph_fingerprint: fingerprint,
+      created_at: '2026-12-24T00:00:00Z',
+      strategy: 'cache_first',
+      prompt_version: 'profile_prompt_v9',
+      profiles: [
+        makeProfile(1, 'CWH_SZ_1', '集拼仓', '深圳集拼仓'),
+        makeProfile(2, 'MKT_UAE_1', '市场', '阿联酋市场'),
+        makeProfile(3, 'BKP_SEA_1', '备选服务商', '备选海运服务商'),
+      ],
+      composition: { reused: 3, generated: 0, degraded: 0 },
+      simulation_id: 'sim_ext',
+      parent_snapshot_id: null,
+      operation: 'runtime-compilation',
+      requirement_hash: 'ee'.repeat(32),
+    }
+
+    const { ontology, personas } = adaptMirofishDataset({ evidence, graph, snapshot }, { anchors, lanes, sites })
+
+    expect(ontology.nodes.map(n => [n.id, n.type])).toEqual([
+      ['CWH_SZ_1', 'consolidation_warehouse'],
+      ['MKT_UAE_1', 'market'],
+      ['BKP_SEA_1', 'backup_provider'],
+      ['UNK_1', 'logistics_service'],
+    ])
+    for (const node of ontology.nodes) {
+      expect(Number.isFinite(node.position?.[0])).toBe(true)
+      expect(Number.isFinite(node.position?.[1])).toBe(true)
+    }
+    expect(ontology.nodes[3].name.zh).toBe('UNK_1')
+    expect(personas.map(p => p.id)).toEqual(['CWH_SZ_1', 'MKT_UAE_1', 'BKP_SEA_1'])
+  })
+
   it('does not fail concurrent StrictMode callers when an earlier caller aborts its AbortController', async () => {
     const provider = new DemoMirofishProvider()
     const controller1 = new AbortController()

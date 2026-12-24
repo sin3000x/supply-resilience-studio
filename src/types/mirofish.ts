@@ -12,18 +12,31 @@ export type MirofishNodeType =
   | '口岸'
   | '交付中心'
   | '仓库'
+  | '集拼仓'
+  | '市场'
   | '产品'
   | '物流服务'
+  | '备选服务商'
   | '海峡运河'
   | '空域'
 
-export type MirofishAgentEntityType = '供应中心' | '交付中心' | '仓库' | '物流服务'
+export type MirofishAgentEntityType =
+  | '供应中心'
+  | '交付中心'
+  | '仓库'
+  | '集拼仓'
+  | '市场'
+  | '物流服务'
+  | '备选服务商'
 
 export const MIROFISH_AGENT_ENTITY_TYPES: readonly MirofishAgentEntityType[] = [
   '供应中心',
   '交付中心',
   '仓库',
+  '集拼仓',
+  '市场',
   '物流服务',
+  '备选服务商',
 ] as const
 
 export type MirofishEnglishClass =
@@ -31,8 +44,11 @@ export type MirofishEnglishClass =
   | 'Port'
   | 'Hub'
   | 'Warehouse'
+  | 'ConsolidationWarehouse'
+  | 'Market'
   | 'Product'
   | 'LogisticsService'
+  | 'BackupProvider'
   | 'Chokepoint'
   | 'Airspace'
 
@@ -41,8 +57,11 @@ export type StudioEntityType =
   | 'port'
   | 'hub'
   | 'warehouse'
+  | 'consolidation_warehouse'
+  | 'market'
   | 'product'
   | 'logistics_service'
+  | 'backup_provider'
   | 'chokepoint'
   | 'airspace'
 
@@ -54,8 +73,11 @@ export const MIROFISH_NODE_TYPE_MAP: Record<
   口岸: { englishClass: 'Port', studioType: 'port', isAgent: false },
   交付中心: { englishClass: 'Hub', studioType: 'hub', isAgent: true },
   仓库: { englishClass: 'Warehouse', studioType: 'warehouse', isAgent: true },
+  集拼仓: { englishClass: 'ConsolidationWarehouse', studioType: 'consolidation_warehouse', isAgent: true },
+  市场: { englishClass: 'Market', studioType: 'market', isAgent: true },
   产品: { englishClass: 'Product', studioType: 'product', isAgent: false },
   物流服务: { englishClass: 'LogisticsService', studioType: 'logistics_service', isAgent: true },
+  备选服务商: { englishClass: 'BackupProvider', studioType: 'backup_provider', isAgent: true },
   海峡运河: { englishClass: 'Chokepoint', studioType: 'chokepoint', isAgent: false },
   空域: { englishClass: 'Airspace', studioType: 'airspace', isAgent: false },
 }
@@ -214,13 +236,43 @@ export interface AirspaceProps {
   source_id: string
 }
 
+export interface ConsolidationWarehouseProps {
+  name: string
+  country?: string
+  region?: string
+  city?: string
+  note?: string | null
+  [key: string]: unknown
+}
+
+export interface MarketProps {
+  name: string
+  country?: string
+  region?: string
+  city?: string
+  note?: string | null
+  [key: string]: unknown
+}
+
+export interface BackupProviderProps {
+  name: string
+  country?: string
+  region?: string
+  city?: string
+  note?: string | null
+  [key: string]: unknown
+}
+
 export type MirofishNodePropsByType = {
   供应中心: FactoryProps
   口岸: PortProps
   交付中心: HubProps
   仓库: WarehouseProps
+  集拼仓: ConsolidationWarehouseProps
+  市场: MarketProps
   产品: ProductProps
   物流服务: LogisticsServiceProps
+  备选服务商: BackupProviderProps
   海峡运河: ChokepointProps
   空域: AirspaceProps
 }
