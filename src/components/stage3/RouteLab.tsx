@@ -42,7 +42,7 @@ import {
 } from '../../map/types'
 import type { AppState, Coordinates, Language } from '../../types'
 import { Badge } from '../ui'
-import { MultimodalMapCanvas, type MapHit, type MapOverlay } from '../MultimodalMapCanvas'
+import { MultimodalMapCanvas, type MapHit, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
 import { NodePicker } from '../atlas/NodePicker'
 import { evaluateBusinessLane } from '../../services/businessBackupEvaluation'
 import { routeRoleLabel } from '../../services/laneRoutes'
@@ -52,6 +52,37 @@ const empty: never[] = []
 const fetchSpaces = () => multimodalDataService.layer('airspace')
 const avoids = ['all', 'chokepoint', 'airspace', 'node'] as const
 type AvoidType = (typeof avoids)[number]
+
+function mapCorridorKey(route: CompareRoute): string {
+  const source = route.businessMeta ? 'business' : 'system'
+  const blocked = route.businessMeta?.availability === 'blocked' || route.compareRole === 'baseline-affected' ? '1' : '0'
+  const originGatewayId = route.originGateway?.id
+  const gatewayIds = new Set<string>()
+  if (originGatewayId) gatewayIds.add(originGatewayId)
+  const wpById = new Map(route.waypoints.map((wp) => [wp.id, wp]))
+  const originWp = route.waypoints.find((wp) => wp.role === 'origin') ?? route.waypoints[0]
+  const gatewayTypes = new Set(['port', 'airport', 'hub_airport', 'ferry_port', 'rail_origin', 'rail_terminal'])
+  const coreNodes = route.nodeSequence.filter((id, idx) => {
+    if (gatewayIds.has(id)) return false
+    if (idx === 1 && route.nodeSequence.length >= 4) {
+      const wp = wpById.get(id)
+      const isGateway = wp
+        ? gatewayTypes.has(wp.type)
+        : /^(?:port|airport|hub_airport|ferry_port|rail-terminal|rail_origin):/.test(id)
+      if (isGateway) {
+        const isLocal =
+          !originWp ||
+          !wp ||
+          (originWp.country && wp.country && originWp.country === wp.country) ||
+          Math.hypot(wp.lon - originWp.lon, wp.lat - originWp.lat) < 3
+        if (isLocal) return false
+      }
+    }
+    return true
+  })
+  const cps = route.chokepoints.map((cp) => cp.id).join(',')
+  return `${source}|${route.mode}|${blocked}|${coreNodes.join(',')}|${cps}`
+}
 
 interface Props {
   state: AppState
@@ -87,7 +118,11 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
   )
   const [objective, setObjective] = useState<'balanced' | 'fastest' | 'cheapest'>('balanced')
   const [compareTab, setCompareTab] = useState<CompareTab>('business')
-  const [overlayBusiness, setOverlayBusiness] = useState(true)
+  const [showBusiness, setShowBusiness] = useState(true)
+  const [showSystem, setShowSystem] = useState(true)
+  const [focusMode, setFocusMode] = useState(true)
+  const [colorBy, setColorBy] = useState<'source' | 'mode'>('source')
+  const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null)
   const [showAirspaces, setShowAirspaces] = useState(false)
   const [active, setActive] = useState<{ key: string; id: string }>()
   const [activeLeg, setActiveLeg] = useState<MapHit['leg']>()
@@ -131,38 +166,105 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
     () => businessEval.backups.map((item) => item.route),
     [businessEval.backups],
   )
+  const badgeByRouteId = useMemo(() => {
+    const map = new Map<string, string>()
+    businessRoutes.forEach((route, i) => map.set(route.routeId, `B${i + 1}`))
+    systemRoutes.forEach((route, i) => map.set(route.routeId, `S${i + 1}`))
+    return map
+  }, [businessRoutes, systemRoutes])
+  const visibleBusinessRoutes = showBusiness ? businessRoutes : empty
+  const visibleSystemRoutes = showSystem ? systemRoutes : empty
   const activeBusinessRoute =
-    active?.key === viewKey ? businessRoutes.find((route) => route.routeId === active.id) : undefined
-  const mapRoutes = useMemo(() => {
-    const extras: CompareRoute[] = []
-    if (overlayBusiness && compareTab === 'business') {
-      for (const item of businessEval.backups) extras.push(item.route)
-    }
-    if (activeBusinessRoute && !extras.some((route) => route.routeId === activeBusinessRoute.routeId)) {
-      extras.push(activeBusinessRoute)
-    }
-    return extras.length ? [...systemRoutes, ...extras] : systemRoutes
-  }, [systemRoutes, overlayBusiness, compareTab, businessEval.backups, activeBusinessRoute])
-  const matchingVia = query.via.length ? systemRoutes.filter((route) => route.compareRole === 'via') : []
+    active?.key === viewKey ? visibleBusinessRoutes.find((route) => route.routeId === active.id) : undefined
+  const activeSystemRoute =
+    active?.key === viewKey ? visibleSystemRoutes.find((route) => route.routeId === active.id) : undefined
+  const mapRoutes = useMemo(
+    () => [...visibleSystemRoutes, ...visibleBusinessRoutes],
+    [visibleSystemRoutes, visibleBusinessRoutes],
+  )
+  const matchingVia = query.via.length ? visibleSystemRoutes.filter((route) => route.compareRole === 'via') : []
   const candidates = systemRoutes.filter((route) => matchesRouteQuery(route, query))
+  const visibleCandidates = visibleSystemRoutes.filter((route) => matchesRouteQuery(route, query))
   const objectivePick =
     objective === 'balanced'
       ? undefined
-      : [...candidates].sort((a, b) =>
+      : [...visibleCandidates].sort((a, b) =>
           objective === 'fastest'
             ? a.metrics.transitDays - b.metrics.transitDays
             : a.metrics.costIndex - b.metrics.costIndex,
         )[0]
   const selected =
     activeBusinessRoute ??
-    systemRoutes.find((route) => active?.key === viewKey && route.routeId === active.id) ??
+    activeSystemRoute ??
     objectivePick ??
     matchingVia[0] ??
-    systemRoutes.find((route) => route.routeId === state.adoptedRoutes[current]?.option.routeId) ??
-    businessRoutes.find((route) => route.routeId === state.adoptedRoutes[current]?.option.routeId) ??
-    systemRoutes[0] ??
-    businessRoutes.find((route) => route.businessMeta?.availability === 'available') ??
-    businessRoutes[0]
+    visibleSystemRoutes.find((route) => route.routeId === state.adoptedRoutes[current]?.option.routeId) ??
+    visibleBusinessRoutes.find((route) => route.routeId === state.adoptedRoutes[current]?.option.routeId) ??
+    visibleSystemRoutes[0] ??
+    visibleBusinessRoutes.find((route) => route.businessMeta?.availability === 'available') ??
+    visibleBusinessRoutes[0]
+  const focusedId = hoveredRouteId ?? selected?.routeId
+  const pairedRouteId = useMemo(() => {
+    if (!focusedId) return undefined
+    const biz = businessEval.backups.find((item) => item.route.routeId === focusedId)
+    if (biz) return biz.systemComparisonRoute?.routeId
+    const matchedBiz = businessEval.matchedBusinessBySystemRouteId.get(focusedId)
+    if (matchedBiz) {
+      const target = businessEval.backups.find((item) => item.path.id === matchedBiz.pathId)
+      if (target) return target.route.routeId
+    }
+    if (systemRoutes.some((route) => route.routeId === focusedId)) {
+      return businessEval.bestAvailableBackup?.route.routeId
+    }
+    return undefined
+  }, [focusedId, businessEval, systemRoutes])
+  const { renderedMapRoutes, repIdByMemberId, hoveredRouteIds } = useMemo(() => {
+    const groups = new Map<string, CompareRoute[]>()
+    for (const route of mapRoutes) {
+      const key = mapCorridorKey(route)
+      const list = groups.get(key)
+      if (list) list.push(route)
+      else groups.set(key, [route])
+    }
+    const repByMember = new Map<string, string>()
+    const membersByRep = new Map<string, string[]>()
+    const merged: MapRoute[] = []
+    for (const members of groups.values()) {
+      const rep =
+        members.find((r) => hoveredRouteId && r.routeId === hoveredRouteId) ??
+        members.find((r) => selected && r.routeId === selected.routeId) ??
+        members[0]
+      const memberIds = members.map((r) => r.routeId)
+      membersByRep.set(rep.routeId, memberIds)
+      for (const id of memberIds) repByMember.set(id, rep.routeId)
+      const isBusiness = Boolean(rep.businessMeta)
+      const isFocused = Boolean(focusedId && memberIds.includes(focusedId))
+      const isPaired = Boolean(pairedRouteId && memberIds.includes(pairedRouteId) && !isFocused)
+      const modeText = modeTitle(rep.mode, language)
+      const daysText = `${rep.metrics.transitDays.toFixed(1)}${zh ? '天' : 'd'}`
+      const combinedBadge = members
+        .map((r) => badgeByRouteId.get(r.routeId))
+        .filter((b): b is string => Boolean(b))
+        .join('/')
+      merged.push({
+        ...rep,
+        routeSource: isBusiness ? 'business' : 'system',
+        routeBadge: combinedBadge || undefined,
+        routeBadgeDetail: `${modeText} ${daysText}`,
+        colorBySource: colorBy === 'source',
+        pairedFocus: isPaired,
+        muted: Boolean(focusMode && focusedId && !isFocused && !isPaired),
+      })
+    }
+    const hoveredSet = new Set<string>()
+    if (hoveredRouteId) {
+      const repId = repByMember.get(hoveredRouteId) ?? hoveredRouteId
+      const ids = membersByRep.get(repId)
+      if (ids) ids.forEach((id) => hoveredSet.add(id))
+      else hoveredSet.add(hoveredRouteId)
+    }
+    return { renderedMapRoutes: merged, repIdByMemberId: repByMember, hoveredRouteIds: hoveredSet }
+  }, [mapRoutes, focusedId, pairedRouteId, selected, hoveredRouteId, language, zh, badgeByRouteId, colorBy, focusMode])
   const select = (id: string) => {
     setActive({ key: viewKey, id })
     setActiveLeg(undefined)
@@ -505,6 +607,22 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
             {systemRoutes.length > 0 && Object.keys(overrides).length > 0 && (
               <Badge tone="guarded">已使用自定义参数（{Object.keys(overrides).length} 项）</Badge>
             )}
+            <div className="map-color-switch" role="group" aria-label={zh ? '着色模式' : 'Color mode'}>
+              <button
+                type="button"
+                className={colorBy === 'source' ? 'active' : ''}
+                onClick={() => setColorBy('source')}
+              >
+                {zh ? '按来源着色' : 'By source'}
+              </button>
+              <button
+                type="button"
+                className={colorBy === 'mode' ? 'active' : ''}
+                onClick={() => setColorBy('mode')}
+              >
+                {zh ? '按方式着色' : 'By mode'}
+              </button>
+            </div>
             <label className="network-check" style={{ fontSize: 13 }}>
               <input
                 type="checkbox"
@@ -517,9 +635,11 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
           </div>
           <MultimodalMapCanvas
             language={language}
-            routes={mapRoutes}
+            routes={renderedMapRoutes}
             markers={routeMarkers}
-            selectedRoute={selected?.routeId}
+            selectedRoute={selected ? (repIdByMemberId.get(selected.routeId) ?? selected.routeId) : undefined}
+            hoveredId={hoveredRouteId ? (repIdByMemberId.get(hoveredRouteId) ?? hoveredRouteId) : null}
+            onHover={(id) => setHoveredRouteId(id && badgeByRouteId.has(id) ? id : null)}
             spaces={visibleSpaces}
             showSpaces={showAirspaces}
             avoid={routeAvoid}
@@ -553,16 +673,28 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
                 value={selected?.routeId ?? ''}
                 onChange={(event) => select(event.target.value)}
               >
-                {mapRoutes.map((route, i) => (
-                  <option value={route.routeId} key={route.routeId}>
-                    {i + 1}. {routeTitle(route)[language]} ·{' '}
-                    {route.businessMeta
-                      ? route.businessMeta.availability === 'available'
-                        ? zh ? '业务可用' : 'Business avail.'
-                        : zh ? '业务受阻' : 'Business blocked'
-                      : roleLabel(route.compareRole, language)}
-                  </option>
-                ))}
+                {visibleBusinessRoutes.length > 0 && (
+                  <optgroup label={zh ? '业务备选路线' : 'Business backup routes'}>
+                    {visibleBusinessRoutes.map((route) => (
+                      <option value={route.routeId} key={route.routeId}>
+                        [{badgeByRouteId.get(route.routeId)}] {routeTitle(route)[language]} ·{' '}
+                        {route.businessMeta?.availability === 'available'
+                          ? zh ? '业务可用' : 'Available'
+                          : zh ? '业务受阻' : 'Blocked'}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {visibleSystemRoutes.length > 0 && (
+                  <optgroup label={zh ? '系统推演路径' : 'System routes'}>
+                    {visibleSystemRoutes.map((route) => (
+                      <option value={route.routeId} key={route.routeId}>
+                        [{badgeByRouteId.get(route.routeId)}] {routeTitle(route)[language]} ·{' '}
+                        {roleLabel(route.compareRole, language)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             )}
             {mapStatus && (
@@ -578,6 +710,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
             {selected && !hideCard && (
               <SelectedRouteCard
                 route={selected}
+                badge={badgeByRouteId.get(selected.routeId)}
                 leg={selected.legs.find((leg) => leg === activeLeg)}
                 language={language}
                 names={byId}
@@ -595,16 +728,62 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
               </button>
             )}
             <div className="map-legend route-map-legend">
-              {query.modes.map((mode) => (
-                <span key={mode}>
-                  <i className="legend-line" style={{ borderColor: `var(--map-${mode})` }} />
-                  {modeTitle(mode, language)}
-                </span>
-              ))}
-              <span>
-                <i className="legend-line estimated" />
-                {zh ? '估算线' : 'Estimated line'}
-              </span>
+              <button
+                type="button"
+                className={`legend-toggle${showBusiness ? ' active' : ''}`}
+                aria-pressed={showBusiness}
+                onClick={() => setShowBusiness((v) => !v)}
+              >
+                <i className="legend-line business-track" />
+                {zh ? `业务路线 (${businessRoutes.length})` : `Business (${businessRoutes.length})`}
+              </button>
+              <button
+                type="button"
+                className={`legend-toggle${showSystem ? ' active' : ''}`}
+                aria-pressed={showSystem}
+                onClick={() => setShowSystem((v) => !v)}
+              >
+                <i className="legend-line system-solid" />
+                {zh ? `系统推演 (${systemRoutes.length})` : `System (${systemRoutes.length})`}
+              </button>
+              <button
+                type="button"
+                className={`legend-toggle${focusMode ? ' active' : ''}`}
+                aria-pressed={focusMode}
+                onClick={() => setFocusMode((v) => !v)}
+              >
+                {zh ? '聚焦对比' : 'Focus pair'}
+              </button>
+              <span className="legend-sep" aria-hidden="true" />
+              {colorBy === 'source' ? (
+                <>
+                  <span>
+                    <i className="legend-line" style={{ borderColor: 'var(--good-fill)' }} />
+                    {zh ? '业务可用' : 'Business avail.'}
+                  </span>
+                  <span>
+                    <i className="legend-line baseline" />
+                    {zh ? '业务受阻' : 'Blocked'}
+                  </span>
+                  <span>
+                    <i className="legend-line system-solid" />
+                    {zh ? '系统推演' : 'System'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {query.modes.map((mode) => (
+                    <span key={mode}>
+                      <i className="legend-line" style={{ borderColor: `var(--map-${mode})` }} />
+                      {modeTitle(mode, language)}
+                    </span>
+                  ))}
+                  <span>
+                    <i className="legend-line estimated" />
+                    {zh ? '估算线' : 'Estimated line'}
+                  </span>
+                </>
+              )}
             </div>
           </MultimodalMapCanvas>
         </section>
@@ -618,8 +797,12 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
             select={select}
             tab={compareTab}
             onTabChange={setCompareTab}
-            overlayBusiness={overlayBusiness}
-            onOverlayBusinessChange={setOverlayBusiness}
+            overlayBusiness={showBusiness}
+            onOverlayBusinessChange={setShowBusiness}
+            badgeByRouteId={badgeByRouteId}
+            hoveredId={hoveredRouteId}
+            hoveredIds={hoveredRouteIds}
+            onHover={setHoveredRouteId}
           />
         )}
       </div>
@@ -629,6 +812,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
 
 function SelectedRouteCard({
   route,
+  badge,
   leg,
   language,
   names,
@@ -637,6 +821,7 @@ function SelectedRouteCard({
   adopt,
 }: {
   route: CompareRoute
+  badge?: string
   leg?: Leg
   language: Language
   names: Map<string, GraphNode>
@@ -694,6 +879,19 @@ function SelectedRouteCard({
           }}
         >
           <Grip size={16} />
+          {badge && (
+            <span
+              className={`route-code-badge ${
+                route.businessMeta
+                  ? route.businessMeta.availability === 'blocked'
+                    ? 'business-blocked'
+                    : 'business'
+                  : 'system'
+              }`}
+            >
+              {badge}
+            </span>
+          )}
           <strong>{routeTitle(route)[language]}</strong>
         </div>
         <button className="icon-button" aria-label={t('close')} onClick={close}>
@@ -703,6 +901,7 @@ function SelectedRouteCard({
       <div className="chip-row">
         {route.businessMeta ? (
           <>
+            <Badge tone="good">{zh ? '业务备选' : 'Business backup'}</Badge>
             <Badge tone={route.businessMeta.role === 'primary' ? 'guarded' : 'plain'}>
               {routeRoleLabel(route.businessMeta.role, language)}
             </Badge>
@@ -718,9 +917,12 @@ function SelectedRouteCard({
             </Badge>
           </>
         ) : (
-          <Badge tone={route.isAffected ? 'critical' : 'guarded'}>
-            {roleLabel(route.compareRole, language)}
-          </Badge>
+          <>
+            <Badge tone="violet">{zh ? '系统推演' : 'System route'}</Badge>
+            <Badge tone={route.isAffected ? 'critical' : 'guarded'}>
+              {roleLabel(route.compareRole, language)}
+            </Badge>
+          </>
         )}
         {route.modeled && <Badge>{zh ? '估算' : 'Estimated'}</Badge>}
         {detourChipLabels(route, label, language).map((chip) => (

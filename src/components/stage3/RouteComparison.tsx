@@ -163,6 +163,10 @@ export function RouteComparison({
   onTabChange,
   overlayBusiness,
   onOverlayBusinessChange,
+  badgeByRouteId,
+  hoveredId,
+  hoveredIds,
+  onHover,
 }: {
   systemRoutes: CompareRoute[]
   businessEval?: BusinessBackupEvaluation
@@ -174,6 +178,10 @@ export function RouteComparison({
   onTabChange?: (tab: CompareTab) => void
   overlayBusiness?: boolean
   onOverlayBusinessChange?: (value: boolean) => void
+  badgeByRouteId?: Map<string, string>
+  hoveredId?: string | null
+  hoveredIds?: Set<string>
+  onHover?: (id: string | null) => void
 }) {
   const zh = language === 'zh'
   const [open, setOpen] = useState(true)
@@ -233,14 +241,21 @@ export function RouteComparison({
             <div className="business-h2h">
               <button
                 type="button"
-                className={`business-h2h-card${businessEval.bestAvailableBackup && active === businessEval.bestAvailableBackup.route.routeId ? ' selected' : ''}`}
+                className={`business-h2h-card${businessEval.bestAvailableBackup && active === businessEval.bestAvailableBackup.route.routeId ? ' selected' : ''}${businessEval.bestAvailableBackup && (hoveredIds?.has(businessEval.bestAvailableBackup.route.routeId) || hoveredId === businessEval.bestAvailableBackup.route.routeId) ? ' hovered' : ''}`}
                 disabled={!businessEval.bestAvailableBackup}
                 onClick={() => businessEval.bestAvailableBackup && select(businessEval.bestAvailableBackup.route.routeId)}
+                onMouseEnter={() => businessEval.bestAvailableBackup && onHover?.(businessEval.bestAvailableBackup.route.routeId)}
+                onMouseLeave={() => onHover?.(null)}
               >
                 <small>{zh ? '最优可用业务备选' : 'Best available backup'}</small>
                 {businessEval.bestAvailableBackup ? (
                   <>
                     <strong>
+                      {badgeByRouteId?.get(businessEval.bestAvailableBackup.route.routeId) && (
+                        <span className="route-code-badge business" style={{ marginRight: 6 }}>
+                          {badgeByRouteId.get(businessEval.bestAvailableBackup.route.routeId)}
+                        </span>
+                      )}
                       {routeRoleLabel(businessEval.bestAvailableBackup.role, language)} ·{' '}
                       {modeTitle(businessEval.bestAvailableBackup.mode, language)} ·{' '}
                       {businessEval.bestAvailableBackup.route.metrics.transitDays.toFixed(1)} {zh ? '天' : 'd'}
@@ -256,14 +271,21 @@ export function RouteComparison({
               </button>
               <button
                 type="button"
-                className={`business-h2h-card${businessEval.bestSystemRoute && active === businessEval.bestSystemRoute.routeId ? ' selected' : ''}`}
+                className={`business-h2h-card${businessEval.bestSystemRoute && active === businessEval.bestSystemRoute.routeId ? ' selected' : ''}${businessEval.bestSystemRoute && (hoveredIds?.has(businessEval.bestSystemRoute.routeId) || hoveredId === businessEval.bestSystemRoute.routeId) ? ' hovered' : ''}`}
                 disabled={!businessEval.bestSystemRoute}
                 onClick={() => businessEval.bestSystemRoute && select(businessEval.bestSystemRoute.routeId)}
+                onMouseEnter={() => businessEval.bestSystemRoute && onHover?.(businessEval.bestSystemRoute.routeId)}
+                onMouseLeave={() => onHover?.(null)}
               >
                 <small>{zh ? '系统最优推荐' : 'Best system route'}</small>
                 {businessEval.bestSystemRoute ? (
                   <>
                     <strong>
+                      {badgeByRouteId?.get(businessEval.bestSystemRoute.routeId) && (
+                        <span className="route-code-badge system" style={{ marginRight: 6 }}>
+                          {badgeByRouteId.get(businessEval.bestSystemRoute.routeId)}
+                        </span>
+                      )}
                       {routeModeTitle(businessEval.bestSystemRoute, language)} ·{' '}
                       {businessEval.bestSystemRoute.metrics.transitDays.toFixed(1)} {zh ? '天' : 'd'}
                     </strong>
@@ -323,16 +345,28 @@ export function RouteComparison({
                   <tbody>
                     {businessRows.map((item) => {
                       const isSelected = active === item.route.routeId
+                      const isHovered = Boolean(hoveredIds?.has(item.route.routeId) || hoveredId === item.route.routeId)
                       const rr = item.resourceReadiness
                       const sys = item.systemComparisonRoute
+                      const bizBadge = badgeByRouteId?.get(item.route.routeId)
+                      const sysBadge = sys ? badgeByRouteId?.get(sys.routeId) : undefined
                       return (
                         <tr
                           key={item.path.id}
-                          className={`${isSelected ? 'selected ' : ''}${item.availability === 'blocked' ? 'business-row-blocked' : ''}`}
+                          className={`${isSelected ? 'selected ' : ''}${isHovered ? 'hovered ' : ''}${item.availability === 'blocked' ? 'business-row-blocked' : ''}`}
                           onClick={() => select(item.route.routeId)}
+                          onMouseEnter={() => onHover?.(item.route.routeId)}
+                          onMouseLeave={() => onHover?.(null)}
                         >
                           <td>
                             <div className="chip-row" style={{ marginBottom: 3 }}>
+                              {bizBadge && (
+                                <span
+                                  className={`route-code-badge ${item.availability === 'blocked' ? 'business-blocked' : 'business'}`}
+                                >
+                                  {bizBadge}
+                                </span>
+                              )}
                               <Badge tone="plain">{routeRoleLabel(item.role, language)}</Badge>
                               <button
                                 type="button"
@@ -385,6 +419,11 @@ export function RouteComparison({
                                     select(sys.routeId)
                                   }}
                                 >
+                                  {sysBadge && (
+                                    <span className="route-code-badge system" style={{ marginRight: 4 }}>
+                                      {sysBadge}
+                                    </span>
+                                  )}
                                   {routeModeTitle(sys, language)}
                                   <ArrowUpRight size={12} />
                                 </button>
@@ -454,11 +493,15 @@ export function RouteComparison({
                 <tbody>
                   {systemRoutes.map((route) => {
                     const matchedBiz = businessEval?.matchedBusinessBySystemRouteId.get(route.routeId)
+                    const sysBadge = badgeByRouteId?.get(route.routeId)
+                    const isHovered = Boolean(hoveredIds?.has(route.routeId) || hoveredId === route.routeId)
                     return (
                       <tr
                         key={route.routeId}
-                        className={active === route.routeId ? 'selected' : ''}
+                        className={`${active === route.routeId ? 'selected ' : ''}${isHovered ? 'hovered' : ''}`}
                         onClick={() => select(route.routeId)}
+                        onMouseEnter={() => onHover?.(route.routeId)}
+                        onMouseLeave={() => onHover?.(null)}
                       >
                         <td>
                           <button
@@ -470,6 +513,11 @@ export function RouteComparison({
                               select(route.routeId)
                             }}
                           >
+                            {sysBadge && (
+                              <span className="route-code-badge system" style={{ marginRight: 4 }}>
+                                {sysBadge}
+                              </span>
+                            )}
                             {routeTitle(route)[language]}
                             <ArrowUpRight size={12} />
                           </button>

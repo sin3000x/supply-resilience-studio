@@ -34,6 +34,12 @@ export interface MapRoute extends Omit<Route<RouteMode>, 'metrics' | 'legs'> {
   emphasis?: 'context' | 'highlight' | 'focus'
   laneId?: string
   label?: string
+  routeSource?: 'business' | 'system'
+  routeBadge?: string
+  routeBadgeDetail?: string
+  colorBySource?: boolean
+  laneOffsetPx?: number
+  pairedFocus?: boolean
 }
 export interface MapHit {
   id: string
@@ -48,6 +54,7 @@ export interface MapHit {
   line?: Coordinates[]
   extent?: [number, number, number, number]
   radius?: number
+  box?: Box
 }
 type Path = MercatorRing
 type MapLink = GraphLink & { path: Path }
@@ -62,7 +69,7 @@ export function readMapTokens(canvas: HTMLCanvasElement) {
   return {
     ocean: token('map-ocean'), land: token('map-land'), border: token('map-border'), grid: token('map-grid'),
     label: token('text'), mapLabel: token('map-label'), glass: token('map-glass'),
-    baseline: token('critical-fill'), emphasis: token('high-fill'), accent: token('primary'), passage: token('high'),
+    baseline: token('critical-fill'), critical: token('critical') || token('critical-fill'), emphasis: token('high-fill'), accent: token('primary'), passage: token('high'),
     distribution: token('secondary') || '#64748b',
     tones: { critical: token('critical-fill'), high: token('high-fill'), guarded: token('guarded-fill'), good: token('good-fill'), violet: token('violet') },
     modes: Object.fromEntries(['sea','air','rail','road','sea-land','sea-air','local'].map(mode => [mode,token(`map-${mode}`)])) as Record<Mode,string>,
@@ -264,8 +271,30 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
     }
   }
 
-  const routeOrder = (route: MapRoute) => route.routeId === scene.selected ? 5
-    : (route.emphasis === 'focus' ? 2 : 0) + (route.routeRole === 'secondary_alternate' ? 2 : route.routeRole === 'alternate' ? 1 : 0)
+  const routeOrder = (route: MapRoute) => {
+    if (route.routeSource) {
+      if (route.routeId === scene.hovered) return 6
+      if (route.routeId === scene.selected || route.emphasis === 'focus') return 5
+      if (route.pairedFocus) return 4
+      if (route.muted) return 0
+      return route.routeSource === 'business' ? 3 : 2
+    }
+    return route.routeId === scene.selected ? 5
+      : (route.emphasis === 'focus' ? 2 : 0) + (route.routeRole === 'secondary_alternate' ? 2 : route.routeRole === 'alternate' ? 1 : 0)
+  }
+  interface RouteBadgeCandidate {
+    route: MapRoute
+    badge: string
+    text: string
+    point: Coordinates
+    color: string
+    isDisrupted: boolean
+    isBusiness: boolean
+    priority: number
+    title: string
+    segLen: number
+  }
+  const badgeCandidates = new Map<string, RouteBadgeCandidate>()
   for (const {route,legs} of [...scene.routes].sort((a,b) => routeOrder(a.route) - routeOrder(b.route))) {
     const selected = route.routeId === scene.selected || route.emphasis === 'focus'
     const wpName = (id: string) => {
@@ -276,42 +305,90 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
     const destWp = route.waypoints.find(w => w.role === 'destination') ?? route.waypoints[route.waypoints.length - 1]
     const routeLabel = route.label ?? (originWp && destWp && originWp.id !== destWp.id ? `${nodeName(originWp, language)} → ${nodeName(destWp, language)}` : undefined)
     const isDisrupted = route.compareRole === 'baseline-affected' || Boolean(route.touchesAvoidance)
+    const isHovered = scene.hovered === route.routeId
+    const isSourced = Boolean(route.routeSource)
+    const isBusiness = route.routeSource === 'business'
+    const isSystem = route.routeSource === 'system'
+    const isFocusOrPaired = selected || isHovered || Boolean(route.pairedFocus)
     for (const {leg,path,blocked} of legs) {
       const style = getLegStrokeStyle(route,leg,tokens)
-      const isHovered = scene.hovered === route.routeId
       const isAlt = route.routeRole === 'alternate'
       const isSecondary = route.routeRole === 'secondary_alternate'
       const isNonPrimary = isAlt || isSecondary
       const isAirLeg = leg.mode === 'air'
       const isRailLeg = leg.mode === 'rail'
       let widthPx = selected || isHovered ? 3.2 : route.emphasis === 'context' ? 1.15 : 1.7
-      if (route.routeRole) widthPx += isSecondary ? -.35 : isAlt ? -.2 : .35
-      if (selected || isHovered) widthPx = isNonPrimary ? 2.6 : 3.2
-      if (route.soft) widthPx = selected || isHovered ? (isAirLeg ? 2.6 : 3.0) : (isAirLeg ? 1.3 : 1.45)
-      const strokeColor = isDisrupted
-        ? tokens.baseline
-        : route.uniformColor
-          ? (tokens.modes[route.mode as Mode] ?? style.color)
-          : style.color
-      const dash = route.soft
-        ? (isAirLeg ? [4, 4] : isRailLeg ? [3, 3.5] : [])
-        : route.routeRole ? (isSecondary ? [2, 4] : isAlt ? [6, 4] : []) : route.modeled ? [2,5] : style.dash
-      const alpha = route.soft
-        ? (selected || isHovered ? 1 : route.muted ? .06 : route.emphasis === 'highlight' ? (isAirLeg ? .30 : .34) : (isAirLeg ? .20 : .24))
-        : (selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (isSecondary ? .26 : isAlt ? .34 : .52) : isSecondary ? .45 : isAlt ? .58 : .78)
-          : route.emphasis === 'context' ? .38 : .64)
+      if (isSourced) {
+        if (isBusiness) {
+          widthPx = selected || isHovered ? 3.8 : route.pairedFocus ? 2.9 : route.muted ? (isDisrupted ? 2.0 : 1.5) : 2.5
+        } else {
+          widthPx = selected || isHovered ? 3.6 : route.pairedFocus ? 2.8 : route.muted ? (isDisrupted ? 1.8 : 1.4) : 2.3
+        }
+      } else {
+        if (route.routeRole) widthPx += isSecondary ? -.35 : isAlt ? -.2 : .35
+        if (selected || isHovered) widthPx = isNonPrimary ? 2.6 : 3.2
+        if (route.soft) widthPx = selected || isHovered ? (isAirLeg ? 2.6 : 3.0) : (isAirLeg ? 1.3 : 1.45)
+      }
+      const sourceColor = isDisrupted
+        ? tokens.critical
+        : isBusiness
+          ? tokens.tones.good
+          : tokens.accent
+      const strokeColor = route.colorBySource && isSourced
+        ? sourceColor
+        : isDisrupted
+          ? (isSourced ? tokens.critical : tokens.baseline)
+          : route.uniformColor
+            ? (tokens.modes[route.mode as Mode] ?? style.color)
+            : style.color
+      const dash = isSourced
+        ? (isDisrupted
+            ? [10, 4]
+            : leg.detourEstimated
+              ? [2, 4.5]
+              : isBusiness
+                ? []
+                : (route.colorBySource ? [] : style.dash))
+        : route.soft
+          ? (isAirLeg ? [4, 4] : isRailLeg ? [3, 3.5] : [])
+          : route.routeRole ? (isSecondary ? [2, 4] : isAlt ? [6, 4] : []) : route.modeled ? [2,5] : style.dash
+      const alpha = isSourced
+        ? (selected || isHovered ? 1 : route.pairedFocus ? .92 : route.muted ? (isDisrupted ? .48 : .26) : isBusiness ? .92 : .88)
+        : route.soft
+          ? (selected || isHovered ? 1 : route.muted ? .06 : route.emphasis === 'highlight' ? (isAirLeg ? .30 : .34) : (isAirLeg ? .20 : .24))
+          : (selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (isSecondary ? .26 : isAlt ? .34 : .52) : isSecondary ? .45 : isAlt ? .58 : .78)
+            : route.emphasis === 'context' ? .38 : .64)
       const fromLabel = wpName(leg.from) ?? leg.fromName ?? leg.from
       const toLabel = wpName(leg.to) ?? leg.toName ?? leg.to
       const legPair = `${fromLabel} → ${toLabel}`
+      const sourcePrefix = isSourced
+        ? `[${[
+            route.routeBadge,
+            isBusiness
+              ? (route.routeRole ? `${language === 'zh' ? '业务' : 'Biz'}·${routeRoleLabel(route.routeRole, language)}` : (language === 'zh' ? '业务' : 'Biz'))
+              : (language === 'zh' ? '系统推演' : 'System'),
+          ].filter(Boolean).join(' · ')}]`
+        : route.routeRole ? `[${routeRoleLabel(route.routeRole, language)}]` : undefined
+      const title = [
+        sourcePrefix,
+        routeLabel,
+        modeTitle(leg.mode,language),
+        routeLabel && legPair !== routeLabel ? `(${legPair})` : (!routeLabel ? legPair : ''),
+        leg.distanceKm === undefined ? null : `${Math.round(leg.distanceKm).toLocaleString(language)} km`,
+      ].filter(Boolean).join(' · ')
       for (const shift of copies(path)) {
         let points = path.points.map(([x,y]) => project(x + shift,y))
         if (leg.detourEstimated) points = offsetPolyline(points,DETOUR_OFFSET_PX)
-        if (isNonPrimary && !leg.detourEstimated) points = offsetPolyline(points, isSecondary ? 6 : 3)
-        if (selected || isHovered) {
+        else if (route.laneOffsetPx) points = offsetPolyline(points, route.laneOffsetPx)
+        else if (isNonPrimary && !isSourced) points = offsetPolyline(points, isSecondary ? 6 : 3)
+        const showCasing = isSourced
+          ? (isBusiness ? (!route.muted || isDisrupted) : isFocusOrPaired)
+          : (selected || isHovered)
+        if (showCasing) {
           ctx.strokeStyle = tokens.glass
-          ctx.lineWidth = widthPx + 4
+          ctx.lineWidth = widthPx + (isBusiness && isSourced ? (selected || isHovered ? 3.8 : route.muted ? 2.2 : 2.8) : 4)
           ctx.setLineDash([])
-          ctx.globalAlpha = .9
+          ctx.globalAlpha = selected || isHovered ? .92 : isBusiness && isSourced ? (route.muted ? .45 : .72) : .85
           ctx.beginPath()
           line(points)
           ctx.stroke()
@@ -358,6 +435,46 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
             ctx.fill()
           }
         }
+        const mid = polylineMidpoint(points)
+        if (isSystem && !isDistribution && !route.muted && mid && mid.length >= 70) {
+          const { ux, uy, point: [mx, my] } = mid
+          const nx = -uy
+          const ny = ux
+          const chevronLen = selected || isHovered ? 5.5 : 4.2
+          const halfW = selected || isHovered ? 4.2 : 3.2
+          ctx.setLineDash([])
+          ctx.strokeStyle = legColor
+          ctx.lineWidth = selected || isHovered ? 2.1 : 1.5
+          ctx.globalAlpha = Math.min(1, alpha + 0.12)
+          ctx.beginPath()
+          ctx.moveTo(mx - ux * chevronLen + nx * halfW, my - uy * chevronLen + ny * halfW)
+          ctx.lineTo(mx + ux * chevronLen * 0.6, my + uy * chevronLen * 0.6)
+          ctx.lineTo(mx - ux * chevronLen - nx * halfW, my - uy * chevronLen - ny * halfW)
+          ctx.stroke()
+        }
+        const visibleMid = route.routeBadge && (isFocusOrPaired || !route.muted) && !isDistribution && leg.mode !== 'local'
+          ? visiblePolylineMidpoint(points, width, height)
+          : undefined
+        if (route.routeBadge && (isFocusOrPaired || !route.muted) && visibleMid && visibleMid.length >= 90) {
+          const existing = badgeCandidates.get(route.routeId)
+          if (!existing || visibleMid.length > existing.segLen) {
+            const showDetail = isFocusOrPaired && Boolean(route.routeBadgeDetail)
+            const text = showDetail ? `${route.routeBadge} · ${route.routeBadgeDetail}` : route.routeBadge
+            const priority = isHovered ? 5 : selected ? 4 : route.pairedFocus ? 3 : isBusiness ? 2 : 1
+            badgeCandidates.set(route.routeId, {
+              route,
+              badge: route.routeBadge,
+              text,
+              point: visibleMid.point,
+              color: isDisrupted ? tokens.critical : (route.colorBySource ? sourceColor : strokeColor),
+              isDisrupted,
+              isBusiness,
+              priority,
+              title,
+              segLen: visibleMid.length,
+            })
+          }
+        }
         if (route.modeled && route.routeRole && (selected || isHovered)) {
           ctx.setLineDash([])
           ctx.fillStyle = tokens.glass
@@ -371,13 +488,6 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
             ctx.stroke()
           }
         }
-        const title = [
-          route.routeRole && `[${routeRoleLabel(route.routeRole, language)}]`,
-          routeLabel,
-          modeTitle(leg.mode,language),
-          routeLabel && legPair !== routeLabel ? `(${legPair})` : (!routeLabel ? legPair : ''),
-          leg.distanceKm === undefined ? null : `${Math.round(leg.distanceKm).toLocaleString(language)} km`,
-        ].filter(Boolean).join(' · ')
         hits.push({id:route.routeId,point:points[0],title,line:points,extent:screenExtent(path,shift),route,leg})
       }
       ctx.strokeStyle = tokens.baseline
@@ -390,6 +500,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       ctx.setLineDash([])
     }
   }
+  ctx.setLineDash([])
+  ctx.globalAlpha = 1
 
   const cells = new Map<string,{marker:MapMarker;mx:number;my:number;count:number}>()
   const markers: Marker[] = []
@@ -489,7 +601,56 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       hits.push({id:`cluster:${marker.mx}:${marker.my}`,title,point:marker.pointPx,cluster:[marker.mx,marker.my],radius:radius+4})
     } else hits.push({id:marker.id,title:marker.label,point:marker.pointPx,marker,node:marker.node,radius:radius+5})
   }
-  drawLabels(ctx,markers,scene,airspaceLabels)
+  const occupiedBoxes = drawLabels(ctx,markers,scene,airspaceLabels)
+  if (badgeCandidates.size) {
+    const placedBadges: Box[] = []
+    const badgeOffsets: Coordinates[] = [[0, 0], [0, -20], [0, 20], [28, 0], [-28, 0], [0, -34], [0, 34]]
+    ctx.font = '700 11px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    for (const item of [...badgeCandidates.values()].sort((a, b) => b.priority - a.priority)) {
+      const w = Math.max(24, ctx.measureText(item.text).width + 12)
+      const h = 19
+      let slot: Box | undefined
+      for (const [dx, dy] of badgeOffsets) {
+        const box: Box = { x: item.point[0] + dx - w / 2, y: item.point[1] + dy - h / 2, w, h }
+        if (box.x < 6 || box.y < 6 || box.x + w > scene.width - 52 || box.y + h > scene.height - 44) continue
+        if (!placedBadges.some((other) => overlaps(box, other)) && !occupiedBoxes.some((other) => overlaps(box, other))) {
+          slot = box
+          break
+        }
+      }
+      if (!slot) continue
+      placedBadges.push(slot)
+      ctx.beginPath()
+      ctx.roundRect(slot.x, slot.y, slot.w, slot.h, h / 2)
+      if (item.isBusiness) {
+        ctx.fillStyle = item.color
+        ctx.fill()
+        ctx.strokeStyle = tokens.glass
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+        ctx.fillStyle = '#ffffff'
+      } else {
+        ctx.fillStyle = tokens.glass
+        ctx.fill()
+        ctx.strokeStyle = item.color
+        ctx.lineWidth = 1.6
+        ctx.stroke()
+        ctx.fillStyle = item.color
+      }
+      ctx.fillText(item.text, slot.x + slot.w / 2, slot.y + slot.h / 2 + 0.5)
+      hits.push({
+        id: item.route.routeId,
+        point: [slot.x + slot.w / 2, slot.y + slot.h / 2],
+        title: item.title,
+        route: item.route,
+        box: slot,
+      })
+    }
+    ctx.textBaseline = 'alphabetic'
+    ctx.textAlign = 'left'
+  }
   return hits
 }
 
@@ -593,8 +754,94 @@ function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene:Scene,
     ctx.fillStyle = item.color
     ctx.fillText(item.text, item.point[0], item.point[1] + slot.dy)
   }
+  return [...placed, ...markerBoxes]
 }
 
+function visiblePolylineMidpoint(points: Coordinates[], width: number, height: number): { point: Coordinates; ux: number; uy: number; length: number } | undefined {
+  const minX = 36, maxX = width - 64, minY = 24, maxY = height - 50
+  const inside = ([x, y]: Coordinates) => x >= minX && x <= maxX && y >= minY && y <= maxY
+  const visibleSegs: { a: Coordinates; b: Coordinates; len: number }[] = []
+  let total = 0
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i]
+    if (!inside(a) && !inside(b)) continue
+    const dx = b[0] - a[0], dy = b[1] - a[1]
+    const len = Math.hypot(dx, dy)
+    if (len < 0.5) continue
+    // Clamp segment endpoints loosely into the viewport box when one end is outside.
+    let t0 = 0, t1 = 1
+    if (dx !== 0) {
+      const tx1 = (minX - a[0]) / dx, tx2 = (maxX - a[0]) / dx
+      t0 = Math.max(t0, Math.min(tx1, tx2))
+      t1 = Math.min(t1, Math.max(tx1, tx2))
+    }
+    if (dy !== 0) {
+      const ty1 = (minY - a[1]) / dy, ty2 = (maxY - a[1]) / dy
+      t0 = Math.max(t0, Math.min(ty1, ty2))
+      t1 = Math.min(t1, Math.max(ty1, ty2))
+    }
+    if (t1 <= t0) continue
+    const ca: Coordinates = [a[0] + dx * t0, a[1] + dy * t0]
+    const cb: Coordinates = [a[0] + dx * t1, a[1] + dy * t1]
+    const clen = Math.hypot(cb[0] - ca[0], cb[1] - ca[1])
+    if (clen < 0.5) continue
+    visibleSegs.push({ a: ca, b: cb, len: clen })
+    total += clen
+  }
+  if (total < 1) return undefined
+  let target = total / 2
+  for (const seg of visibleSegs) {
+    if (target <= seg.len) {
+      const t = target / seg.len
+      return {
+        point: [seg.a[0] + (seg.b[0] - seg.a[0]) * t, seg.a[1] + (seg.b[1] - seg.a[1]) * t],
+        ux: (seg.b[0] - seg.a[0]) / seg.len,
+        uy: (seg.b[1] - seg.a[1]) / seg.len,
+        length: total,
+      }
+    }
+    target -= seg.len
+  }
+  const last = visibleSegs[visibleSegs.length - 1]
+  return {
+    point: last.b,
+    ux: (last.b[0] - last.a[0]) / last.len,
+    uy: (last.b[1] - last.a[1]) / last.len,
+    length: total,
+  }
+}
+
+function polylineMidpoint(points: Coordinates[]): { point: Coordinates; ux: number; uy: number; length: number } | undefined {
+  if (points.length < 2) return undefined
+  let total = 0
+  const segs: number[] = []
+  for (let i = 1; i < points.length; i++) {
+    const len = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+    segs.push(len)
+    total += len
+  }
+  if (total < 1) return undefined
+  let target = total / 2
+  for (let i = 0; i < segs.length; i++) {
+    const len = segs[i]
+    if (target <= len && len > 0) {
+      const t = target / len
+      const [ax, ay] = points[i]
+      const [bx, by] = points[i + 1]
+      return {
+        point: [ax + (bx - ax) * t, ay + (by - ay) * t],
+        ux: (bx - ax) / len,
+        uy: (by - ay) / len,
+        length: total,
+      }
+    }
+    target -= len
+  }
+  const last = points[points.length - 1]
+  const prev = points[points.length - 2]
+  const len = Math.hypot(last[0] - prev[0], last[1] - prev[1]) || 1
+  return { point: last, ux: (last[0] - prev[0]) / len, uy: (last[1] - prev[1]) / len, length: total }
+}
 function pointDistance(x:number,y:number,[ax,ay]:Coordinates,[bx,by]:Coordinates) {
   const dx=bx-ax, dy=by-ay
   const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy || 1)))
@@ -613,7 +860,7 @@ export function hitTest(hits:MapHit[], x:number,y:number,radius:number) {
   let distance = radius
   for (let i=hits.length-1;i>=0;i--) {
     const hit=hits[i]
-    const box=hit.marker?.labelBox
+    const box=hit.box ?? hit.marker?.labelBox
     if (box && x>=box.x && x<=box.x+box.w && y>=box.y && y<=box.y+box.h) return hit
     if (hit.radius && Math.hypot(hit.point[0]-x,hit.point[1]-y) <= hit.radius) return hit
     if (!hit.line) continue
