@@ -151,7 +151,6 @@ export function RiskIntelligenceView({
       ...route,
       touchesAvoidance: false,
       soft: true,
-      uniformColor: true,
       muted: hasFocus && !isFocused,
       label: laneLabel(id, language, state.lanes),
       emphasis: isFocused
@@ -165,6 +164,10 @@ export function RiskIntelligenceView({
   const laneChips = routes.filter((route, index, all) =>
     all.findIndex(item => item.laneId === route.laneId) === index,
   )
+  const detectedModes = (['sea', 'air', 'rail', 'road'] as const).filter(mode =>
+    routes.some(route => route.legs.some(leg => leg.mode === mode)),
+  )
+  const visibleModes = detectedModes.length ? detectedModes : (['sea', 'air'] as const)
   const selectedGeometry = selectedRoute
     ? (selectedRouteObj?.legs.flatMap(leg => leg.geometry ?? []) ?? [])
     : selectedLaneId
@@ -573,8 +576,18 @@ export function RiskIntelligenceView({
               <span><i className="legend-diamond" />{t('chokepoint')}</span>
               <span><i className="legend-ring" />{zh ? '枢纽城市' : 'Hub city'}</span>
               <i className="legend-sep" />
-              <span><i className="legend-line primary" style={{ borderColor: 'var(--map-sea)' }} />{zh ? '海运主线' : 'Sea primary'}</span>
-              <span><i className="legend-line primary" style={{ borderColor: 'var(--map-air)', borderTopStyle: 'dashed' }} />{zh ? '空运主线' : 'Air primary'}</span>
+              {visibleModes.map(mode => (
+                <span key={mode}>
+                  <i
+                    className="legend-line primary"
+                    style={{
+                      borderColor: `var(--map-${mode})`,
+                      borderTopStyle: mode === 'air' ? 'dashed' : mode === 'rail' ? 'dotted' : 'solid',
+                    }}
+                  />
+                  {modeTitle(mode, language)}
+                </span>
+              ))}
             </div>
           </section>
 

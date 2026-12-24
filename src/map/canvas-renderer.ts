@@ -282,21 +282,22 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       const isAlt = route.routeRole === 'alternate'
       const isSecondary = route.routeRole === 'secondary_alternate'
       const isNonPrimary = isAlt || isSecondary
-      const isAir = route.mode === 'air'
+      const isAirLeg = leg.mode === 'air'
+      const isRailLeg = leg.mode === 'rail'
       let widthPx = selected || isHovered ? 3.2 : route.emphasis === 'context' ? 1.15 : 1.7
       if (route.routeRole) widthPx += isSecondary ? -.35 : isAlt ? -.2 : .35
       if (selected || isHovered) widthPx = isNonPrimary ? 2.6 : 3.2
-      if (route.soft) widthPx = selected || isHovered ? (isAir ? 2.4 : 3.0) : (isAir ? 1.15 : 1.45)
+      if (route.soft) widthPx = selected || isHovered ? (isAirLeg ? 2.6 : 3.0) : (isAirLeg ? 1.3 : 1.45)
       const strokeColor = isDisrupted
         ? tokens.baseline
         : route.uniformColor
           ? (tokens.modes[route.mode as Mode] ?? style.color)
           : style.color
-      const dash = route.soft && isAir
-        ? [4, 4]
+      const dash = route.soft
+        ? (isAirLeg ? [4, 4] : isRailLeg ? [3, 3.5] : [])
         : route.routeRole ? (isSecondary ? [2, 4] : isAlt ? [6, 4] : []) : route.modeled ? [2,5] : style.dash
       const alpha = route.soft
-        ? (selected || isHovered ? 1 : route.muted ? .05 : route.emphasis === 'highlight' ? (isAir ? .24 : .30) : (isAir ? .16 : .22))
+        ? (selected || isHovered ? 1 : route.muted ? .06 : route.emphasis === 'highlight' ? (isAirLeg ? .30 : .34) : (isAirLeg ? .20 : .24))
         : (selected || isHovered ? 1 : route.muted ? .12 : route.routeRole ? (route.emphasis === 'context' ? (isSecondary ? .26 : isAlt ? .34 : .52) : isSecondary ? .45 : isAlt ? .58 : .78)
           : route.emphasis === 'context' ? .38 : .64)
       const fromLabel = wpName(leg.from) ?? leg.fromName ?? leg.from
