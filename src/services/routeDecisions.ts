@@ -2,6 +2,7 @@ import { endpointAnchor, laneLabel, lanes as bundledLanes, sites } from './scena
 import { pair } from '../i18n'
 import { routeModeTitle } from '../map/mode-labels'
 import { routeSignature } from '../map/compare-model'
+import { routeRoleLabel } from './laneRoutes'
 import type { CompareRoute, RouteQuery } from '../map/types'
 import type { AppState, Language, ReferenceLane } from '../types'
 
@@ -28,6 +29,13 @@ export const decisionSignature = (route:CompareRoute) => routeSignature(route)
 
 export function routeTitle(route:CompareRoute) {
   const gateway=route.viaHub?.id ?? [route.originGateway?.id,route.destGateway?.id].filter(Boolean).join(' → ')
+  if (route.businessMeta) {
+    const chain = gateway || [route.nodeSequence[0], route.nodeSequence.at(-1)].filter(Boolean).join(' → ')
+    return pair(
+      [routeRoleLabel(route.businessMeta.role, 'zh'), routeModeTitle(route, 'zh'), chain].filter(Boolean).join(' · '),
+      [routeRoleLabel(route.businessMeta.role, 'en'), routeModeTitle(route, 'en'), chain].filter(Boolean).join(' · '),
+    )
+  }
   return pair(
     [routeModeTitle(route,'zh'), gateway].filter(Boolean).join(' · '),
     [routeModeTitle(route,'en'), gateway].filter(Boolean).join(' · '),
@@ -35,5 +43,6 @@ export function routeTitle(route:CompareRoute) {
 }
 
 export function matchesRouteQuery(route: CompareRoute, query: RouteQuery) {
+  if (route.businessMeta) return route.businessMeta.availability === 'available'
   return route.compareGroup === 'disrupted' && (!query.via.length || route.compareRole === 'via')
 }

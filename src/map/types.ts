@@ -1,4 +1,4 @@
-import type { Coordinates, Mode } from '../types'
+import type { Coordinates, Mode, RouteRole } from '../types'
 
 export type RouteMode = Mode | `${string}-${string}`
 export type RoutingMode = 'sea' | 'air' | 'rail' | 'road'
@@ -145,6 +145,22 @@ export interface Route<M extends RouteMode = Mode> {
   costMultiplier?: number | null
   modeled?: boolean
 }
+export interface BusinessRouteMeta {
+  pathId: string
+  laneId: string
+  role: RouteRole
+  basis: 'verified' | 'reference'
+  availability: 'available' | 'blocked'
+  blockedBy: { id: string; label: string }[]
+  resourceReadiness: {
+    filledCustoms: number
+    totalGateways: number
+    filledSegments: number
+    totalSegments: number
+    status: 'ready' | 'partial' | 'unconfigured'
+  }
+}
+
 export interface CompareRoute extends Route<RouteMode> {
   compareRole: CompareRole
   compareGroup: 'baseline' | 'disrupted'
@@ -155,6 +171,19 @@ export interface CompareRoute extends Route<RouteMode> {
   showDelta?: boolean
   pairedRouteId?: string | null
   baselineRef?: CompareRoute | null
+  routeRole?: RouteRole
+  catalogPathId?: string
+  laneId?: string
+  touchesAvoidance?: boolean
+  label?: string
+  businessMeta?: BusinessRouteMeta
+}
+export interface RoutesData {
+  avoid: string[]
+  routes: Route<RouteMode>[]
+  via?: string[]
+  countsByMode?: Record<string, number>
+  graphVersion?: string
 }
 export interface CompareData {
   avoid: string[]

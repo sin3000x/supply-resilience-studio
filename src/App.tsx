@@ -16,7 +16,7 @@ import { mirofishSimulationService } from './services/mirofishSimulationService'
 import { multimodalDataService } from './services/multimodalDataService'
 import { buildCompareModel } from './map/compare-model'
 import { decisionSignature, matchesRouteQuery, planKey } from './services/routeDecisions'
-import { routingModes, type CompareRoute, type RouteQuery } from './map/types'
+import type { CompareRoute, RouteQuery } from './map/types'
 import { translator } from './i18n'
 import { createId } from './id'
 import type { AgentPersona, AppState, CopilotAction, ReferenceLane, Stage, Theme } from './types'
@@ -27,6 +27,7 @@ const NetworkAtlasView = lazy(() =>
 const readPreference = (key: string) => localStorage.getItem('resilflow:' + key)
 function initialState(): AppState {
   const savedTheme = readPreference('theme')
+  const savedBrief = readPreference('scenarioBrief')
   const lanes = readBrowserLanes()
   const feed = riskIntelligenceService.getSnapshot(lanes)
   const initialEvents = feed.events.slice(0, 2).map((event) => event.id)
@@ -47,12 +48,12 @@ function initialState(): AppState {
     branchId: 'r3-baseline',
     runProgress: null,
     personasDirty: false,
-    scenarioBrief: null,
+    scenarioBrief: savedBrief && savedBrief.trim() ? savedBrief : null,
     scenarioBriefDirty: false,
     simulationStatus: 'loading',
     simulationError: null,
     decisionView: 'routes',
-    routeSelection: { modes: routingModes, via: [] },
+    routeSelection: { modes: [], via: [] },
     lanes,
     laneId: topLanes.find((id) => lanes.some((lane) => lane.id === id)) ?? lanes[0]?.id ?? '',
     avoidedAnchors: deriveAvoidanceAnchors(feed.events, initialEvents),
@@ -72,7 +73,7 @@ export default function App() {
   const latest = useRef(state)
   latest.current = state
   const appliedPersonas = useRef<AgentPersona[]>([])
-  const appliedBrief = useRef<string | null>(null)
+  const appliedBrief = useRef<string | null>(state.scenarioBrief)
   const [catalogRetry, setCatalogRetry] = useState(0)
   const [manualRun, setManualRun] = useState<{ personas: AgentPersona[]; scenarioBrief: string | null } | null>(null)
   const consumedRun = useRef<typeof manualRun>(null)
@@ -119,6 +120,14 @@ export default function App() {
     document.title = `ResilFlow · ${translator(state.language)('studio')}`
     localStorage.setItem('resilflow:language', state.language)
   }, [state.language])
+  useEffect(() => {
+    try {
+      if (state.scenarioBrief === null) localStorage.removeItem('resilflow:scenarioBrief')
+      else localStorage.setItem('resilflow:scenarioBrief', state.scenarioBrief)
+    } catch {
+      // Ignore storage quota or privacy-mode errors
+    }
+  }, [state.scenarioBrief])
   useEffect(() => {
     main.current?.scrollTo({ top: 0 })
     window.scrollTo(0, 0)

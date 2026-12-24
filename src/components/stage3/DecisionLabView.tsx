@@ -16,11 +16,12 @@ import { multimodalDataService, useMapResource, useRouteParamOverrides } from '.
 import { activeBranch } from '../../services/simulationContext'
 import { nodeScenarioBaseline } from '../../services/nodeScenarioBaseline'
 import { decisionSignature, routeTitle } from '../../services/routeDecisions'
+import { recheckBusinessRoute } from '../../services/businessBackupEvaluation'
 import { anchorGraphNode } from '../../services/laneRoutes'
 import { pair, translator } from '../../i18n'
 import { formatKm, routeSignature } from '../../map/compare-model'
-import type { CompareRoute, GraphLink, RouteQuery } from '../../map/types'
-import type { AppState, Coordinates } from '../../types'
+import type { AirspaceGeometry, CompareRoute, GraphLink, GraphNode, RouteQuery } from '../../map/types'
+import type { AppState, Coordinates, Language, ReferenceLane } from '../../types'
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
 import { MultimodalMapCanvas, type MapOverlay } from '../MultimodalMapCanvas'
 import { RouteLab } from './RouteLab'
@@ -37,9 +38,23 @@ function point(id: string): Coordinates {
   if (anchor?.lon == null || anchor.lat == null) throw new Error(`Missing warehouse coordinates for ${id}`)
   return [anchor.lon, anchor.lat]
 }
+const emptyGraphNodes: GraphNode[] = []
+const emptyAirspaces: AirspaceGeometry[] = []
+const fetchAirspaces = () => multimodalDataService.layer('airspace')
 const sameAvoidance = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id))
 
-async function recheckRoute(query: RouteQuery, option: CompareRoute, avoid: string[]) {
+async function recheckRoute(
+  query: RouteQuery,
+  option: CompareRoute,
+  avoid: string[],
+  lanes: ReferenceLane[],
+  nodes: GraphNode[],
+  spaces: AirspaceGeometry[],
+  language: Language,
+) {
+  if (option.businessMeta || option.catalogPathId) {
+    return recheckBusinessRoute(option, lanes, nodes, avoid, spaces, language)
+  }
   const comparison = await multimodalDataService.compare({ ...query, avoid }).catch(() => undefined)
   if (!comparison) return 'unconfirmed'
   const candidates = query.via.length
@@ -81,6 +96,8 @@ export function DecisionLabView({
       )
     : pair('当前使用常态库存与时效基线。', 'Planning uses normal stock and no disruption delay.')
   const overrides = useRouteParamOverrides()
+  const graphNodes = useMapResource(multimodalDataService.nodes)
+  const airspaces = useMapResource(fetchAirspaces)
   const entries = useMemo(() => Object.entries(state.adoptedRoutes), [state.adoptedRoutes])
   const avoid = state.avoidedAnchors
   const loadChecks = useMemo(
@@ -95,13 +112,21 @@ export function DecisionLabView({
                       lane,
                       sameAvoidance(query.avoid, avoid)
                         ? 'available'
-                        : await recheckRoute(query, option, avoid),
+                        : await recheckRoute(
+                            query,
+                            option,
+                            avoid,
+                            state.lanes,
+                            graphNodes?.data ?? emptyGraphNodes,
+                            airspaces?.data ?? emptyAirspaces,
+                            lang,
+                          ),
                     ] as const,
                 ),
               ),
             )
         : undefined,
-    [entries, avoid, overrides],
+    [entries, avoid, overrides, state.lanes, graphNodes?.data, airspaces?.data, lang],
   )
   const checks = useMapResource(loadChecks)
   const allAdopted = entries.map(([lane, decision]) => ({

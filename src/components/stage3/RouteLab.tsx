@@ -31,11 +31,10 @@ import {
 } from '../../services/routeDecisions'
 import { translator } from '../../i18n'
 import { modeTitle } from '../../map/mode-labels'
-import { buildCompareModel, formatCostMultiplier, formatDeltaDays, formatKm } from '../../map/compare-model'
+import { formatCostMultiplier, formatDeltaDays, formatKm, routeSignature } from '../../map/compare-model'
 import { detourChipLabels, withDetourEstimate } from '../../map/detour-labels'
 import {
   routingModes,
-  type CompareLayer,
   type CompareRoute,
   type GraphNode,
   type Leg,
@@ -45,7 +44,9 @@ import type { AppState, Coordinates, Language } from '../../types'
 import { Badge } from '../ui'
 import { MultimodalMapCanvas, type MapHit, type MapOverlay } from '../MultimodalMapCanvas'
 import { NodePicker } from '../atlas/NodePicker'
-import { roleLabel, RouteComparison } from './RouteComparison'
+import { evaluateBusinessLane } from '../../services/businessBackupEvaluation'
+import { routeRoleLabel } from '../../services/laneRoutes'
+import { roleLabel, RouteComparison, type CompareTab } from './RouteComparison'
 
 const empty: never[] = []
 const fetchSpaces = () => multimodalDataService.layer('airspace')
@@ -65,6 +66,8 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
   const t = translator(language)
   const catalog = useMapResource(multimodalDataService.nodes)
   const spaces = useMapResource(fetchSpaces)
+  const laneGeometries = useMapResource(multimodalDataService.laneGeometries)
+  const modelParams = useMapResource(multimodalDataService.params)
   const [pickedNodes, setPickedNodes] = useState<GraphNode[]>([])
   const nodes = useMemo(() => [...pickedNodes, ...(catalog?.data ?? empty)], [pickedNodes, catalog?.data])
   const ids = useMemo(() => nodeIdMap(nodes), [nodes])
@@ -78,16 +81,14 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
   )
   const overrides = useRouteParamOverrides()
   const [attempt, setAttempt] = useState(0)
-  const fetchComparison = useMemo(() => () => multimodalDataService.compare(query), [query, attempt, overrides])
-  const comparison = useMapResource(
-    query.from && query.to && query.modes.length ? fetchComparison : undefined,
-  )
-  const model = useMemo(
-    () => (comparison?.data ? buildCompareModel(comparison.data) : undefined),
-    [comparison?.data],
+  const fetchRoutes = useMemo(() => () => multimodalDataService.routes(query), [query, attempt, overrides])
+  const routesResult = useMapResource(
+    query.from && query.to && query.modes.length ? fetchRoutes : undefined,
   )
   const [objective, setObjective] = useState<'balanced' | 'fastest' | 'cheapest'>('balanced')
-  const [layer, setLayer] = useState<CompareLayer>('both')
+  const [compareTab, setCompareTab] = useState<CompareTab>('business')
+  const [overlayBusiness, setOverlayBusiness] = useState(true)
+  const [showAirspaces, setShowAirspaces] = useState(false)
   const [active, setActive] = useState<{ key: string; id: string }>()
   const [activeLeg, setActiveLeg] = useState<MapHit['leg']>()
   const [viaOpen, setViaOpen] = useState(false)
@@ -95,9 +96,55 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
   const [hideCard, setHideCard] = useState(false)
   const current = planKey(query, state.lanes)
   const viewKey = `${query.from}/${query.to}/${query.via.join('/')}`
-  const shown = model?.getRoutes(layer) ?? empty
-  const matchingVia = query.via.length ? shown.filter((route) => route.compareRole === 'via') : []
-  const candidates = shown.filter((route) => matchesRouteQuery(route, query))
+  const avoided = useMemo(() => state.avoidedAnchors.map(ids.router), [state.avoidedAnchors, ids])
+  const routeAvoid = routesResult?.data?.avoid ?? avoided
+  const systemRoutes = useMemo<CompareRoute[]>(() => {
+    const raw = routesResult?.data?.routes ?? empty
+    const hasVia = query.via.length > 0
+    const hasAvoid = routeAvoid.length > 0
+    return raw.map((route) => ({
+      ...route,
+      routeId: `${hasVia ? 'via' : 'alt'}::${route.routeId}`,
+      rawRouteId: route.routeId,
+      compareGroup: 'disrupted' as const,
+      compareRole: hasVia ? 'via' : hasAvoid ? 'detour' : 'unchanged',
+      signature: routeSignature(route),
+    }))
+  }, [routesResult?.data?.routes, query.via.length, routeAvoid.length])
+  const businessEval = useMemo(
+    () =>
+      evaluateBusinessLane({
+        query,
+        lanes: state.lanes,
+        nodes,
+        precomputed: laneGeometries?.data,
+        systemRoutes,
+        avoidIds: routeAvoid,
+        spaces: spaces?.data,
+        modelParams: modelParams?.data,
+        overrides,
+        language,
+      }),
+    [query, state.lanes, nodes, laneGeometries?.data, systemRoutes, routeAvoid, spaces?.data, modelParams?.data, overrides, language],
+  )
+  const businessRoutes = useMemo(
+    () => businessEval.backups.map((item) => item.route),
+    [businessEval.backups],
+  )
+  const activeBusinessRoute =
+    active?.key === viewKey ? businessRoutes.find((route) => route.routeId === active.id) : undefined
+  const mapRoutes = useMemo(() => {
+    const extras: CompareRoute[] = []
+    if (overlayBusiness && compareTab === 'business') {
+      for (const item of businessEval.backups) extras.push(item.route)
+    }
+    if (activeBusinessRoute && !extras.some((route) => route.routeId === activeBusinessRoute.routeId)) {
+      extras.push(activeBusinessRoute)
+    }
+    return extras.length ? [...systemRoutes, ...extras] : systemRoutes
+  }, [systemRoutes, overlayBusiness, compareTab, businessEval.backups, activeBusinessRoute])
+  const matchingVia = query.via.length ? systemRoutes.filter((route) => route.compareRole === 'via') : []
+  const candidates = systemRoutes.filter((route) => matchesRouteQuery(route, query))
   const objectivePick =
     objective === 'balanced'
       ? undefined
@@ -107,58 +154,131 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
             : a.metrics.costIndex - b.metrics.costIndex,
         )[0]
   const selected =
-    shown.find((route) => active?.key === viewKey && route.routeId === active.id) ??
+    activeBusinessRoute ??
+    systemRoutes.find((route) => active?.key === viewKey && route.routeId === active.id) ??
     objectivePick ??
     matchingVia[0] ??
-    shown.find((route) => route.routeId === state.adoptedRoutes[current]?.option.routeId) ??
-    shown.find((route) => route.routeId === model?.defaultRouteId(layer)) ??
-    shown[0]
+    systemRoutes.find((route) => route.routeId === state.adoptedRoutes[current]?.option.routeId) ??
+    businessRoutes.find((route) => route.routeId === state.adoptedRoutes[current]?.option.routeId) ??
+    systemRoutes[0] ??
+    businessRoutes.find((route) => route.businessMeta?.availability === 'available') ??
+    businessRoutes[0]
   const select = (id: string) => {
     setActive({ key: viewKey, id })
     setActiveLeg(undefined)
     setHideCard(false)
   }
-  const fitPoints = useMemo(
-    () =>
-      model?.baselineRoutes
-        .concat(model.disruptedRoutes)
-        .flatMap((route) => route.legs.flatMap((leg) => leg.geometry ?? [])),
-    [model],
-  )
-  const avoided = state.avoidedAnchors.map(ids.router)
+  const fitPoints = useMemo(() => {
+    const sysPoints = systemRoutes.flatMap((route) => route.legs.flatMap((leg) => leg.geometry ?? []))
+    if (sysPoints.length) return sysPoints
+    return mapRoutes.flatMap((route) => route.legs.flatMap((leg) => leg.geometry ?? []))
+  }, [systemRoutes, mapRoutes])
   const avoidedSet = new Set(avoided)
   const avoidedNames = useMemo(
     () => new Map(nodes.map((node) => [node.id, nodeName(node, language)])),
     [nodes, language],
   )
-  const routeAvoid = comparison?.data?.avoid ?? avoided
   const blockedSet = new Set(routeAvoid)
+  const selectedBlockers = selected?.businessMeta?.blockedBy ?? []
+  const selectedBlockerRefSet = new Set(selectedBlockers.map((b) => ids.reference(b.id)))
+  const selectedBlockerRouterSet = new Set(selectedBlockers.map((b) => ids.router(b.id)))
   const priority = [
     ...new Set([...uniqueLanes(deriveSelectedImpacts(state.events, state.selectedEventIds)), ...topLanes]),
   ].filter((id) => state.lanes.some((lane) => lane.id === id))
-  const routeMarkers: MapOverlay[] = (selected?.waypoints ?? []).map((waypoint) => ({
-    id: waypoint.id,
-    point: [waypoint.lon, waypoint.lat],
-    label:
-      (waypoint.role === 'destination' ? countryDestinationName(ids.reference(waypoint.id), language) : undefined)
-      ?? nodeName(byId.get(waypoint.id) ?? waypoint, language),
-    node: { ...byId.get(waypoint.id), ...waypoint },
-    kind: waypoint.type === 'chokepoint' ? 'choke' : 'waypoint',
-    tone: blockedSet.has(waypoint.id) ? 'critical' : waypoint.type === 'chokepoint' ? 'high' : 'guarded',
-    selected: ['origin', 'destination', 'via'].includes(waypoint.role ?? ''),
-    content:
-      waypoint.id !== ids.router(query.from) && waypoint.id !== ids.router(query.to) ? (
-        <button className="button" onClick={() => toggleAvoid(ids.reference(waypoint.id))}>
-          {avoidedSet.has(waypoint.id)
-            ? zh
-              ? '移出受阻'
-              : 'Remove disruption'
-            : zh
-              ? '避让并计算'
-              : 'Avoid and recalculate'}
+  const baseMarkers: MapOverlay[] = (selected?.waypoints ?? [])
+    .filter((waypoint) => waypoint.type !== 'airspace' && !/^AS_/.test(waypoint.id))
+    .map((waypoint) => {
+      const refId = ids.reference(waypoint.id)
+      const isBlocked =
+        blockedSet.has(waypoint.id) ||
+        selectedBlockerRouterSet.has(waypoint.id) ||
+        selectedBlockerRefSet.has(refId)
+      const baseLabel =
+        (waypoint.role === 'destination' ? countryDestinationName(refId, language) : undefined)
+        ?? nodeName(byId.get(waypoint.id) ?? waypoint, language)
+      return {
+        id: waypoint.id,
+        point: [waypoint.lon, waypoint.lat],
+        label: isBlocked ? `${zh ? '受阻 · ' : 'Blocked · '}${baseLabel}` : baseLabel,
+        node: { ...byId.get(waypoint.id), ...waypoint },
+        kind: isBlocked ? 'risk' : waypoint.type === 'chokepoint' ? 'choke' : 'waypoint',
+        tone: isBlocked ? 'critical' : waypoint.type === 'chokepoint' ? 'high' : 'guarded',
+        selected: isBlocked || ['origin', 'destination', 'via'].includes(waypoint.role ?? ''),
+        content:
+          waypoint.id !== ids.router(query.from) && waypoint.id !== ids.router(query.to) ? (
+            <button className="button" onClick={() => toggleAvoid(refId)}>
+              {avoidedSet.has(waypoint.id)
+                ? zh
+                  ? '移出受阻'
+                  : 'Remove disruption'
+                : zh
+                  ? '避让并计算'
+                  : 'Avoid and recalculate'}
+            </button>
+          ) : undefined,
+      }
+    })
+  const existingMarkerIds = new Set(baseMarkers.map((marker) => marker.id))
+  const extraBlockerMarkers: MapOverlay[] = []
+  const appendBlockerMarker = (rawId: string, rawLabel?: string) => {
+    const routerId = ids.router(rawId)
+    const refId = ids.reference(rawId)
+    if (existingMarkerIds.has(routerId) || existingMarkerIds.has(refId)) return
+    const node = byId.get(routerId)
+    const anchor = anchors[refId] ?? anchors[rawId]
+    if (
+      node?.type === 'airspace' ||
+      anchor?.kind === 'airspace' ||
+      /^AS_/.test(routerId) ||
+      refId.startsWith('airspace:')
+    ) {
+      return
+    }
+    const cp = selected?.chokepoints.find(
+      (item) => ids.router(item.id) === routerId || ids.reference(item.id) === refId,
+    ) as (typeof selected extends undefined ? never : NonNullable<typeof selected>['chokepoints'][number] & { lon?: number; lat?: number }) | undefined
+    const lon = node?.lon ?? anchor?.lon ?? cp?.lon
+    const lat = node?.lat ?? anchor?.lat ?? cp?.lat
+    if (lon == null || lat == null) return
+    existingMarkerIds.add(routerId)
+    const name = rawLabel || (node ? nodeName(node, language) : anchor?.name[language] ?? refId)
+    extraBlockerMarkers.push({
+      id: routerId,
+      point: [lon, lat],
+      label: `${zh ? '受阻 · ' : 'Blocked · '}${name}`,
+      node: node ?? (anchor ? { id: routerId, type: anchor.kind, lon, lat, name_zh: anchor.name.zh, name_en: anchor.name.en } : undefined),
+      kind: 'risk',
+      tone: 'critical',
+      selected: true,
+      content: (
+        <button className="button" onClick={() => toggleAvoid(refId)}>
+          {zh ? '移出受阻' : 'Remove disruption'}
         </button>
-      ) : undefined,
-  }))
+      ),
+    })
+  }
+  for (const blocker of selectedBlockers) {
+    appendBlockerMarker(blocker.id, blocker.label)
+  }
+  for (const cp of selected?.chokepoints ?? []) {
+    if (blockedSet.has(ids.router(cp.id)) || blockedSet.has(cp.id)) {
+      appendBlockerMarker(cp.id, nodeName(cp, language))
+    }
+  }
+  const routeMarkers = [...baseMarkers, ...extraBlockerMarkers]
+  const visibleSpaces = useMemo(() => {
+    if (showAirspaces) return spaces?.data
+    if (!spaces?.data?.length || !selectedBlockers.length) return undefined
+    const blockerAirspaceIds = new Set(
+      selectedBlockers.flatMap((b) => [b.id, ids.router(b.id), ids.reference(b.id)]),
+    )
+    const matching = spaces.data.filter(
+      (space) =>
+        blockerAirspaceIds.has(space.id) ||
+        blockerAirspaceIds.has(ids.reference(space.id)),
+    )
+    return matching.length ? matching : undefined
+  }, [showAirspaces, spaces?.data, selectedBlockers, ids])
   const avoidLabels = [
     zh ? '全部' : 'All',
     zh ? '海运咽喉' : 'Sea chokepoints',
@@ -166,9 +286,9 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
     zh ? '节点' : 'Nodes',
   ]
   const validEndpoints = Boolean(query.from && query.to)
-  const noVia = Boolean(query.via.length && comparison?.data && !comparison.data.viaRoutes?.length)
+  const noVia = Boolean(query.via.length && routesResult?.data && !routesResult.data.routes.length)
   const mapStatus =
-    comparison?.error ??
+    routesResult?.error ??
     spaces?.error ??
     catalog?.error ??
     (!validEndpoints
@@ -176,18 +296,22 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
         ? '请选择起点和终点'
         : 'Choose an origin and a destination'
       : !query.modes.length
-        ? zh
-          ? '至少选择一种运输方式'
-          : 'Select at least one transport mode'
-        : !comparison?.data
+        ? mapRoutes.length > 0
+          ? zh
+            ? '未勾选运输方式，当前仅展示业务备选路线'
+            : 'No transport modes selected; showing business backups only'
+          : zh
+            ? '请勾选左侧运输方式开始推演'
+            : 'Select transport modes to calculate routes'
+        : !routesResult?.data
           ? zh
             ? '正在计算路径…'
-            : 'Comparing routes…'
+            : 'Calculating routes…'
           : noVia
             ? zh
               ? '没有满足指定中转点的可用路径'
               : 'No route serves the selected stops'
-            : !shown.length || !model?.disruptedRoutes.length
+            : !systemRoutes.length
               ? zh
                 ? '此条件下没有可用路径'
                 : 'No routes match these settings'
@@ -378,17 +502,26 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
                 <small>{planLabel(query, language, state.lanes)}</small>
               </div>
             </div>
-            {model && Object.keys(overrides).length > 0 && (
+            {systemRoutes.length > 0 && Object.keys(overrides).length > 0 && (
               <Badge tone="guarded">已使用自定义参数（{Object.keys(overrides).length} 项）</Badge>
             )}
+            <label className="network-check" style={{ fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={showAirspaces}
+                onChange={(event) => setShowAirspaces(event.target.checked)}
+              />
+              {zh ? '显示空域' : 'Show airspaces'}
+            </label>
             <RouteParameters />
           </div>
           <MultimodalMapCanvas
             language={language}
-            routes={shown}
+            routes={mapRoutes}
             markers={routeMarkers}
             selectedRoute={selected?.routeId}
-            spaces={spaces?.data}
+            spaces={visibleSpaces}
+            showSpaces={showAirspaces}
             avoid={routeAvoid}
             height={490}
             fitPoints={fitPoints}
@@ -413,16 +546,21 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
               ) : null
             }
           >
-            {shown.length > 0 && (
+            {mapRoutes.length > 0 && (
               <select
                 className="network-route-picker"
                 aria-label={zh ? '显示路线' : 'Select route'}
                 value={selected?.routeId ?? ''}
                 onChange={(event) => select(event.target.value)}
               >
-                {shown.map((route, i) => (
+                {mapRoutes.map((route, i) => (
                   <option value={route.routeId} key={route.routeId}>
-                    {i + 1}. {routeTitle(route)[language]} · {roleLabel(route.compareRole, language)}
+                    {i + 1}. {routeTitle(route)[language]} ·{' '}
+                    {route.businessMeta
+                      ? route.businessMeta.availability === 'available'
+                        ? zh ? '业务可用' : 'Business avail.'
+                        : zh ? '业务受阻' : 'Business blocked'
+                      : roleLabel(route.compareRole, language)}
                   </option>
                 ))}
               </select>
@@ -430,7 +568,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
             {mapStatus && (
               <div className="map-route-status" role="status">
                 {mapStatus}
-                {comparison?.error && (
+                {routesResult?.error && (
                   <button className="text-button" onClick={() => setAttempt((value) => value + 1)}>
                     {zh ? '重试' : 'Retry'}
                   </button>
@@ -464,24 +602,24 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
                 </span>
               ))}
               <span>
-                <i className="legend-line baseline" />
-                {zh ? '受阻基线' : 'Disrupted baseline'}
-              </span>
-              <span>
                 <i className="legend-line estimated" />
                 {zh ? '估算线' : 'Estimated line'}
               </span>
             </div>
           </MultimodalMapCanvas>
         </section>
-        {model && (
+        {(routesResult?.data || businessEval.lane) && (
           <RouteComparison
-            model={model}
+            systemRoutes={systemRoutes}
+            businessEval={businessEval}
+            hasModesSelected={query.modes.length > 0}
             language={language}
-            layer={layer}
-            setLayer={setLayer}
             active={selected?.routeId}
             select={select}
+            tab={compareTab}
+            onTabChange={setCompareTab}
+            overlayBusiness={overlayBusiness}
+            onOverlayBusinessChange={setOverlayBusiness}
           />
         )}
       </div>
@@ -563,9 +701,27 @@ function SelectedRouteCard({
         </button>
       </div>
       <div className="chip-row">
-        <Badge tone={route.isAffected ? 'critical' : 'guarded'}>
-          {roleLabel(route.compareRole, language)}
-        </Badge>
+        {route.businessMeta ? (
+          <>
+            <Badge tone={route.businessMeta.role === 'primary' ? 'guarded' : 'plain'}>
+              {routeRoleLabel(route.businessMeta.role, language)}
+            </Badge>
+            <Badge tone={route.businessMeta.availability === 'available' ? 'good' : 'critical'}>
+              {route.businessMeta.availability === 'available'
+                ? zh ? '可用' : 'Available'
+                : zh ? '不可用' : 'Blocked'}
+            </Badge>
+            <Badge tone="plain">
+              {route.businessMeta.basis === 'verified'
+                ? zh ? '已核验' : 'Verified'
+                : zh ? '参考' : 'Reference'}
+            </Badge>
+          </>
+        ) : (
+          <Badge tone={route.isAffected ? 'critical' : 'guarded'}>
+            {roleLabel(route.compareRole, language)}
+          </Badge>
+        )}
         {route.modeled && <Badge>{zh ? '估算' : 'Estimated'}</Badge>}
         {detourChipLabels(route, label, language).map((chip) => (
           <Badge key={chip} tone="high">
@@ -573,6 +729,22 @@ function SelectedRouteCard({
           </Badge>
         ))}
       </div>
+      {route.businessMeta && (
+        <div className="route-checkpoints" style={{ marginTop: 4 }}>
+          {route.businessMeta.availability === 'blocked' ? (
+            <small className="business-blocker-list">
+              {zh ? '受阻节点：' : 'Blocked by: '}
+              {route.businessMeta.blockedBy.map((b) => b.label).join('、')}
+            </small>
+          ) : (
+            <small>
+              {zh
+                ? `资源配置 · 清关 ${route.businessMeta.resourceReadiness.filledCustoms}/${route.businessMeta.resourceReadiness.totalGateways} · 运力 ${route.businessMeta.resourceReadiness.filledSegments}/${route.businessMeta.resourceReadiness.totalSegments}`
+                : `Resources · Customs ${route.businessMeta.resourceReadiness.filledCustoms}/${route.businessMeta.resourceReadiness.totalGateways} · Capacity ${route.businessMeta.resourceReadiness.filledSegments}/${route.businessMeta.resourceReadiness.totalSegments}`}
+            </small>
+          )}
+        </div>
+      )}
       <div className="selected-route-metrics">
         <div>
           <small>{zh ? '总里程' : 'Total distance'}</small>
@@ -645,7 +817,7 @@ function SelectedRouteCard({
         </div>
       )}
       <RouteCalculation route={route} />
-      {adopt && (
+      {adopt ? (
         <button
           className={`button ${adopted ? 'adopted' : 'primary'}`}
           onClick={adopt}
@@ -653,6 +825,12 @@ function SelectedRouteCard({
         >
           {adopted ? <Check size={14} /> : <ArrowRight size={14} />} {t(adopted ? 'routeAdopted' : 'adopt')}
         </button>
+      ) : (
+        route.businessMeta?.availability === 'blocked' && (
+          <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+            {zh ? '该业务路线受阻不可用，无法采纳' : 'This business route is blocked and cannot be adopted.'}
+          </p>
+        )
       )}
     </article>
   )

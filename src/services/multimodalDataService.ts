@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Language } from '../types'
-import type { CompareData, GraphLayer, GraphLayers, GraphNode, NamedNode, RouteModelParams, RouteParamOverrides, RouteQuery, WorldGeometry } from '../map/types'
+import type { CompareData, GraphLayer, GraphLayers, GraphNode, NamedNode, RouteModelParams, RouteParamOverrides, RouteQuery, RoutesData, WorldGeometry } from '../map/types'
 import type { MapRoute } from '../map/canvas-renderer'
 
 export type PrecomputedLaneRoute = Pick<MapRoute, 'mode' | 'legs' | 'nodeSequence' | 'waypoints' | 'metrics' | 'chokepoints'>
@@ -12,6 +12,7 @@ export interface MultimodalProvider {
   searchNodes(query: string, options: NodeSearchOptions, signal: AbortSignal): Promise<GraphNode[]>
   layer<K extends GraphLayer>(layer: K): Promise<GraphLayers[K]>
   params(): Promise<RouteModelParams>
+  routes(query: RouteQuery): Promise<RoutesData>
   compare(query: RouteQuery): Promise<CompareData>
 }
 
@@ -51,6 +52,7 @@ export function nodeIdMap(nodes: GraphNode[]) {
 }
 
 const routerBase = (import.meta.env.VITE_MULTIMODAL_ROUTER_BASE_URL || '/api/router').replace(/\/+$/, '')
+const pendingRoutes = new Map<string, Promise<RoutesData>>()
 const pendingComparisons = new Map<string, Promise<CompareData>>()
 
 const storageKey = 'resilflow.routeParams.v2'
@@ -123,6 +125,24 @@ export const multimodalDataService: MultimodalProvider = {
     return nodes
   },
   params: () => routerJson<RouteModelParams>('/v1/model/params', {}),
+  routes({ from, to, modes, avoid, via }) {
+    if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
+    const requestModes =
+      modes.includes('sea') && modes.includes('air')
+        ? [...new Set([...modes, 'sea-air'])]
+        : modes
+    const params = Object.keys(overrides).length ? overrides : undefined
+    const body = JSON.stringify({ from, to, modes: requestModes, avoid, via, params, maxRoutes: 12, includeGeometry: true })
+    const pending = pendingRoutes.get(body)
+    if (pending) return pending
+    const request = routerJson<RoutesData>('/v1/routes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    }).finally(() => pendingRoutes.delete(body))
+    pendingRoutes.set(body, request)
+    return request
+  },
   compare({ from, to, modes, avoid, via }) {
     if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
     const requestModes =
