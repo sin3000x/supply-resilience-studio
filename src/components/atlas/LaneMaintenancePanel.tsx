@@ -304,7 +304,7 @@ export function NewLaneForm({ language, catalog, nodes, ids, avoided, disabled, 
       paths.push({ id: `${id}.${option.mode}.${paths.length + 1}`, role: option.role, anchors: option.stops })
       modes[option.mode] = { confidence: 'low', paths, anchor_exposure: recomputeAnchorExposure(paths) }
     }
-    onAdd({ id, origin, destination, basis: 'verified', modes }, [from, to])
+    onAdd({ id, origin, destination, modes }, [from, to])
   }
   return <>
     <header className="lane-heading">

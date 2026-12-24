@@ -3,7 +3,6 @@
     "id": "CNSNZ-AEDXB",
     "origin": "origin:CNSNZ",
     "destination": "destination:AEDXB",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -371,7 +370,6 @@
     "id": "CNSNZ-SARUH",
     "origin": "origin:CNSNZ",
     "destination": "destination:SARUH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -777,7 +775,6 @@
     "id": "CNSNZ-EGCAI",
     "origin": "origin:CNSNZ",
     "destination": "destination:EGCAI",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -1070,7 +1067,6 @@
     "id": "CNSNZ-KWKWI",
     "origin": "origin:CNSNZ",
     "destination": "destination:KWKWI",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -1486,7 +1482,6 @@
     "id": "CNSNZ-QADOH",
     "origin": "origin:CNSNZ",
     "destination": "destination:QADOH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -1902,7 +1897,6 @@
     "id": "CNSNZ-OMMCT",
     "origin": "origin:CNSNZ",
     "destination": "destination:OMMCT",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -2296,7 +2290,6 @@
     "id": "CNSNZ-BHAMH",
     "origin": "origin:CNSNZ",
     "destination": "destination:BHAMH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -2712,7 +2705,6 @@
     "id": "HKHKG-AEDXB",
     "origin": "origin:HKHKG",
     "destination": "destination:AEDXB",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -2976,7 +2968,6 @@
     "id": "HKHKG-SARUH",
     "origin": "origin:HKHKG",
     "destination": "destination:SARUH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -3269,7 +3260,6 @@
     "id": "HKHKG-EGCAI",
     "origin": "origin:HKHKG",
     "destination": "destination:EGCAI",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -3471,7 +3461,6 @@
     "id": "HKHKG-KWKWI",
     "origin": "origin:HKHKG",
     "destination": "destination:KWKWI",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -3771,7 +3760,6 @@
     "id": "HKHKG-QADOH",
     "origin": "origin:HKHKG",
     "destination": "destination:QADOH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -4071,7 +4059,6 @@
     "id": "HKHKG-OMMCT",
     "origin": "origin:HKHKG",
     "destination": "destination:OMMCT",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -4352,7 +4339,6 @@
     "id": "HKHKG-BHAMH",
     "origin": "origin:HKHKG",
     "destination": "destination:BHAMH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -4652,7 +4638,6 @@
     "id": "CNGGZ-AEDXB",
     "origin": "origin:CNGGZ",
     "destination": "destination:AEDXB",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -4955,7 +4940,6 @@
     "id": "CNGGZ-SARUH",
     "origin": "origin:CNGGZ",
     "destination": "destination:SARUH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -5285,7 +5269,6 @@
     "id": "CNGGZ-EGCAI",
     "origin": "origin:CNGGZ",
     "destination": "destination:EGCAI",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -5487,7 +5470,6 @@
     "id": "CNGGZ-KWKWI",
     "origin": "origin:CNGGZ",
     "destination": "destination:KWKWI",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -5826,7 +5808,6 @@
     "id": "CNGGZ-QADOH",
     "origin": "origin:CNGGZ",
     "destination": "destination:QADOH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -6165,7 +6146,6 @@
     "id": "CNGGZ-OMMCT",
     "origin": "origin:CNGGZ",
     "destination": "destination:OMMCT",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -6485,7 +6465,6 @@
     "id": "CNGGZ-BHAMH",
     "origin": "origin:CNGGZ",
     "destination": "destination:BHAMH",
-    "basis": "verified",
     "modes": {
       "sea": {
         "confidence": "high",
@@ -6824,7 +6803,6 @@
     "id": "CNDGG-AEDXB",
     "origin": "origin:CNDGG",
     "destination": "destination:AEDXB",
-    "basis": "verified",
     "modes": {
       "rail": {
         "confidence": "high",
@@ -6871,7 +6849,6 @@
     "id": "CNDGG-SARUH",
     "origin": "origin:CNDGG",
     "destination": "destination:SARUH",
-    "basis": "verified",
     "modes": {
       "rail": {
         "confidence": "high",
@@ -6916,7 +6893,6 @@
     "id": "CNDGG-KWKWI",
     "origin": "origin:CNDGG",
     "destination": "destination:KWKWI",
-    "basis": "verified",
     "modes": {
       "rail": {
         "confidence": "high",
@@ -6963,7 +6939,6 @@
     "id": "CNDGG-QADOH",
     "origin": "origin:CNDGG",
     "destination": "destination:QADOH",
-    "basis": "verified",
     "modes": {
       "rail": {
         "confidence": "high",
@@ -7010,7 +6985,6 @@
     "id": "CNDGG-OMMCT",
     "origin": "origin:CNDGG",
     "destination": "destination:OMMCT",
-    "basis": "verified",
     "modes": {
       "rail": {
         "confidence": "high",
@@ -7057,7 +7031,6 @@
     "id": "CNDGG-BHAMH",
     "origin": "origin:CNDGG",
     "destination": "destination:BHAMH",
-    "basis": "verified",
     "modes": {
       "rail": {
         "confidence": "high",

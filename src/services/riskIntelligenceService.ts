@@ -51,7 +51,7 @@ export function deriveSelectedImpacts(events: RiskEvent[], selectedEventIds: str
         unique.set(key, impact)
       }
     })
-  return [...unique.values()].sort((a, b) => Number(b.verified) - Number(a.verified) || exposureRank[b.exposure] - exposureRank[a.exposure])
+  return [...unique.values()].sort((a, b) => exposureRank[b.exposure] - exposureRank[a.exposure])
 }
 
 export function deriveAvoidanceAnchors(events: RiskEvent[], selectedEventIds: string[]): string[] {

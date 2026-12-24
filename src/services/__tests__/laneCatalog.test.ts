@@ -22,7 +22,6 @@ describe('laneCatalogService', () => {
         id: 'CNSNZ-AEDXB',
         origin: 'site:CNSNZ',
         destination: 'site:AEDXB',
-        basis: 'verified',
         modes: {
           air: {
             confidence: 'high',
@@ -51,7 +50,6 @@ describe('laneCatalogService', () => {
         id: 'CNSNZ-AEDXB',
         origin: 'site:CNSNZ',
         destination: 'site:AEDXB',
-        basis: 'verified',
         modes: {
           sea: {
             confidence: 'high',
@@ -80,7 +78,6 @@ describe('laneCatalogService', () => {
             id: 'BAD-LANE',
             origin: 'site:UNKNOWN',
             destination: 'site:AEDXB',
-            basis: 'reference',
             modes: {
               sea: {
                 confidence: 'medium',
@@ -104,7 +101,6 @@ describe('laneCatalogService', () => {
         id: 'CNSNZ-AEDXB',
         origin: 'site:CNSNZ',
         destination: 'site:AEDXB',
-        basis: 'verified',
         modes: {
           sea: {
             confidence: 'high',
@@ -147,7 +143,6 @@ describe('laneCatalogService', () => {
         id: 'CNSNZ-AEDXB',
         origin: 'site:CNSNZ',
         destination: 'site:AEDXB',
-        basis: 'verified',
         modes: {
           sea: {
             confidence: 'high',
@@ -180,7 +175,6 @@ describe('laneCatalogService', () => {
             id: 'CNSNZ-AEDXB',
             origin: 'site:CNSNZ',
             destination: 'site:AEDXB',
-            basis: 'verified',
             modes: {
               sea: {
                 confidence: 'high',

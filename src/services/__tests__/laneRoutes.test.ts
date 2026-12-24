@@ -52,7 +52,6 @@ describe('loadRiskLaneRoutes', () => {
         id: 'CNSNZ-AEDXB',
         origin: 'origin:CNSNZ',
         destination: 'destination:AEDXB',
-        basis: 'verified',
         modes: {
           sea: {
             confidence: 'high',
@@ -80,7 +79,6 @@ describe('loadRiskLaneRoutes', () => {
         id: 'HKHKG-AEDXB',
         origin: 'origin:HKHKG',
         destination: 'destination:AEDXB',
-        basis: 'verified',
         modes: {
           sea: {
             confidence: 'high',
@@ -95,7 +93,6 @@ describe('loadRiskLaneRoutes', () => {
         id: 'CNDGG-AEDXB',
         origin: 'origin:CNDGG',
         destination: 'destination:AEDXB',
-        basis: 'verified',
         modes: {
           rail: {
             confidence: 'medium',
@@ -151,7 +148,6 @@ describe('extractPathResourceSlots', () => {
     id: 'CNSNZ-AEDXB',
     origin: 'origin:CNSNZ',
     destination: 'destination:AEDXB',
-    basis: 'verified',
     modes: {},
   }
 

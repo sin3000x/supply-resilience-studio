@@ -81,7 +81,7 @@ export function validateLaneCatalog(value: unknown, references?: {
   const pairs = new Set<string>()
   return value.map((lane: unknown) => {
     if (!object(lane) || !identifier(lane.id) || !identifier(lane.origin) || !identifier(lane.destination)
-      || (lane.basis !== 'verified' && lane.basis !== 'reference') || !object(lane.modes)) throw new Error('lane')
+      || !object(lane.modes)) throw new Error('lane')
     const od = `${lane.origin}>${lane.destination}`
     if (ids.has(lane.id) || pairs.has(od)) throw new Error('duplicate lane')
     if (references && (!references.endpoints.has(lane.origin) || !references.endpoints.has(lane.destination))) {
@@ -116,6 +116,6 @@ export function validateLaneCatalog(value: unknown, references?: {
       })
       modes[mode as Mode] = { confidence: data.confidence, anchor_exposure: recomputeAnchorExposure(paths), paths }
     }
-    return { id: lane.id, origin: lane.origin, destination: lane.destination, basis: lane.basis, modes }
+    return { id: lane.id, origin: lane.origin, destination: lane.destination, modes }
   })
 }

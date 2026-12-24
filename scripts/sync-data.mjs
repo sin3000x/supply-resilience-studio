@@ -146,7 +146,7 @@ function writeAtomic(file, content) {
 }
 
 writeAtomic(bundleFile, JSON.stringify({
-  meta: { source: 'studio-local-data', totalAnchors: anchors.length, totalLanes: lanes.length, verifiedLanes: lanes.filter(lane => lane.basis === 'verified').length },
+  meta: { source: 'studio-local-data', totalAnchors: anchors.length, totalLanes: lanes.length },
   anchors: Object.fromEntries(anchors.map(({ id, kind, name, lon, lat, region, codes }) => [id, { id, kind, name: localized(name, id), lon: lon ?? null, lat: lat ?? null, region: region ?? null, codes: codes ?? {} }])),
   lanes,
   sites: sites.map(({ id, anchor, name, granularity }) => ({ id, anchor, name: localized(name, id), granularity })),

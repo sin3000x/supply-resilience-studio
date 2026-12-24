@@ -28,7 +28,6 @@ export interface PropagationLaneItem {
   label: string
   modes: { mode: Mode; exposure: Exposure }[]
   topExposure: Exposure
-  verified: boolean
   eventIds: string[]
   anchors: string[]
 }
@@ -111,7 +110,6 @@ export function buildRiskPropagation(
     {
       modes: Map<Mode, Exposure>
       topExposure: Exposure
-      verified: boolean
       eventIds: Set<string>
     }
   >()
@@ -123,7 +121,6 @@ export function buildRiskPropagation(
       const existing = laneMap.get(impact.id) ?? {
         modes: new Map<Mode, Exposure>(),
         topExposure: impact.exposure,
-        verified: impact.verified,
         eventIds: new Set<string>(),
       }
       const prevModeExp = existing.modes.get(impact.mode)
@@ -133,7 +130,6 @@ export function buildRiskPropagation(
       if (exposureRank[existing.topExposure] < exposureRank[impact.exposure]) {
         existing.topExposure = impact.exposure
       }
-      existing.verified = existing.verified || impact.verified
       existing.eventIds.add(event.id)
       laneMap.set(impact.id, existing)
 
@@ -156,11 +152,10 @@ export function buildRiskPropagation(
         .map(([mode, exposure]) => ({ mode, exposure }))
         .sort((a, b) => exposureRank[b.exposure] - exposureRank[a.exposure]),
       topExposure: info.topExposure,
-      verified: info.verified,
       eventIds: [...info.eventIds],
       anchors: [...laneAnchorsSet(laneById.get(id))],
     }))
-    .sort((a, b) => Number(b.verified) - Number(a.verified) || exposureRank[b.topExposure] - exposureRank[a.topExposure])
+    .sort((a, b) => exposureRank[b.topExposure] - exposureRank[a.topExposure])
 
   if (!ontology || selectedEvents.length === 0) {
     return {

@@ -25,10 +25,10 @@ export function computeAnchorImpacts(lanes: ReferenceLane[], targets: string[], 
           .map(id => data.anchor_exposure[id])
           .filter((exposure): exposure is Exposure => Boolean(exposure))
           .sort((a, b) => exposureRank[b] - exposureRank[a])[0]
-        return best ? [{ id: lane.id, mode, exposure: best, verified: lane.basis === 'verified' }] : []
+        return best ? [{ id: lane.id, mode, exposure: best }] : []
       }),
     )
-    .sort((a, b) => Number(b.verified) - Number(a.verified) || exposureRank[b.exposure] - exposureRank[a.exposure])
+    .sort((a, b) => exposureRank[b.exposure] - exposureRank[a.exposure])
 }
 
 export const snapshotWindow: RiskFeedWindow = recentNews.window

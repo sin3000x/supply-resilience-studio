@@ -36,10 +36,9 @@ export interface ReferenceLane {
   id: string
   origin: string
   destination: string
-  basis: 'verified' | 'reference'
   modes: Partial<Record<Mode, LaneMode>>
 }
-export interface LaneImpact { id: string; mode: Mode; exposure: Exposure; verified: boolean }
+export interface LaneImpact { id: string; mode: Mode; exposure: Exposure }
 export interface Evidence { headline: string; source: string; date: string; channel: Channel }
 export interface RiskEvent {
   id: string; title: Localized; shortLabel?: Localized; summary: Localized; score: number; channel: Channel; date: string; region?: string
