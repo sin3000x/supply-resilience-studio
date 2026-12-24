@@ -4,7 +4,7 @@ import { MultimodalMapCanvas, type MapRoute } from '../MultimodalMapCanvas'
 import { LaneMaintenancePanel, NewLaneForm, useLaneComparison } from './LaneMaintenancePanel'
 import { NodePicker } from './NodePicker'
 import { atlasLayers, layerName, useGraphLayers } from './graphLayers'
-import { endpointAnchor, laneLabel } from '../../services/scenarioCatalog'
+import { countryDestinationName, endpointAnchor, laneLabel } from '../../services/scenarioCatalog'
 import {
   catalogRoutes,
   compareLane,
@@ -200,12 +200,13 @@ export function NetworkAtlasView({
     avoidedAnchors,
   )
   const workbench = useRef<HTMLDivElement>(null)
+  const scrollToSelectedRef = useRef(false)
   const workbenchView = exploring ? 'explore' : addOpen ? 'new' : editedLane ? `od:${editedLane.id}` : 'list'
   const previousView = useRef(workbenchView)
   useEffect(() => {
     if (previousView.current === workbenchView) return
     previousView.current = workbenchView
-    if (workbench.current) {
+    if (workbench.current && !scrollToSelectedRef.current) {
       workbench.current.scrollTop = 0
       workbench.current.querySelector('h2')?.focus({ preventScroll: true })
       if (workbench.current.getBoundingClientRect().top > window.innerHeight - 120) {
@@ -213,6 +214,15 @@ export function NetworkAtlasView({
       }
     }
   }, [workbenchView])
+  useEffect(() => {
+    if (!selectedRouteId || !scrollToSelectedRef.current || !workbench.current) return
+    const target = Array.from(
+      workbench.current.querySelectorAll<HTMLElement>('article[data-route-id]'),
+    ).find((el) => el.dataset.routeId === selectedRouteId)
+    if (!target) return
+    scrollToSelectedRef.current = false
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [workbenchView, selectedRouteId])
   const changedLanes = useMemo(() => {
     if (!draft) return new Set<string>()
     const saved = new Map(lanes.map((lane) => [lane.id, JSON.stringify(lane)]))
@@ -224,7 +234,10 @@ export function NetworkAtlasView({
     return changes
   }, [draft, lanes])
   const endpointName = (id: string) => {
-    const node = ids.point(endpointAnchor(id))
+    const anchor = endpointAnchor(id)
+    const countryName = countryDestinationName(anchor, language)
+    if (countryName) return countryName
+    const node = ids.point(anchor)
     return node ? nodeName(node, language) : id
   }
   const displayLane = (lane: ReferenceLane) =>
@@ -261,7 +274,8 @@ export function NetworkAtlasView({
     setSelectedRouteId(undefined)
     clearNode()
   }
-  const pickLane = (id: string, routeId?: string) => {
+  const pickLane = (id: string, routeId?: string, fromMap = false) => {
+    scrollToSelectedRef.current = Boolean(fromMap && routeId)
     setExploring(false)
     setAddOpen(false)
     setSelectedLaneId(id)
@@ -403,12 +417,21 @@ export function NetworkAtlasView({
   const fitPoints = (highlightedRoute ? [highlightedRoute] : visibleRoutes).flatMap((route) =>
     route.legs.flatMap((leg) => leg.geometry ?? []),
   )
-  const markers = nodes.filter((node) => {
-    if (node.id === selectedId) return true
-    if (major && !node.featured) return false
-    if (!exploring || group === 'none') return showLanes && laneHubIds.has(node.id)
-    return matches(node, group)
-  })
+  const markers = nodes
+    .filter((node) => {
+      if (node.id === selectedId) return true
+      if (major && !node.featured) return false
+      if (!exploring || group === 'none') return showLanes && laneHubIds.has(node.id)
+      return matches(node, group)
+    })
+    .map((node) => {
+      if (exploring) return node
+      const refId = ids.reference(node.id)
+      const zhName = countryDestinationName(refId, 'zh')
+      const enName = countryDestinationName(refId, 'en')
+      if (!zhName && !enName) return node
+      return { ...node, name_zh: zhName ?? node.name_zh, name_en: enName ?? node.name_en }
+    })
   const counts = useMemo(
     () =>
       Object.fromEntries(
@@ -486,7 +509,8 @@ export function NetworkAtlasView({
   ]
   const avoid = avoidedAnchors.map(ids.router)
   const spaceVisible = enabled.includes('airspace')
-  const selectPath = (routeId: string) => {
+  const selectPath = (routeId: string, fromMap = false) => {
+    scrollToSelectedRef.current = fromMap
     clearNode()
     setShowLanes(true)
     setSelectedRouteId(routeId)
@@ -689,6 +713,8 @@ export function NetworkAtlasView({
           selectedNode={selectedId}
           routes={existingRoutes}
           selectedRoute={highlightedRoute?.routeId}
+          popupRoute={highlightedRoute?.routeId}
+          onPopupClose={() => setSelectedRouteId(undefined)}
           fitPoints={fitPoints}
           fitKey={
             editedLane
@@ -706,8 +732,8 @@ export function NetworkAtlasView({
           onHit={(hit) => {
             if (hit.route?.laneId) {
               const active = hit.route.laneId === editedLane?.id
-              if (active) selectPath(hit.route.routeId)
-              else pickLane(hit.route.laneId, hit.route.routeId)
+              if (active) selectPath(hit.route.routeId, true)
+              else pickLane(hit.route.laneId, hit.route.routeId, true)
               return
             }
             const node = hit.marker?.node ?? byId.get(hit.id)
@@ -1090,6 +1116,13 @@ export function NetworkAtlasView({
                               {changedLanes.has(lane.id) && (
                                 <Badge tone="guarded">{zh ? '未保存' : 'Unsaved'}</Badge>
                               )}
+                              {Object.values(lane.modes).some((data) =>
+                                data.paths.some(
+                                  (path) =>
+                                    Object.values(path.resources?.customs ?? {}).some((list) => list.length > 0) ||
+                                    Object.values(path.resources?.segments ?? {}).some((list) => list.length > 0),
+                                ),
+                              ) && <Badge>{zh ? '已配资源' : 'Resources'}</Badge>}
                             </span>
                           </button>
                         </li>

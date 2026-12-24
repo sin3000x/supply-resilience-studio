@@ -18,7 +18,7 @@ import {
   ChartNoAxesCombined,
   X,
 } from 'lucide-react'
-import { anchors, avoidanceIds, channels, laneLabel, severity, stampLabel, uniqueLanes } from '../../services/scenarioCatalog'
+import { anchors, avoidanceIds, channels, endpointDisplayName, laneLabel, severity, stampLabel, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import { createId } from '../../id'
@@ -210,14 +210,23 @@ export function RiskIntelligenceView({
         kind: 'choke' as const,
         tone: 'high' as const,
       })),
-    ...(showHubs ? extraMapHubs : []).map(id => ({
-      id,
-      point: [anchors[id].lon, anchors[id].lat] as [number, number],
-      label: anchors[id].name[language],
-      node: anchorGraphNode(anchors[id]),
-      kind: 'hub' as const,
-      offset: hubOffsets[id],
-    })),
+    ...(showHubs ? extraMapHubs : []).map(id => {
+      const baseNode = anchorGraphNode(anchors[id])
+      return {
+        id,
+        point: [anchors[id].lon, anchors[id].lat] as [number, number],
+        label: endpointDisplayName(id, language),
+        node: baseNode
+          ? {
+              ...baseNode,
+              name_zh: endpointDisplayName(id, 'zh'),
+              name_en: endpointDisplayName(id, 'en'),
+            }
+          : undefined,
+        kind: 'hub' as const,
+        offset: hubOffsets[id],
+      }
+    }),
     ...filtered.map((event): MapOverlay => {
       const index = events.indexOf(event)
       const selected = selectedEventIds.includes(event.id)

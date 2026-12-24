@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadRiskLaneRoutes } from '../laneRoutes'
+import { extractPathResourceSlots, laneRouteNodes, loadRiskLaneRoutes, segmentTransportLabel } from '../laneRoutes'
 import { multimodalDataService, type PrecomputedLaneRoute } from '../multimodalDataService'
 import type { GraphNode } from '../../map/types'
 import type { Mode, ReferenceLane } from '../../types'
@@ -134,5 +134,118 @@ describe('loadRiskLaneRoutes', () => {
     ])
     expect(routes.every(route => route.routeRole === 'primary')).toBe(true)
     expect(routes.every(route => route.touchesAvoidance === false)).toBe(true)
+  })
+})
+
+describe('extractPathResourceSlots', () => {
+  const nodes = laneRouteNodes([
+    ...graph,
+    { id: 'CNYTN', refId: 'port:CNYTN', type: 'port', lon: 114.27, lat: 22.57, name_zh: '盐田', name_en: 'Yantian' },
+    { id: 'SZX', refId: 'airport:SZX', type: 'airport', lon: 113.81, lat: 22.64, name_zh: '宝安机场', name_en: 'SZX' },
+    { id: 'IST', refId: 'airport:IST', type: 'airport', lon: 28.75, lat: 41.27, name_zh: '伊斯坦布尔机场', name_en: 'IST' },
+    { id: 'TRMER', refId: 'port:TRMER', type: 'port', lon: 34.63, lat: 36.79, name_zh: '梅尔辛港', name_en: 'Mersin' },
+    { id: 'SAJED', refId: 'port:SAJED', type: 'port', lon: 39.17, lat: 21.48, name_zh: '吉达港', name_en: 'Jeddah' },
+  ])
+
+  const lane: ReferenceLane = {
+    id: 'CNSNZ-AEDXB',
+    origin: 'origin:CNSNZ',
+    destination: 'destination:AEDXB',
+    basis: 'verified',
+    modes: {},
+  }
+
+  it('extracts sea gateways and road/sea segments while skipping countries, seas, and chokepoints', () => {
+    const slots = extractPathResourceSlots(
+      {
+        id: 'CNSNZ-AEDXB.sea.1',
+        role: 'primary',
+        anchors: [
+          'city:CNSNZ',
+          'country:CN',
+          'port:CNYTN',
+          'sea:south-china-sea',
+          'chokepoint:strait-of-malacca',
+          'port:AEJEA',
+          'country:AE',
+          'city:AEDXB',
+        ],
+      },
+      lane,
+      'sea',
+      nodes,
+    )
+
+    expect(slots.gateways).toEqual([
+      { anchorId: 'port:CNYTN', kind: 'port' },
+      { anchorId: 'port:AEJEA', kind: 'port' },
+    ])
+    expect(slots.segments).toEqual([
+      { key: 'city:CNSNZ>port:CNYTN', fromId: 'city:CNSNZ', toId: 'port:CNYTN', mode: 'road' },
+      { key: 'port:CNYTN>port:AEJEA', fromId: 'port:CNYTN', toId: 'port:AEJEA', mode: 'sea' },
+      { key: 'port:AEJEA>city:AEDXB', fromId: 'port:AEJEA', toId: 'city:AEDXB', mode: 'road' },
+    ])
+  })
+
+  it('treats AEFJR->AEJEA as a road land-bridge segment instead of sea', () => {
+    const slots = extractPathResourceSlots(
+      {
+        id: 'CNSNZ-AEDXB.sea.2',
+        role: 'primary',
+        anchors: ['city:CNSNZ', 'port:CNYTN', 'port:AEFJR', 'port:AEJEA', 'city:AEDXB'],
+      },
+      lane,
+      'sea',
+      nodes,
+    )
+
+    expect(slots.gateways.map(gw => gw.anchorId)).toEqual(['port:CNYTN', 'port:AEFJR', 'port:AEJEA'])
+    expect(slots.segments.map(seg => [seg.key, seg.mode])).toEqual([
+      ['city:CNSNZ>port:CNYTN', 'road'],
+      ['port:CNYTN>port:AEFJR', 'sea'],
+      ['port:AEFJR>port:AEJEA', 'road'],
+      ['port:AEJEA>city:AEDXB', 'road'],
+    ])
+  })
+
+  it('classifies multimodal air + road + sea segments accurately', () => {
+    const slots = extractPathResourceSlots(
+      {
+        id: 'CNSNZ-AEDXB.air.5',
+        role: 'alternate',
+        anchors: [
+          'city:CNSNZ',
+          'airport:SZX',
+          'airport:IST',
+          'country:TR',
+          'port:TRMER',
+          'sea:mediterranean-sea',
+          'chokepoint:suez-canal',
+          'port:SAJED',
+          'city:AEDXB',
+        ],
+      },
+      lane,
+      'air',
+      nodes,
+    )
+
+    expect(slots.gateways.map(gw => gw.anchorId)).toEqual([
+      'airport:SZX',
+      'airport:IST',
+      'port:TRMER',
+      'port:SAJED',
+    ])
+    expect(slots.segments.map(seg => [seg.key, seg.mode])).toEqual([
+      ['city:CNSNZ>airport:SZX', 'road'],
+      ['airport:SZX>airport:IST', 'air'],
+      ['airport:IST>port:TRMER', 'road'],
+      ['port:TRMER>port:SAJED', 'sea'],
+      ['port:SAJED>city:AEDXB', 'road'],
+    ])
+    expect(segmentTransportLabel('road', 'zh')).toBe('卡运')
+    expect(segmentTransportLabel('sea', 'zh')).toBe('海运')
+    expect(segmentTransportLabel('air', 'zh')).toBe('空运')
+    expect(segmentTransportLabel('rail', 'zh')).toBe('铁运')
   })
 })

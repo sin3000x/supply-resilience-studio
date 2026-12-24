@@ -97,4 +97,100 @@ describe('laneCatalogService', () => {
       ),
     ).toThrow('endpoint')
   })
+
+  it('normalizes and preserves valid customs and segment resources', () => {
+    const valid = validateLaneCatalog([
+      {
+        id: 'CNSNZ-AEDXB',
+        origin: 'site:CNSNZ',
+        destination: 'site:AEDXB',
+        basis: 'verified',
+        modes: {
+          sea: {
+            confidence: 'high',
+            anchor_exposure: {},
+            paths: [
+              {
+                id: 'p1',
+                role: 'primary',
+                anchors: ['port:CNYTN', 'port:AEJEA'],
+                resources: {
+                  customs: {
+                    'port:AEJEA': ['  DP World Broker ', 'Al Futtaim', 'DP World Broker', '  '],
+                    'port:CNYTN': [],
+                  },
+                  segments: {
+                    'port:CNYTN>port:AEJEA': ['COSCO', 'Maersk', 'COSCO'],
+                    'city:CNSNZ>port:CNYTN': [''],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    ])
+
+    expect(valid[0].modes.sea?.paths[0].resources).toEqual({
+      customs: {
+        'port:AEJEA': ['DP World Broker', 'Al Futtaim'],
+      },
+      segments: {
+        'port:CNYTN>port:AEJEA': ['COSCO', 'Maersk'],
+      },
+    })
+  })
+
+  it('omits resources when empty and rejects malformed resource payloads', () => {
+    const empty = validateLaneCatalog([
+      {
+        id: 'CNSNZ-AEDXB',
+        origin: 'site:CNSNZ',
+        destination: 'site:AEDXB',
+        basis: 'verified',
+        modes: {
+          sea: {
+            confidence: 'high',
+            anchor_exposure: {},
+            paths: [
+              {
+                id: 'p1',
+                role: 'primary',
+                anchors: ['port:CNYTN', 'port:AEJEA'],
+                resources: { customs: { 'port:AEJEA': ['   '] }, segments: {} },
+              },
+            ],
+          },
+        },
+      },
+    ])
+    expect(empty[0].modes.sea?.paths[0].resources).toBeUndefined()
+
+    const badPayloads = [
+      { resources: 'invalid' },
+      { resources: { customs: { 'bad key!': ['Broker A'] } } },
+      { resources: { segments: { 'port:CNYTN': ['COSCO'] } } },
+      { resources: { segments: { 'port:CNYTN>port:AEJEA': 'COSCO' } } },
+      { resources: { customs: { 'port:AEJEA': [123] } } },
+    ]
+    for (const extra of badPayloads) {
+      expect(() =>
+        validateLaneCatalog([
+          {
+            id: 'CNSNZ-AEDXB',
+            origin: 'site:CNSNZ',
+            destination: 'site:AEDXB',
+            basis: 'verified',
+            modes: {
+              sea: {
+                confidence: 'high',
+                anchor_exposure: {},
+                paths: [{ id: 'p1', role: 'primary', anchors: ['port:CNYTN', 'port:AEJEA'], ...extra }],
+              },
+            },
+          },
+        ]),
+      ).toThrow('resources')
+    }
+  })
 })

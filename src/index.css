@@ -56,6 +56,7 @@ small{font-size:13px}
 .button,.icon-button,.chip,.text-button,.tabs button,.watch-filter,.channel-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background .16s,border-color .16s,color .16s}
 .button svg,.icon-button svg,.chip svg,.text-button svg{flex:none}
 .button{min-height:36px;border:1px solid var(--border);border-radius:7px;background:var(--elevated);padding:7px 14px;color:var(--secondary);font-weight:600;font-size:13px;line-height:1.3}
+.button.mini{min-height:28px;padding:4px 10px;font-size:12.5px}
 .button:hover,.icon-button:hover,.chip:hover{color:var(--text);border-color:var(--border-strong);background:var(--primary-tint)}
 .button.primary{background:var(--primary);border-color:transparent;color:#fff;font-weight:700}
 .dark .button.primary{color:#062032}
@@ -247,6 +248,22 @@ small{font-size:13px}
 .control-row>strong svg{color:var(--primary-text)}
 .simulation-status{margin-left:auto;color:var(--muted)}
 .simulation-controls progress{width:100%;height:5px;border-radius:9px;overflow:hidden}
+.scenario-brief-section{flex:1 0 100%;border-top:1px solid var(--border);padding-top:10px;display:grid;gap:8px}
+.scenario-brief-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.scenario-brief-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.scenario-brief-title>strong{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:14px}
+.scenario-brief-title>strong svg{color:var(--primary-text)}
+.scenario-brief-text{font-size:13.5px;line-height:1.65;color:var(--secondary);background:var(--elevated);border:1px solid var(--border);border-radius:7px;padding:12px 16px}
+.scenario-brief-text.collapsed{max-height:220px;overflow-y:auto}
+.scenario-brief-text.expanded{max-height:none}
+.scenario-brief-doc{display:grid;gap:4px}
+.scenario-brief-heading{font-size:13.5px;font-weight:700;color:var(--text);margin-top:8px;line-height:1.5}
+.scenario-brief-heading:first-child{margin-top:0}
+.scenario-brief-para{margin:0;font-size:13.5px;line-height:1.65;color:var(--secondary);padding-left:14px}
+.scenario-brief-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;padding-left:14px;font-size:13.5px;line-height:1.65;color:var(--secondary)}
+.scenario-brief-num{color:var(--primary-text);font-weight:600;font-variant-numeric:tabular-nums}
+.scenario-brief-editor{width:100%;resize:vertical;min-height:240px;font:inherit;font-size:13.5px;line-height:1.65;background:var(--elevated);color:var(--text);border:1px solid var(--border-strong);border-radius:7px;padding:12px 16px}
+.scenario-brief-print{margin:6px 0 12px}
 .impact-layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
 .simulation-work{min-width:0;display:grid;gap:12px;align-content:start}
 .impact-report{position:sticky;top:calc(var(--header) + 14px)}
@@ -736,7 +753,7 @@ small{font-size:13px}
 .lane-mode{display:grid;gap:7px;min-width:0}
 .lane-mode h4{margin:0;color:var(--secondary);font-size:13px}
 .lane-path,.lane-path-focus,.lane-candidates li{display:grid;gap:6px}
-.lane-path.selected{border-color:var(--primary);background:var(--primary-tint)}
+.lane-path.selected{border-color:var(--primary);background:var(--primary-tint);box-shadow:0 0 0 1px var(--primary)}
 .lane-path-focus{width:100%;min-width:0;text-align:left;border-radius:4px;font-size:13px;padding:2px}
 .lane-chain{overflow-wrap:anywhere;font-size:13px;line-height:1.5}
 .lane-directory-card>.lane-chain{font-size:14px}
@@ -744,6 +761,27 @@ small{font-size:13px}
 .lane-advanced{min-width:0;font-size:13px;color:var(--secondary);border-top:1px solid var(--border);padding-top:6px}
 .lane-advanced>summary{cursor:pointer}
 .lane-advanced[open]>summary{margin-bottom:6px}
+.lane-resources>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style-position:inside}
+.lane-resources>summary::-webkit-details-marker{margin-right:4px}
+.lane-resource-group{display:grid;gap:7px;min-width:0;margin-top:8px}
+.lane-resource-group:first-of-type{margin-top:2px}
+.lane-resource-group h5{margin:0;font-size:12px;font-weight:600;color:var(--text)}
+.lane-resource-item{display:grid;gap:5px;min-width:0;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.lane-resource-item-head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.lane-resource-name{font-size:12px;font-weight:500;color:var(--text);min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.lane-mode-tag{font-size:11px;font-weight:600;border-radius:4px;padding:0 6px;line-height:1.6;flex-shrink:0;border:1px solid var(--border);background:var(--elevated);color:var(--secondary)}
+.lane-mode-tag.mode-sea{color:var(--map-sea);border-color:color-mix(in srgb,var(--map-sea) 35%,transparent);background:color-mix(in srgb,var(--map-sea) 10%,transparent)}
+.lane-mode-tag.mode-air{color:var(--map-air);border-color:color-mix(in srgb,var(--map-air) 35%,transparent);background:color-mix(in srgb,var(--map-air) 10%,transparent)}
+.lane-mode-tag.mode-road{color:var(--map-road);border-color:color-mix(in srgb,var(--map-road) 35%,transparent);background:color-mix(in srgb,var(--map-road) 10%,transparent)}
+.lane-mode-tag.mode-rail{color:var(--map-rail);border-color:color-mix(in srgb,var(--map-rail) 35%,transparent);background:color-mix(in srgb,var(--map-rail) 10%,transparent)}
+.lane-resource-editor{display:grid;gap:5px;min-width:0}
+.lane-resource-tags{display:flex;flex-wrap:wrap;gap:4px;padding:0;margin:0;list-style:none}
+.lane-resource-tag{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:1px 6px;border-radius:4px;background:var(--elevated);border:1px solid var(--border);font-size:12px;color:var(--text);overflow-wrap:anywhere}
+.lane-resource-remove{display:inline-flex;align-items:center;justify-content:center;padding:0 2px;font-size:13px;line-height:1;color:var(--muted);border-radius:3px;cursor:pointer}
+.lane-resource-remove:hover:not(:disabled){color:var(--critical);background:var(--surface)}
+.lane-resource-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center}
+.lane-resource-input-row input{min-width:0;width:100%;font-size:12px;padding:4px 7px}
+.lane-resource-input-row .button{padding:4px 8px;font-size:12px;white-space:nowrap}
 .lane-anchors{gap:4px;margin-bottom:7px}
 .lane-anchors li{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:3px;align-items:center;font-size:13px}
 .lane-anchor-label{display:inline-flex;align-items:center;gap:6px;min-width:0}

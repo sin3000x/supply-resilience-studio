@@ -1,4 +1,4 @@
-import type { Exposure, LaneMode, Mode, ReferenceLane, ReferencePath, RouteRole } from '../types'
+import type { Exposure, LaneMode, Mode, PathResources, ReferenceLane, ReferencePath, RouteRole } from '../types'
 
 export const laneModes: Mode[] = ['sea', 'air', 'rail', 'road', 'sea-air', 'sea-land', 'local']
 export const routeRoles: RouteRole[] = ['primary', 'alternate', 'secondary_alternate']
@@ -30,6 +30,47 @@ function object(value: unknown): value is Record<string, unknown> {
 
 function identifier(value: unknown): value is string {
   return typeof value === 'string' && /^[\w:.-]+$/.test(value)
+}
+
+function normalizeResourceMap(
+  value: unknown,
+  validateKey: (key: string) => boolean,
+): Record<string, string[]> | undefined {
+  if (value === undefined) return undefined
+  if (!object(value)) throw new Error('resources')
+  const entries: [string, string[]][] = []
+  for (const [key, list] of Object.entries(value)) {
+    if (!validateKey(key) || !Array.isArray(list) || !list.every(item => typeof item === 'string')) {
+      throw new Error('resources')
+    }
+    const seen = new Set<string>()
+    const cleaned: string[] = []
+    for (const item of list) {
+      const trimmed = item.trim()
+      if (!trimmed || seen.has(trimmed)) continue
+      seen.add(trimmed)
+      cleaned.push(trimmed)
+    }
+    if (cleaned.length) entries.push([key, cleaned])
+  }
+  if (!entries.length) return undefined
+  entries.sort(([a], [b]) => a.localeCompare(b))
+  return Object.fromEntries(entries)
+}
+
+function normalizePathResources(value: unknown): PathResources | undefined {
+  if (value === undefined) return undefined
+  if (!object(value)) throw new Error('resources')
+  const customs = normalizeResourceMap(value.customs, identifier)
+  const segments = normalizeResourceMap(value.segments, key => {
+    const parts = key.split('>')
+    return parts.length === 2 && parts.every(identifier)
+  })
+  if (!customs && !segments) return undefined
+  return {
+    ...(customs ? { customs } : {}),
+    ...(segments ? { segments } : {}),
+  }
 }
 
 export function validateLaneCatalog(value: unknown, references?: {
@@ -65,7 +106,13 @@ export function validateLaneCatalog(value: unknown, references?: {
           throw new Error('path')
         }
         pathIds.add(path.id)
-        return { id: path.id, role: path.role as RouteRole, anchors: path.anchors }
+        const resources = normalizePathResources(path.resources)
+        return {
+          id: path.id,
+          role: path.role as RouteRole,
+          anchors: path.anchors,
+          ...(resources ? { resources } : {}),
+        }
       })
       modes[mode as Mode] = { confidence: data.confidence, anchor_exposure: recomputeAnchorExposure(paths), paths }
     }

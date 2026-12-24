@@ -18,6 +18,11 @@ export type Localized = Record<Language, string>
 export type Theme = 'light' | 'dark' | 'system'
 export type Stage = 1 | 2
 export type Mode = 'sea' | 'air' | 'rail' | 'road' | 'sea-land' | 'sea-air' | 'local'
+export type SegmentTransportMode = 'sea' | 'air' | 'road' | 'rail'
+export interface PathResources {
+  customs?: Record<string, string[]>
+  segments?: Record<string, string[]>
+}
 export type Exposure = 'must' | 'main' | 'shared' | 'alt_only'
 export type Channel = 'maritime' | 'policy' | 'weather' | 'market'
 export type SourceCategory = 'world' | 'regional' | 'trade' | 'shipping' | 'official' | 'weather' | 'market'
@@ -25,7 +30,7 @@ export type Coordinates = [number, number]
 
 export interface Anchor { id: string; kind: string; name: Localized; lon: number | null; lat: number | null; region: string | null; codes: Record<string, unknown> }
 export type RouteRole = 'primary' | 'alternate' | 'secondary_alternate'
-export interface ReferencePath { id: string; role: RouteRole; anchors: string[] }
+export interface ReferencePath { id: string; role: RouteRole; anchors: string[]; resources?: PathResources }
 export interface LaneMode { confidence: string; anchor_exposure: Partial<Record<string, Exposure>>; paths: ReferencePath[] }
 export interface ReferenceLane {
   id: string
@@ -228,6 +233,7 @@ export interface AppState {
   events: RiskEvent[]; feedWindow: RiskFeedWindow; feedSourceMode: RiskFeedSourceMode
   selectedEventIds: string[]; ontology: OntologyGraph | null; personas: AgentPersona[]; sources: NewsSource[]; watchlist: WatchlistKeyword[]
   simulation: SimulationResult | null; branchId: string; runProgress: number | null; personasDirty: boolean
+  scenarioBrief: string | null; scenarioBriefDirty: boolean
   simulationStatus: 'loading' | 'ready' | 'error'; simulationError: string | null
   lanes: ReferenceLane[]
   decisionView: 'routes' | 'nodes'; laneId: string; avoidedAnchors: string[]; adoptedRoutes: Record<string, AdoptedRoute>; strategies: string[]

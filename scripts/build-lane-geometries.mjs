@@ -146,7 +146,8 @@ const SEA_CHOKEPOINT_ORDER = new Set([
   'chokepoint:bab-el-mandeb',
 ]);
 
-export function buildLaneGeometries(lanes, anchorsById, graph) {
+export function buildLaneGeometries(lanes, anchorsById, graph, sites = []) {
+  const siteById = new Map(sites.map(site => [site.id, site]));
   // Build node lookup (by id, refId, refIds, legacyIds)
   const graphNodeById = new Map();
   const refToGraphNode = new Map();
@@ -379,6 +380,7 @@ export function buildLaneGeometries(lanes, anchorsById, graph) {
 
   const output = {};
   for (const lane of lanes) {
+    const destSite = siteById.get(lane.destination);
     for (const [mode, modeData] of Object.entries(lane.modes ?? {})) {
       for (const path of modeData.paths ?? []) {
         const stops = [];
@@ -408,6 +410,10 @@ export function buildLaneGeometries(lanes, anchorsById, graph) {
           if (SKIP_KINDS.has(kind)) continue;
           const stop = resolveStop(anchorId);
           if (!stop) continue;
+          if (destSite?.granularity === 'country' && destSite?.name && anchorId === destSite.anchor) {
+            stop.name_zh = destSite.name.zh || stop.name_zh;
+            stop.name_en = destSite.name.en || stop.name_en;
+          }
           if (stops.length && stops[stops.length - 1].anchorId === stop.anchorId) {
             pendingChokepoints = [];
             continue;

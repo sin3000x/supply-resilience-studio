@@ -11,6 +11,7 @@ import {
   deriveSelectedImpacts,
   riskIntelligenceService,
 } from './services/riskIntelligenceService'
+import { buildDefaultScenarioBrief } from './services/simulationContext'
 import { mirofishSimulationService } from './services/mirofishSimulationService'
 import { multimodalDataService } from './services/multimodalDataService'
 import { buildCompareModel } from './map/compare-model'
@@ -46,6 +47,8 @@ function initialState(): AppState {
     branchId: 'r3-baseline',
     runProgress: null,
     personasDirty: false,
+    scenarioBrief: null,
+    scenarioBriefDirty: false,
     simulationStatus: 'loading',
     simulationError: null,
     decisionView: 'routes',
@@ -69,8 +72,9 @@ export default function App() {
   const latest = useRef(state)
   latest.current = state
   const appliedPersonas = useRef<AgentPersona[]>([])
+  const appliedBrief = useRef<string | null>(null)
   const [catalogRetry, setCatalogRetry] = useState(0)
-  const [manualRun, setManualRun] = useState<{ personas: AgentPersona[] } | null>(null)
+  const [manualRun, setManualRun] = useState<{ personas: AgentPersona[]; scenarioBrief: string | null } | null>(null)
   const consumedRun = useRef<typeof manualRun>(null)
   const main = useRef<HTMLElement>(null)
   const t = translator(state.language)
@@ -141,12 +145,21 @@ export default function App() {
     const controller = new AbortController()
     const input =
       manualRun && manualRun !== consumedRun.current ? manualRun.personas : appliedPersonas.current
+    const activeBrief =
+      manualRun && manualRun !== consumedRun.current ? manualRun.scenarioBrief : appliedBrief.current
     const selected = new Set(state.selectedEventIds)
     const events = state.events.filter((event) => selected.has(event.id))
+    const resolvedBrief =
+      activeBrief ??
+      buildDefaultScenarioBrief(
+        events,
+        uniqueLanes(deriveSelectedImpacts(state.events, state.selectedEventIds)),
+        latest.current.language,
+      )
     patch({ runProgress: 0, simulationStatus: 'loading', simulationError: null })
     void mirofishSimulationService
       .runSimulation(
-        { events, personas: input },
+        { events, personas: input, scenarioBrief: resolvedBrief },
         {
           signal: controller.signal,
           onProgress: (runProgress) => {
@@ -158,12 +171,14 @@ export default function App() {
         if (controller.signal.aborted) return
         consumedRun.current = manualRun
         appliedPersonas.current = input
+        appliedBrief.current = activeBrief
         setState((current) => ({
           ...current,
           simulation,
           runProgress: null,
           simulationStatus: 'ready',
           personasDirty: current.personas !== input,
+          scenarioBriefDirty: current.scenarioBrief !== activeBrief,
         }))
       })
       .catch((error) => {
@@ -255,7 +270,7 @@ export default function App() {
       setCatalogRetry((count) => count + 1)
       return true
     }
-    setManualRun({ personas: state.personas })
+    setManualRun({ personas: state.personas, scenarioBrief: state.scenarioBrief })
     patch({ runProgress: 0, simulationStatus: 'loading' })
     return true
   }
@@ -263,6 +278,11 @@ export default function App() {
     patch({
       personas: state.personas.map((persona) => (persona.id === id ? { ...persona, ...changes } : persona)),
       personasDirty: true,
+    })
+  const updateScenarioBrief = (scenarioBrief: string | null) =>
+    patch({
+      scenarioBrief,
+      scenarioBriefDirty: scenarioBrief !== appliedBrief.current,
     })
   const toggleAtlas = () => {
     setAtlasVisited(true)
@@ -406,6 +426,7 @@ export default function App() {
               run={run}
               setBranch={(branchId) => patch({ branchId })}
               updatePersona={updatePersona}
+              updateScenarioBrief={updateScenarioBrief}
             />
           </div>
         )}

@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeft, ArrowUpRight } from 'lucide-react'
-import { anchors, endpointAnchor } from '../../services/scenarioCatalog'
+import { anchors, countryDestinationName, endpointAnchor } from '../../services/scenarioCatalog'
 import { modeTitle } from '../../map/mode-labels'
 import { routingModes, type CompareData, type GraphNode, type Route } from '../../map/types'
 import { laneModes, recomputeAnchorExposure } from '../../services/laneCatalogService'
-import { candidateAnchors, laneEndpoints, laneRouteNodes, routeRoleLabel } from '../../services/laneRoutes'
+import { candidateAnchors, extractPathResourceSlots, laneEndpoints, laneRouteNodes, routeRoleLabel, segmentTransportLabel } from '../../services/laneRoutes'
 import { multimodalDataService, nodeName, useMapResource, useRouteParamOverrides } from '../../services/multimodalDataService'
-import type { Language, Mode, ReferenceLane, ReferencePath, RouteRole } from '../../types'
+import type { Language, Mode, PathResources, ReferenceLane, ReferencePath, RouteRole, SegmentTransportMode } from '../../types'
 import { Badge } from '../ui'
 import { NodePicker } from './NodePicker'
 
@@ -29,6 +29,8 @@ export function useLaneComparison(from: string | undefined, to: string | undefin
 type LaneComparison = ReturnType<typeof useLaneComparison>
 
 function anchorName(id: string, ids: LaneNodes, language: Language) {
+  const countryName = countryDestinationName(id, language) ?? countryDestinationName(ids.reference(id), language)
+  if (countryName) return countryName
   if (Object.hasOwn(anchors, id)) return anchors[id].name[language]
   const node = ids.point(id)
   return node ? nodeName(node, language) : id
@@ -149,6 +151,120 @@ function ComparisonStatus({ comparison, language }: { comparison: LaneComparison
 
 function BackButton({ language, onClick }: { language: Language; onClick: () => void }) {
   return <button type="button" className="text-button lane-back" onClick={onClick}><ArrowLeft size={15}/>{language === 'zh' ? '返回线路列表' : 'Back to lane list'}</button>
+}
+
+function updateResourceMap(
+  current: Record<string, string[]> | undefined,
+  key: string,
+  next: string[],
+): Record<string, string[]> | undefined {
+  const cleaned = [...new Set(next.map(item => item.trim()).filter(Boolean))]
+  const updated = { ...current }
+  if (cleaned.length) updated[key] = cleaned
+  else delete updated[key]
+  return Object.keys(updated).length ? updated : undefined
+}
+
+function updatePathResources(
+  path: ReferencePath,
+  section: keyof PathResources,
+  key: string,
+  next: string[],
+): ReferencePath {
+  const current = path.resources
+  const nextSection = updateResourceMap(current?.[section], key, next)
+  const customs = section === 'customs' ? nextSection : current?.customs
+  const segments = section === 'segments' ? nextSection : current?.segments
+  if (!customs && !segments) {
+    const rest = { ...path }
+    delete rest.resources
+    return rest
+  }
+  return {
+    ...path,
+    resources: {
+      ...(customs ? { customs } : {}),
+      ...(segments ? { segments } : {}),
+    },
+  }
+}
+
+function segmentPlaceholder(mode: SegmentTransportMode, language: Language) {
+  if (language === 'zh') {
+    if (mode === 'sea') return '输入船司/海运代理，回车添加（可多家）'
+    if (mode === 'air') return '输入航司/空运代理，回车添加（可多家）'
+    if (mode === 'rail') return '输入班列/铁运代理，回车添加（可多家）'
+    return '输入卡运车队/陆运代理，回车添加（可多家）'
+  }
+  if (mode === 'sea') return 'Add shipping line or forwarder'
+  if (mode === 'air') return 'Add airline or air forwarder'
+  if (mode === 'rail') return 'Add rail operator or forwarder'
+  return 'Add trucking fleet or carrier'
+}
+
+function ResourceTagEditor({
+  values,
+  placeholder,
+  inputLabel,
+  language,
+  disabled,
+  onChange,
+}: {
+  values: string[]
+  placeholder: string
+  inputLabel: string
+  language: Language
+  disabled: boolean
+  onChange: (next: string[]) => void
+}) {
+  const zh = language === 'zh'
+  const [draft, setDraft] = useState('')
+  const commit = () => {
+    const additions = draft
+      .split(/[,，、;；]+/)
+      .map(item => item.trim())
+      .filter(Boolean)
+    if (!additions.length) {
+      setDraft('')
+      return
+    }
+    const merged = [...new Set([...values, ...additions])]
+    onChange(merged)
+    setDraft('')
+  }
+  return <div className="lane-resource-editor">
+    {values.length > 0 && <ul className="lane-resource-tags">
+      {values.map(item => <li key={item} className="lane-resource-tag">
+        <span>{item}</span>
+        <button
+          type="button"
+          className="lane-resource-remove"
+          disabled={disabled}
+          aria-label={zh ? `移除 ${item}` : `Remove ${item}`}
+          onClick={() => onChange(values.filter(entry => entry !== item))}
+        >×</button>
+      </li>)}
+    </ul>}
+    <div className="lane-resource-input-row">
+      <input
+        type="text"
+        value={draft}
+        disabled={disabled}
+        aria-label={inputLabel}
+        placeholder={placeholder}
+        onChange={event => setDraft(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commit()
+          }
+        }}
+      />
+      <button type="button" className="button mini" disabled={disabled || !draft.trim()} onClick={commit}>
+        {zh ? '添加' : 'Add'}
+      </button>
+    </div>
+  </div>
 }
 
 export function NewLaneForm({ language, catalog, nodes, ids, avoided, disabled, onAdd, onExisting, close }: {
@@ -296,19 +412,29 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
             {data.paths.map(path => {
               const update = (updated: ReferencePath) => setPaths(mode, data.paths.map(item => item.id === path.id ? updated : item))
               const nextRole: RouteRole = path.role === 'primary' ? 'alternate' : path.role === 'alternate' ? 'secondary_alternate' : 'primary'
-              const isSelected = selectedRouteId === `catalog:${lane.id}:${mode}:${path.id}`
+              const routeId = `catalog:${lane.id}:${mode}:${path.id}`
+              const isSelected = selectedRouteId === routeId
               const lastPath = data.paths.length === 1
               const summary = pathSummary(path, lane, ids, language)
-              return <article key={path.id} className={`lane-path${isSelected ? ' selected' : ''}`}>
+              const slots = extractPathResourceSlots(path, lane, mode, ids)
+              const filledCustoms = slots.gateways.filter(gw => (path.resources?.customs?.[gw.anchorId]?.length ?? 0) > 0).length
+              const filledSegments = slots.segments.filter(seg => (path.resources?.segments?.[seg.key]?.length ?? 0) > 0).length
+              const totalSlots = slots.gateways.length + slots.segments.length
+              const filledTotal = filledCustoms + filledSegments
+              return <article key={path.id} data-route-id={routeId} className={`lane-path${isSelected ? ' selected' : ''}`}>
                 <button type="button" className="lane-path-focus" aria-pressed={isSelected} onClick={() => highlight(mode, path)}>
                   <span className="lane-card-heading">
                     <Badge tone={path.role === 'primary' ? 'guarded' : undefined}>{routeRoleLabel(path.role, language)}</Badge>
                     <span className="muted">{modeTitle(mode, language)}</span>
+                    {isSelected && <Badge tone="good">{zh ? '当前选中' : 'Selected'}</Badge>}
                   </span>
                   <strong className="lane-chain">{summary.chain}</strong>
                   {summary.chokepoints.length > 0 && <small className="muted lane-meta">{zh ? '途经咽喉' : 'Chokepoints'} · {summary.chokepoints.join(' · ')}</small>}
                   {summary.seas.length > 0 && <small className="muted lane-meta">{zh ? '途经海域' : 'Sea areas'} · {summary.seas.join(' · ')}</small>}
                   {summary.airspaces.length > 0 && <small className="muted lane-meta">{zh ? '途经空域' : 'Airspaces'} · {summary.airspaces.join(' · ')}</small>}
+                  {filledTotal > 0 && <small className="muted lane-meta">{zh
+                    ? `资源配置 · 清关 ${filledCustoms}/${slots.gateways.length} · 运力 ${filledSegments}/${slots.segments.length}`
+                    : `Resources · Customs ${filledCustoms}/${slots.gateways.length} · Transport ${filledSegments}/${slots.segments.length}`}</small>}
                 </button>
                 <div className="chip-row">
                   <button type="button" className="button" onClick={() => update({ ...path, role: nextRole })}>
@@ -318,6 +444,62 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
                     onClick={() => setPaths(mode, data.paths.filter(item => item.id !== path.id))}>{zh ? '删除路径' : 'Delete path'}</button>
                 </div>
                 {lastPath && <small className="muted">{zh ? '此运输方式至少保留一条路径。' : 'Keep at least one path for this mode.'}</small>}
+                <details className="lane-advanced lane-resources">
+                  <summary>
+                    <span>{zh ? '口岸清关与分段运力资源' : 'Customs & segment transport resources'}</span>
+                    <small className="muted">{filledTotal > 0
+                      ? (zh ? `已填 ${filledTotal}/${totalSlots}` : `${filledTotal}/${totalSlots} filled`)
+                      : (zh ? '选填' : 'Optional')}</small>
+                  </summary>
+                  <div className="lane-resource-group">
+                    <h5>{zh ? '口岸清关资源' : 'Port / gateway customs clearance'}</h5>
+                    {slots.gateways.length === 0 ? (
+                      <p className="muted lane-meta">{zh ? '当前路径暂无可配置的口岸节点。' : 'No gateway stops on this path.'}</p>
+                    ) : slots.gateways.map(gw => {
+                      const name = anchorName(gw.anchorId, ids, language)
+                      const values = path.resources?.customs?.[gw.anchorId] ?? []
+                      return <div key={gw.anchorId} className="lane-resource-item">
+                        <div className="lane-resource-item-head">
+                          <span className="lane-resource-name" title={gw.anchorId}>{name}</span>
+                          <small className="lane-anchor-kind">{anchorKindLabel(gw.kind, language)}</small>
+                        </div>
+                        <ResourceTagEditor
+                          values={values}
+                          language={language}
+                          disabled={disabled}
+                          inputLabel={zh ? `${name} 清关资源` : `${name} customs brokers`}
+                          placeholder={zh ? '输入清关行/代理名称，回车添加（可多家）' : 'Add customs broker or agent'}
+                          onChange={next => update(updatePathResources(path, 'customs', gw.anchorId, next))}
+                        />
+                      </div>
+                    })}
+                  </div>
+                  <div className="lane-resource-group">
+                    <h5>{zh ? '分段运力资源' : 'Segment transport capacity'}</h5>
+                    {slots.segments.length === 0 ? (
+                      <p className="muted lane-meta">{zh ? '当前路径暂无分段。' : 'No segments on this path.'}</p>
+                    ) : slots.segments.map(seg => {
+                      const fromName = anchorName(seg.fromId, ids, language)
+                      const toName = anchorName(seg.toId, ids, language)
+                      const modeText = segmentTransportLabel(seg.mode, language)
+                      const values = path.resources?.segments?.[seg.key] ?? []
+                      return <div key={seg.key} className="lane-resource-item">
+                        <div className="lane-resource-item-head">
+                          <span className="lane-resource-name" title={seg.key}>{fromName} → {toName}</span>
+                          <small className={`lane-mode-tag mode-${seg.mode}`}>{modeText}</small>
+                        </div>
+                        <ResourceTagEditor
+                          values={values}
+                          language={language}
+                          disabled={disabled}
+                          inputLabel={zh ? `${fromName} 到 ${toName} ${modeText}资源` : `${fromName} to ${toName} ${modeText} providers`}
+                          placeholder={segmentPlaceholder(seg.mode, language)}
+                          onChange={next => update(updatePathResources(path, 'segments', seg.key, next))}
+                        />
+                      </div>
+                    })}
+                  </div>
+                </details>
                 <details className="lane-advanced">
                   <summary>{zh ? '自定义途经锚点（高级）' : 'Customize intermediate anchors (advanced)'}</summary>
                   <ol className="lane-anchors">{path.anchors.map((id, index) => {

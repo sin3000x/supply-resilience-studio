@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
-  ArrowRight, Bot, Box, Clock, FileText, FlaskConical, Heart, MapPin,
-  MessageSquare, Network, Play, Printer, RefreshCw, Repeat2, Route, Send, Settings2,
+  ArrowRight, Bot, Box, Check, Clock, FileText, FlaskConical, Heart, MapPin,
+  MessageSquare, Network, Pencil, Play, Printer, RefreshCw, Repeat2, RotateCcw, Route, Send, Settings2,
   TrendingUp, Wrench, X,
 } from 'lucide-react'
 import { laneLabel, uniqueLanes } from '../../services/scenarioCatalog'
@@ -9,7 +9,7 @@ import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
 import { mirofishSimulationService } from '../../services/mirofishSimulationService'
 import { runLiveRouteCompareTool } from '../../services/agentToolsService'
 import {
-  activeBranch, entityTypeLabels, formatDelay, inventoryLabels,
+  activeBranch, buildDefaultScenarioBrief, entityTypeLabels, formatDelay, inventoryLabels,
   likelihoodLabels, pressureLabels, simulationTracks, stanceLabels,
 } from '../../services/simulationContext'
 import { pair as p, translator } from '../../i18n'
@@ -57,9 +57,9 @@ type PersonaEdit = Partial<Pick<AgentPersona, 'stance' | 'enabled'>>
 
 type PlaygroundOpts = { view?: 'routes' | 'nodes'; laneId?: string; strategies?: string[]; avoid?: string[] }
 
-export function NetworkImpactView({ state, isManualRun = false, go, openPlayground, toggleEvent, run, setBranch, updatePersona }: {
+export function NetworkImpactView({ state, isManualRun = false, go, openPlayground, toggleEvent, run, setBranch, updatePersona, updateScenarioBrief }: {
   state: AppState; isManualRun?: boolean; go: (stage: Stage) => void; openPlayground: (opts?: PlaygroundOpts) => void; toggleEvent: (id: string) => void; run: () => void;
-  setBranch: (id: string) => void; updatePersona: (id: string, patch: PersonaEdit) => void
+  setBranch: (id: string) => void; updatePersona: (id: string, patch: PersonaEdit) => void; updateScenarioBrief: (brief: string | null) => void
 }) {
   const t = translator(state.language)
   const lang = state.language
@@ -70,6 +70,9 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
   const [focusedPersona, setFocusedPersona] = useState<string | null>(null)
   const [focusEntityId, setFocusEntityId] = useState<string | null>(null)
   const [personaFilter, setPersonaFilter] = useState<EntityType | ''>('')
+  const [briefExpanded, setBriefExpanded] = useState(false)
+  const [editingBrief, setEditingBrief] = useState(false)
+  const [briefDraft, setBriefDraft] = useState('')
 
   // OASIS 社交模拟画布筛选与采访状态
   const [roundFilter, setRoundFilter] = useState<number | 'all'>('all')
@@ -91,7 +94,29 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
   const eventStrip = state.events.filter(event => state.selectedEventIds.includes(event.id))
   const impacts = deriveSelectedImpacts(state.events, state.selectedEventIds)
   const laneIds = uniqueLanes(impacts)
+  const defaultBrief = buildDefaultScenarioBrief(eventStrip, laneIds, lang)
+  const effectiveBrief = state.scenarioBrief ?? defaultBrief
+  const isCustomBrief = state.scenarioBrief !== null
   const atRisk = branch?.warehouses.filter(item => item.level !== 'healthy') ?? []
+
+  const startEditBrief = () => {
+    setBriefDraft(effectiveBrief)
+    setEditingBrief(true)
+  }
+  const cancelEditBrief = () => {
+    setEditingBrief(false)
+  }
+  const saveEditBrief = () => {
+    const trimmed = briefDraft.trim()
+    if (!trimmed) return
+    updateScenarioBrief(trimmed === defaultBrief.trim() ? null : trimmed)
+    setEditingBrief(false)
+    setBriefExpanded(true)
+  }
+  const resetBriefDraft = () => {
+    if (editingBrief) setBriefDraft(defaultBrief)
+    else updateScenarioBrief(null)
+  }
 
   const reportMetrics = branch && <div className="report-metrics">
     <Metric label={t('laneImpact')} value={laneIds.length} icon={<Route size={15} />} tone="plain" />
@@ -216,6 +241,68 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
         </Badge>}
         <button className="button primary" disabled={busy} onClick={startOasisSimulation}><Play size={14} />{t('run')}</button>
       </div>
+      <div className="scenario-brief-section">
+        <div className="scenario-brief-head">
+          <div className="scenario-brief-title">
+            <strong><FileText size={15} />{p('推演情景说明', 'Scenario brief')[lang]}</strong>
+            <Badge tone={isCustomBrief ? 'guarded' : 'plain'}>
+              {isCustomBrief ? p('已自定义', 'Custom')[lang] : p('自动生成', 'Auto')[lang]}
+            </Badge>
+            <small className="muted">
+              {p('核心问题 · 背景 · 本次事件 · 影响范围 · 讨论要点 · 边界', 'Core question · Background · Events · Scope · Discussion · Boundaries')[lang]}
+            </small>
+          </div>
+          <div className="chip-row">
+            {!editingBrief ? (
+              <>
+                <button type="button" className="text-button" onClick={() => setBriefExpanded(open => !open)}>
+                  {briefExpanded ? p('收起', 'Collapse')[lang] : p('展开全文', 'Expand')[lang]}
+                </button>
+                <button type="button" className="button mini" onClick={startEditBrief}>
+                  <Pencil size={13} />{p('编辑', 'Edit')[lang]}
+                </button>
+              </>
+            ) : (
+              <>
+                {(briefDraft.trim() !== defaultBrief.trim() || isCustomBrief) && (
+                  <button type="button" className="text-button" onClick={resetBriefDraft}>
+                    <RotateCcw size={13} />{p('恢复默认', 'Reset')[lang]}
+                  </button>
+                )}
+                <button type="button" className="button mini" onClick={cancelEditBrief}>
+                  {p('取消', 'Cancel')[lang]}
+                </button>
+                <button type="button" className="button primary mini" disabled={!briefDraft.trim()} onClick={saveEditBrief}>
+                  <Check size={13} />{p('保存', 'Save')[lang]}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        {!editingBrief ? (
+          <div className={`scenario-brief-text ${briefExpanded ? 'expanded' : 'collapsed'}`}>
+            <ScenarioBriefContent text={effectiveBrief} />
+          </div>
+        ) : (
+          <textarea
+            className="scenario-brief-editor"
+            rows={12}
+            value={briefDraft}
+            aria-label={p('推演情景说明', 'Scenario brief')[lang]}
+            placeholder={p('描述本次推演的核心问题、背景、事件、影响范围、讨论要点与边界…', 'Describe the core question, background, events, impact scope, discussion points, and boundaries…')[lang]}
+            onChange={event => setBriefDraft(event.target.value)}
+            onKeyDown={event => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                event.preventDefault()
+                saveEditBrief()
+              } else if (event.key === 'Escape') {
+                event.preventDefault()
+                cancelEditBrief()
+              }
+            }}
+          />
+        )}
+      </div>
       {state.runProgress !== null && <progress aria-label={t('running')} max={3} value={state.runProgress} />}
     </div>
 
@@ -226,7 +313,13 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
           { id: 'personas', label: <><Bot size={15} />2. {t('personas')} ({enabledCount})</> },
           { id: 'sim', label: <><MessageSquare size={15} />3. {t('simulation')}</> },
         ]} />
-        {state.personasDirty && <div className="banner warning"><Settings2 size={15} />{t('personasDirty')}</div>}
+        {(state.personasDirty || state.scenarioBriefDirty) && <div className="banner warning"><Settings2 size={15} />{
+          state.personasDirty && state.scenarioBriefDirty
+            ? p('人设与推演情景说明已变更，点击开始推演生效。', 'Personas and scenario brief changed. Run simulation to apply edits.')[lang]
+            : state.scenarioBriefDirty
+              ? p('推演情景说明已变更，点击开始推演生效。', 'Scenario brief changed. Run simulation to apply edits.')[lang]
+              : t('personasDirty')
+        }</div>}
         {state.simulationError && <div className="banner warning" role="alert" title={state.simulationError}>{labels.failed[lang]}</div>}
 
         {state.ontology && <div hidden={view !== 'graph'}>
@@ -471,7 +564,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
     {openReport && branch && <Modal title={t('impactReport')} close={() => setOpenReport(false)} t={t}>
       <div className="printable"><div className="chip-row"><Badge tone={tones[branch.track]}>{reportCaption}</Badge>
         {eventStrip.map(event => <Badge key={event.id}>{event.title[lang]}</Badge>)}
-      </div>{reportMetrics}{reportSummary}<h3>{labels.water[lang]}</h3>{reportWarehouses}<h3>{t('laneImpact')}</h3>{reportLanes}</div>
+      </div><h3>{p('推演情景说明', 'Scenario brief')[lang]}</h3><div className="scenario-brief-print"><ScenarioBriefContent text={effectiveBrief} /></div>{reportMetrics}{reportSummary}<h3>{labels.water[lang]}</h3>{reportWarehouses}<h3>{t('laneImpact')}</h3>{reportLanes}</div>
       <button className="button print-action" onClick={() => window.print()}><Printer size={15} />{t('print')}</button>
     </Modal>}
   </div>
@@ -579,6 +672,31 @@ function AgentToolCallCard({ toolCall, lang, verifying, onVerify, onOpenPlaygrou
           {p('在沙盒中打开', 'Open in Playground')[lang]}
         </button>
       </div>
+    </div>
+  )
+}
+
+function ScenarioBriefContent({ text }: { text: string }) {
+  const lines = text.split('\n')
+  return (
+    <div className="scenario-brief-doc">
+      {lines.map((raw, idx) => {
+        const line = raw.trim()
+        if (!line) return null
+        if (/^[一二三四五六七八九十]+、/.test(line) || /^[IVX]+\.\s+/.test(line)) {
+          return <div key={idx} className="scenario-brief-heading">{line}</div>
+        }
+        const itemMatch = line.match(/^(\d+[.、])\s*(.*)$/)
+        if (itemMatch) {
+          return (
+            <div key={idx} className="scenario-brief-item">
+              <span className="scenario-brief-num">{itemMatch[1]}</span>
+              <span>{itemMatch[2]}</span>
+            </div>
+          )
+        }
+        return <p key={idx} className="scenario-brief-para">{line}</p>
+      })}
     </div>
   )
 }

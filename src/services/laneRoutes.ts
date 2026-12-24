@@ -2,7 +2,7 @@ import { anchors, endpointAnchor } from './scenarioCatalog'
 import { routeSignature } from '../map/compare-model'
 import type { MapRoute } from '../map/canvas-renderer'
 import { routingModes, type GraphNode, type Route } from '../map/types'
-import type { Anchor, Coordinates, Language, Mode, ReferenceLane, RouteRole } from '../types'
+import type { Anchor, Coordinates, Language, Mode, ReferenceLane, ReferencePath, RouteRole, SegmentTransportMode } from '../types'
 import { multimodalDataService, nodeIdMap, type PrecomputedLaneRoute } from './multimodalDataService'
 
 export function anchorGraphNode(anchor: Anchor | undefined): GraphNode | undefined {
@@ -102,6 +102,90 @@ export function routeRoleLabel(role: RouteRole, language: Language) {
     return role === 'primary' ? '主路线' : role === 'alternate' ? '主备选' : '次备选'
   }
   return role === 'primary' ? 'Primary' : role === 'alternate' ? 'Primary Alt' : 'Secondary Alt'
+}
+
+const GATEWAY_KINDS = new Set([
+  'port',
+  'airport',
+  'hub_airport',
+  'terminal',
+  'rail-terminal',
+  'border',
+  'rail_border',
+  'ferry_port',
+])
+const SKIP_RESOURCE_KINDS = new Set(['country', 'chokepoint', 'sea', 'sea_area', 'airspace'])
+const LAND_BRIDGE_PAIRS = new Set([
+  'port:AEFJR>port:AEJEA',
+  'port:AEKLF>port:AEJEA',
+  'port:AEJEA>port:AEFJR',
+  'port:AEJEA>port:AEKLF',
+])
+const SEA_STOP_KINDS = new Set(['port', 'terminal', 'ferry_port'])
+const AIR_STOP_KINDS = new Set(['airport', 'hub_airport'])
+
+export function segmentTransportLabel(mode: SegmentTransportMode, language: Language) {
+  if (language === 'zh') {
+    return mode === 'sea' ? '海运' : mode === 'air' ? '空运' : mode === 'rail' ? '铁运' : '卡运'
+  }
+  return mode === 'sea' ? 'Sea' : mode === 'air' ? 'Air' : mode === 'rail' ? 'Rail' : 'Truck'
+}
+
+export function extractPathResourceSlots(
+  path: ReferencePath,
+  lane: ReferenceLane,
+  mode: Mode,
+  nodes: LaneNodes,
+): {
+  gateways: { anchorId: string; kind: string }[]
+  segments: { key: string; fromId: string; toId: string; mode: SegmentTransportMode }[]
+} {
+  const resolveKind = (id: string) =>
+    (Object.hasOwn(anchors, id) ? anchors[id].kind : undefined)
+    ?? nodes.point(id)?.type
+    ?? (id.includes(':') ? id.split(':')[0] : '')
+
+  const rawSequence = [endpointAnchor(lane.origin), ...path.anchors, endpointAnchor(lane.destination)]
+  const stops: { id: string; kind: string }[] = []
+  for (const id of rawSequence) {
+    const kind = resolveKind(id)
+    if (SKIP_RESOURCE_KINDS.has(kind)) continue
+    const routerId = nodes.router(id)
+    if (stops.length && nodes.router(stops[stops.length - 1].id) === routerId) continue
+    stops.push({ id, kind })
+  }
+
+  const seenGateways = new Set<string>()
+  const gateways: { anchorId: string; kind: string }[] = []
+  for (const stop of stops) {
+    if (!GATEWAY_KINDS.has(stop.kind)) continue
+    const routerId = nodes.router(stop.id)
+    if (seenGateways.has(routerId)) continue
+    seenGateways.add(routerId)
+    gateways.push({ anchorId: stop.id, kind: stop.kind })
+  }
+
+  const segments: { key: string; fromId: string; toId: string; mode: SegmentTransportMode }[] = []
+  for (let i = 1; i < stops.length; i++) {
+    const from = stops[i - 1]
+    const to = stops[i]
+    const key = `${from.id}>${to.id}`
+    let segmentMode: SegmentTransportMode
+    if (SEA_STOP_KINDS.has(from.kind) && SEA_STOP_KINDS.has(to.kind) && !LAND_BRIDGE_PAIRS.has(key)) {
+      segmentMode = 'sea'
+    } else if (AIR_STOP_KINDS.has(from.kind) && AIR_STOP_KINDS.has(to.kind)) {
+      segmentMode = 'air'
+    } else if (from.kind === 'rail-terminal' || (mode === 'rail' && (to.kind === 'port' || to.kind === 'rail-terminal'))) {
+      segmentMode = 'rail'
+    } else if (stops.length === 2 && (mode === 'sea' || mode === 'air' || mode === 'rail')) {
+      segmentMode = mode
+    } else {
+      segmentMode = 'road'
+    }
+    segments.push({ key, fromId: from.id, toId: to.id, mode: segmentMode })
+  }
+
+  return { gateways, segments }
 }
 
 export function representativePrimary(lane: ReferenceLane, candidates: Route[], matched: MapRoute[], modeFilter: Mode | 'all' = 'all'): (MapRoute & Route) | undefined {

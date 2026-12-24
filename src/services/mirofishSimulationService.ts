@@ -19,6 +19,7 @@ import { networkExposure, nodeLanes } from './simulationContext'
 export interface SimulationRequest {
   events: RiskEvent[]
   personas: AgentPersona[]
+  scenarioBrief?: string
 }
 
 export interface SimulationRunOptions {

@@ -104,40 +104,40 @@
     "role": "destination",
     "anchor": "city:SARUH",
     "name": {
-      "zh": "利雅得",
-      "en": "Riyadh"
+      "zh": "沙特阿拉伯",
+      "en": "Saudi Arabia"
     },
-    "granularity": "city"
+    "granularity": "country"
   },
   {
     "id": "destination:EGCAI",
     "role": "destination",
     "anchor": "city:EGCAI",
     "name": {
-      "zh": "开罗",
-      "en": "Cairo"
+      "zh": "埃及",
+      "en": "Egypt"
     },
-    "granularity": "city"
+    "granularity": "country"
   },
   {
     "id": "destination:KWKWI",
     "role": "destination",
     "anchor": "city:KWKWI",
     "name": {
-      "zh": "科威特城",
-      "en": "Kuwait City"
+      "zh": "科威特",
+      "en": "Kuwait"
     },
-    "granularity": "city"
+    "granularity": "country"
   },
   {
     "id": "destination:QADOH",
     "role": "destination",
     "anchor": "city:QADOH",
     "name": {
-      "zh": "多哈",
-      "en": "Doha"
+      "zh": "卡塔尔",
+      "en": "Qatar"
     },
-    "granularity": "city"
+    "granularity": "country"
   },
   {
     "id": "destination:MXMEX",
@@ -294,10 +294,10 @@
     "role": "destination",
     "anchor": "city:OMMCT",
     "name": {
-      "zh": "马斯喀特",
-      "en": "Muscat"
+      "zh": "阿曼",
+      "en": "Oman"
     },
-    "granularity": "city"
+    "granularity": "country"
   },
   {
     "id": "destination:ETADD",
@@ -324,10 +324,10 @@
     "role": "destination",
     "anchor": "city:BHAMH",
     "name": {
-      "zh": "麦纳麦",
-      "en": "Manama"
+      "zh": "巴林",
+      "en": "Bahrain"
     },
-    "granularity": "city"
+    "granularity": "country"
   },
   {
     "id": "origin:CNDGG",

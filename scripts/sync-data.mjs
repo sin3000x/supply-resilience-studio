@@ -149,7 +149,7 @@ writeAtomic(bundleFile, JSON.stringify({
   meta: { source: 'studio-local-data', totalAnchors: anchors.length, totalLanes: lanes.length, verifiedLanes: lanes.filter(lane => lane.basis === 'verified').length },
   anchors: Object.fromEntries(anchors.map(({ id, kind, name, lon, lat, region, codes }) => [id, { id, kind, name: localized(name, id), lon: lon ?? null, lat: lat ?? null, region: region ?? null, codes: codes ?? {} }])),
   lanes,
-  sites: sites.map(({ id, anchor }) => ({ id, anchor })),
+  sites: sites.map(({ id, anchor, name, granularity }) => ({ id, anchor, name: localized(name, id), granularity })),
   regions: regions.map(({ id, name }) => ({ id, name: localized(name, id) })),
 }));
 
@@ -234,7 +234,7 @@ writeAsset('graph/links-land.json', land);
 writeAsset('graph/links-road.json', graph.roadnet.edges.map(({ coords, u, v, distanceKm }) => ({ mode: 'road', coords, vertexFrom: u, vertexTo: v, distanceKm })));
 writeAsset('graph/links-fir.json', graph.firs);
 
-const laneGeometries = buildLaneGeometries(lanes, anchorsById, graph);
+const laneGeometries = buildLaneGeometries(lanes, anchorsById, graph, sites);
 writeAsset('lane-geometries.json', laneGeometries);
 console.log(`Precomputed geometries for ${Object.keys(laneGeometries).length} lane paths.`);
 

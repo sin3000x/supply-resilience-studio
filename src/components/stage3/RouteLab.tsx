@@ -12,7 +12,7 @@ import {
   Shield,
   X,
 } from 'lucide-react'
-import { anchors, laneLabel, topLanes, uniqueLanes } from '../../services/scenarioCatalog'
+import { anchors, countryDestinationName, laneLabel, topLanes, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
 import {
   multimodalDataService,
@@ -139,7 +139,9 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
   const routeMarkers: MapOverlay[] = (selected?.waypoints ?? []).map((waypoint) => ({
     id: waypoint.id,
     point: [waypoint.lon, waypoint.lat],
-    label: nodeName(byId.get(waypoint.id) ?? waypoint, language),
+    label:
+      (waypoint.role === 'destination' ? countryDestinationName(ids.reference(waypoint.id), language) : undefined)
+      ?? nodeName(byId.get(waypoint.id) ?? waypoint, language),
     node: { ...byId.get(waypoint.id), ...waypoint },
     kind: waypoint.type === 'chokepoint' ? 'choke' : 'waypoint',
     tone: blockedSet.has(waypoint.id) ? 'critical' : waypoint.type === 'chokepoint' ? 'high' : 'guarded',
