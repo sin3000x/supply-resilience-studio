@@ -372,6 +372,90 @@ describe('mirofishAdapter', () => {
     expect(personas.map(p => p.id)).toEqual(['CWH_SZ_1', 'MKT_UAE_1', 'BKP_SEA_1'])
   })
 
+  it('wraps large skewed node counts (69 nodes: 1,1,6,1,2,21,4,18,11,3,1) without overlapping positions', () => {
+    const specs: Array<{ type: MirofishGraphFile['graph']['nodes'][number]['type']; count: number }> = [
+      { type: '供应中心', count: 1 },
+      { type: '口岸', count: 1 },
+      { type: '交付中心', count: 6 },
+      { type: '仓库', count: 1 },
+      { type: '集拼仓', count: 2 },
+      { type: '市场', count: 21 },
+      { type: '产品', count: 4 },
+      { type: '物流服务', count: 18 },
+      { type: '备选服务商', count: 11 },
+      { type: '海峡运河', count: 3 },
+      { type: '空域', count: 1 },
+    ]
+    const nodes = specs.flatMap(({ type, count }) =>
+      Array.from({ length: count }, (_, idx) => ({
+        id: `${type}_${idx + 1}`,
+        type,
+        summary: `${type} ${idx + 1}`,
+        props: { name: `${type}-${idx + 1}`, country: '阿联酋', ...(type === '口岸' ? { port_role: 'origin' } : {}) },
+      })),
+    )
+    const graph = {
+      meta: {
+        name: 'large-69-test',
+        version: '2.2.0',
+        source: 'intranet',
+        llm_allowed: false,
+        disclaimer: '',
+        units: { quantity: '箱', time: '周', price: 'EUR/箱' },
+        value_provenance: 'test',
+        assumptions: 'test',
+        decisions: [],
+        external_risk_note: '',
+        agent_policy: '',
+        edit_notes: [],
+        sidecars: { route_playbook: '', scenarios: '', profiles: '', evidence: '', activation_sequence: '' },
+        changes: '',
+        fictional_evidence: true,
+        fictional_evidence_note: '',
+      },
+      graph: { nodes, edges: [] },
+      ontology: { node_types: [], edge_types: [] },
+      episodes: [],
+    } as unknown as MirofishGraphFile
+    const evidence: MirofishEvidenceFile = { fictional: true, disclaimer: '', items: [] }
+    const snapshot: MirofishSnapshotFile = {
+      snapshot_id: 'snap_69',
+      graph_fingerprint: 'cd'.repeat(32),
+      created_at: '2026-12-24T00:00:00Z',
+      strategy: 'cache_first',
+      prompt_version: 'profile_prompt_v9',
+      profiles: [],
+      composition: { reused: 0, generated: 0, degraded: 0 },
+      simulation_id: 'sim_69',
+      parent_snapshot_id: null,
+      operation: 'runtime-compilation',
+      requirement_hash: 'ee'.repeat(32),
+    }
+
+    const { ontology } = adaptMirofishDataset({ evidence, graph, snapshot }, { anchors, lanes, sites })
+    expect(ontology.nodes).toHaveLength(69)
+
+    for (const node of ontology.nodes) {
+      expect(Number.isFinite(node.position?.[0])).toBe(true)
+      expect(Number.isFinite(node.position?.[1])).toBe(true)
+    }
+
+    let minDist = Infinity
+    for (let i = 0; i < ontology.nodes.length; i++) {
+      for (let j = i + 1; j < ontology.nodes.length; j++) {
+        const a = ontology.nodes[i].position!
+        const b = ontology.nodes[j].position!
+        minDist = Math.min(minDist, Math.hypot(a[0] - b[0], a[1] - b[1]))
+      }
+    }
+    expect(minDist).toBeGreaterThanOrEqual(80)
+
+    const marketXs = new Set(
+      ontology.nodes.filter(n => n.type === 'market').map(n => n.position![0]),
+    )
+    expect(marketXs.size).toBeGreaterThan(1)
+  })
+
   it('does not fail concurrent StrictMode callers when an earlier caller aborts its AbortController', async () => {
     const provider = new DemoMirofishProvider()
     const controller1 = new AbortController()

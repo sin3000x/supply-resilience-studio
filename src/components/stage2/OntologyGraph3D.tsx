@@ -136,6 +136,11 @@ function isDarkTheme() {
 }
 
 function computeLayouts(graph: OntologyGraph, agentNodeIds: Set<string>) {
+  const nodeCount = Math.max(1, graph.nodes.length)
+  const scaleFactor = nodeCount <= 32 ? 1 : Math.min(1.9, Math.sqrt(nodeCount / 29))
+  const sphereScale = nodeCount <= 32 ? 1 : Math.min(1.5, Math.sqrt(nodeCount / 29))
+  const densityScale = nodeCount <= 32 ? 1 : Math.max(0.56, Math.sqrt(32 / nodeCount))
+
   const raw = graph.nodes.map((node, index) => {
     const pos = node.position ?? [110 + (index % 7) * 202, 56 + Math.floor(index / 7) * 102]
     return { node, x: pos[0], y: pos[1] }
@@ -147,33 +152,97 @@ function computeLayouts(graph: OntologyGraph, agentNodeIds: Set<string>) {
   const spanX = Math.max(1, maxX - minX)
   const spanY = Math.max(1, maxY - minY)
 
+  const boardW = 48 * scaleFactor
+  const boardD = 28 * scaleFactor
+
   const layered = new Map<string, THREE.Vector3>()
   const sphere = new Map<string, THREE.Vector3>()
+  const layeredEntries: { vec: THREE.Vector3; u: number; ly: number; node: OntologyNode }[] = []
 
   raw.forEach(({ node, x, y }, idx) => {
     const u = (x - minX) / spanX
     const v = (y - minY) / spanY
-    const lx = (u - 0.5) * 48
-    const lz = (v - 0.5) * 28
-    const ly = LAYER_Y[node.type]
-    layered.set(node.id, new THREE.Vector3(lx, ly, lz))
+    const lx = (u - 0.5) * boardW
+    const lz = (v - 0.5) * boardD
+    const ly = LAYER_Y[node.type] ?? 0
+    const vec = new THREE.Vector3(lx, ly, lz)
+    layered.set(node.id, vec)
+    layeredEntries.push({ vec, u, ly, node })
 
-    const isRiskLayer = node.type === 'chokepoint' || node.type === 'airspace'
-    const theta = (u - 0.5) * Math.PI * 1.72 + ((idx % 3) - 1) * 0.1
-    const phi = (0.5 - v) * Math.PI * 0.62 + (isRiskLayer ? 0.1 : 0)
-    const radius = isRiskLayer || agentNodeIds.has(node.id) ? 14.8 : 13.6
-    const cosPhi = Math.cos(phi)
-    sphere.set(
-      node.id,
-      new THREE.Vector3(
-        radius * cosPhi * Math.sin(theta),
-        radius * Math.sin(phi),
-        radius * cosPhi * Math.cos(theta),
-      ),
-    )
+    if (nodeCount <= 32) {
+      const isRiskLayer = node.type === 'chokepoint' || node.type === 'airspace'
+      const theta = (u - 0.5) * Math.PI * 1.72 + ((idx % 3) - 1) * 0.1
+      const phi = (0.5 - v) * Math.PI * 0.62 + (isRiskLayer ? 0.1 : 0)
+      const radius = (isRiskLayer || agentNodeIds.has(node.id) ? 14.8 : 13.6) * sphereScale
+      const cosPhi = Math.cos(phi)
+      sphere.set(
+        node.id,
+        new THREE.Vector3(
+          radius * cosPhi * Math.sin(theta),
+          radius * Math.sin(phi),
+          radius * cosPhi * Math.cos(theta),
+        ),
+      )
+    }
   })
 
-  return { layered, sphere }
+  // Deterministic 2D separation pass to prevent same-layer horizontal overlaps
+  const minSep = 3.1 * densityScale
+  for (let iter = 0; iter < 24; iter++) {
+    let moved = false
+    for (let i = 0; i < layeredEntries.length; i++) {
+      const a = layeredEntries[i].vec
+      for (let j = i + 1; j < layeredEntries.length; j++) {
+        const b = layeredEntries[j].vec
+        if (Math.abs(a.y - b.y) >= 1.2) continue
+        const dx = b.x - a.x
+        const dz = b.z - a.z
+        const dist = Math.hypot(dx, dz)
+        if (dist >= minSep) continue
+        const push = (minSep - dist) * 0.5
+        let nx = 1
+        let nz = 0
+        if (dist > 0.0001) {
+          nx = dx / dist
+          nz = dz / dist
+        } else {
+          const angle = ((i * 7 + j * 13) % 360) * (Math.PI / 180)
+          nx = Math.cos(angle)
+          nz = Math.sin(angle)
+        }
+        a.x -= nx * push
+        a.z -= nz * push
+        b.x += nx * push
+        b.z += nz * push
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+
+  // Golden-angle Fibonacci sphere distribution for larger graphs (> 32 nodes)
+  if (nodeCount > 32) {
+    const ordered = [...layeredEntries].sort((a, b) => b.ly - a.ly || a.u - b.u)
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5))
+    ordered.forEach((entry, i) => {
+      const yNorm = 1 - ((i + 0.5) / ordered.length) * 1.76 - 0.12
+      const y = THREE.MathUtils.clamp(yNorm, -0.92, 0.92)
+      const ring = Math.sqrt(Math.max(0, 1 - y * y))
+      const theta = goldenAngle * i
+      const isRiskLayer = entry.node.type === 'chokepoint' || entry.node.type === 'airspace'
+      const radius = (isRiskLayer || agentNodeIds.has(entry.node.id) ? 14.8 : 13.6) * sphereScale
+      sphere.set(
+        entry.node.id,
+        new THREE.Vector3(
+          radius * ring * Math.cos(theta),
+          radius * y,
+          radius * ring * Math.sin(theta),
+        ),
+      )
+    })
+  }
+
+  return { layered, sphere, scaleFactor, sphereScale, densityScale }
 }
 
 function createNodeGeometry(type: EntityType): THREE.BufferGeometry {
@@ -330,9 +399,16 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
     const width = container.clientWidth || 960
     const height = container.clientHeight || 560
+    const { scaleFactor, sphereScale, densityScale } = layoutsRef.current
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 240)
-    camera.position.set(0, 21, 40)
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, Math.max(240, 260 * scaleFactor))
+    const initPose =
+      stateRef.current.mode === 'sphere'
+        ? new THREE.Vector3(0, 5 * sphereScale, 45 * sphereScale)
+        : stateRef.current.mode === 'topdown'
+          ? new THREE.Vector3(0, 52 * scaleFactor, 0.02)
+          : new THREE.Vector3(0, 21 * scaleFactor, 40 * scaleFactor)
+    camera.position.copy(initPose)
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -348,8 +424,39 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = false
     controls.minDistance = 14
-    controls.maxDistance = 88
+    controls.maxDistance = 88 * scaleFactor
     controls.maxPolarAngle = Math.PI * 0.88
+
+    function applyControlsForMode(m: GraphViewMode) {
+      if (m === 'topdown') {
+        controls.enableRotate = false
+        controls.enablePan = true
+        controls.screenSpacePanning = true
+        controls.mouseButtons = {
+          LEFT: THREE.MOUSE.PAN,
+          MIDDLE: THREE.MOUSE.DOLLY,
+          RIGHT: THREE.MOUSE.PAN,
+        }
+        controls.touches = {
+          ONE: THREE.TOUCH.PAN,
+          TWO: THREE.TOUCH.DOLLY_PAN,
+        }
+      } else {
+        controls.enableRotate = true
+        controls.enablePan = true
+        controls.screenSpacePanning = true
+        controls.mouseButtons = {
+          LEFT: THREE.MOUSE.ROTATE,
+          MIDDLE: THREE.MOUSE.DOLLY,
+          RIGHT: THREE.MOUSE.PAN,
+        }
+        controls.touches = {
+          ONE: THREE.TOUCH.ROTATE,
+          TWO: THREE.TOUCH.DOLLY_PAN,
+        }
+      }
+    }
+    applyControlsForMode(stateRef.current.mode)
 
     const ambient = new THREE.AmbientLight(0xffffff, dark ? 0.85 : 1.05)
     scene.add(ambient)
@@ -362,7 +469,12 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
     // Ground architectural grid (for layered / topdown)
     const gridGroup = new THREE.Group()
-    const gridHelper = new THREE.GridHelper(56, 28, palette.gridMajor, palette.gridMinor)
+    const gridHelper = new THREE.GridHelper(
+      56 * scaleFactor,
+      Math.round(28 * scaleFactor),
+      palette.gridMajor,
+      palette.gridMinor,
+    )
     gridHelper.position.y = GROUND_Y
     const gridMats = Array.isArray(gridHelper.material) ? gridHelper.material : [gridHelper.material]
     gridMats.forEach(m => {
@@ -374,7 +486,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
     // Static wireframe shell (for sphere mode)
     const shellGroup = new THREE.Group()
-    const icoGeo = new THREE.IcosahedronGeometry(13.0, 2)
+    const icoGeo = new THREE.IcosahedronGeometry(13.0 * sphereScale, 2)
     const shellWireGeo = new THREE.EdgesGeometry(icoGeo)
     icoGeo.dispose()
     const shellMat = new THREE.LineBasicMaterial({
@@ -385,7 +497,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     })
     shellGroup.add(new THREE.LineSegments(shellWireGeo, shellMat))
 
-    const eqGeo = new THREE.RingGeometry(13.85, 13.92, 96)
+    const eqGeo = new THREE.RingGeometry(13.85 * sphereScale, 13.92 * sphereScale, 96)
     const eqMat = new THREE.MeshBasicMaterial({
       color: palette.shell,
       transparent: true,
@@ -423,7 +535,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
         : layoutsRef.current.layered.get(item.id))!.clone()
 
       const deg = degree.get(item.id) ?? 1
-      const baseScale = Math.min(1.22, 0.86 + deg * 0.045)
+      const baseScale = Math.min(1.22, 0.86 + deg * 0.045) * densityScale
 
       const group = new THREE.Group()
       group.position.copy(initPos)
@@ -584,12 +696,12 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
     function modeCameraPose(m: GraphViewMode): { pos: THREE.Vector3; target: THREE.Vector3 } {
       if (m === 'layered') {
-        return { pos: new THREE.Vector3(0, 21, 40), target: new THREE.Vector3(0, 0.2, 0.5) }
+        return { pos: new THREE.Vector3(0, 21 * scaleFactor, 40 * scaleFactor), target: new THREE.Vector3(0, 0.2, 0.5) }
       }
       if (m === 'sphere') {
-        return { pos: new THREE.Vector3(0, 5, 45), target: new THREE.Vector3(0, 0, 0) }
+        return { pos: new THREE.Vector3(0, 5 * sphereScale, 45 * sphereScale), target: new THREE.Vector3(0, 0, 0) }
       }
-      return { pos: new THREE.Vector3(0, 52, 0.02), target: new THREE.Vector3(0, 0, 0) }
+      return { pos: new THREE.Vector3(0, 52 * scaleFactor, 0.02), target: new THREE.Vector3(0, 0, 0) }
     }
 
     const projVec = new THREE.Vector3()
@@ -670,6 +782,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
     function transitionToMode(m: GraphViewMode) {
       cancelTransition()
+      applyControlsForMode(m)
       const toSphere = m === 'sphere'
       const targetMap = toSphere ? layoutsRef.current.sphere : layoutsRef.current.layered
       const startNodes = new Map<string, THREE.Vector3>()
@@ -742,6 +855,7 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
 
     function moveCameraToMode(m: GraphViewMode) {
       cancelTransition()
+      applyControlsForMode(m)
       const { pos, target } = modeCameraPose(m)
       camera.position.copy(pos)
       controls.target.copy(target)

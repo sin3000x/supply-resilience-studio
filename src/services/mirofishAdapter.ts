@@ -95,24 +95,26 @@ function defaultColumnForNode(node: MirofishGraphNode): number {
     case '供应中心':
       return 0
     case '口岸':
-      return props.port_role === 'origin' ? 1 : 4
+      return props.port_role === 'origin' ? 1 : 5
     case '物流服务':
-    case '备选服务商':
       return 2
+    case '备选服务商':
+      return 3
     case '海峡运河':
     case '空域':
-      return 3
+      return 4
     case '交付中心':
-      return 5
-    case '仓库':
-    case '集拼仓':
       return 6
-    case '产品':
+    case '集拼仓':
       return 7
-    case '市场':
+    case '仓库':
       return 8
+    case '产品':
+      return 9
+    case '市场':
+      return 10
     default:
-      return 5
+      return 6
   }
 }
 
@@ -203,18 +205,39 @@ export function adaptMirofishDataset(
 ): { ontology: OntologyGraph; personas: AgentPersona[] } {
   const { evidence, graph, snapshot, overlay = {} } = input
   const countryEnMap = { ...DEFAULT_COUNTRY_EN, ...overlay.countryEnMap }
-  const colRowCounts = new Map<number, number>()
+
+  // Pre-compute multi-column wrapped & vertically centered grid coords for nodes without overlay positions
+  const MAX_ROWS_PER_COL = 6
+  const autoGridCoords = new Map<string, [number, number]>()
+  const buckets = new Map<number, MirofishGraphNode[]>()
+  for (const node of graph.graph.nodes) {
+    if (overlay.nodeGridCoords?.[node.id]) continue
+    const bucket = defaultColumnForNode(node)
+    const list = buckets.get(bucket)
+    if (list) list.push(node)
+    else buckets.set(bucket, [node])
+  }
+  const columns: MirofishGraphNode[][] = []
+  for (const bucket of [...buckets.keys()].sort((a, b) => a - b)) {
+    const group = buckets.get(bucket)!
+    const subCols = Math.ceil(group.length / MAX_ROWS_PER_COL)
+    const rowsPerSubCol = Math.ceil(group.length / subCols)
+    for (let s = 0; s < subCols; s++) {
+      columns.push(group.slice(s * rowsPerSubCol, (s + 1) * rowsPerSubCol))
+    }
+  }
+  const maxRows = columns.reduce((max, col) => Math.max(max, col.length), 1)
+  columns.forEach((colNodes, colIdx) => {
+    const rowOffset = ((maxRows - colNodes.length) / 2) * 1.15
+    colNodes.forEach((node, rowIdx) => {
+      autoGridCoords.set(node.id, [colIdx, 0.5 + rowOffset + rowIdx * 1.15])
+    })
+  })
 
   const projectedNodes: OntologyNode[] = graph.graph.nodes.map(node => {
     const props = (node.props ?? {}) as unknown as Record<string, unknown>
     const mapping = resolveNodeTypeMapping(node.type)
-    let coords = overlay.nodeGridCoords?.[node.id]
-    if (!coords) {
-      const col = defaultColumnForNode(node)
-      const row = colRowCounts.get(col) ?? 0
-      colRowCounts.set(col, row + 1)
-      coords = [col, 0.5 + row * 1.15]
-    }
+    const coords = overlay.nodeGridCoords?.[node.id] ?? autoGridCoords.get(node.id) ?? [0, 0.5]
     const [col, row] = coords
     const zhName = typeof props.name === 'string' && props.name.trim() ? props.name : node.id
     const enName = overlay.nodeEnNames?.[node.id] ?? zhName
