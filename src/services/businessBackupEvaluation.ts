@@ -37,7 +37,6 @@ export interface EvaluatedBusinessRoute {
   laneId: string
   mode: Mode
   role: RouteRole
-  basis: ReferenceLane['basis']
   stopChain: string
   availability: 'available' | 'blocked'
   blockedBy: BusinessBlocker[]
@@ -665,7 +664,6 @@ export function evaluateBusinessLane({
           pathId: path.id,
           laneId: lane.id,
           role: path.role,
-          basis: lane.basis,
           availability,
           blockedBy,
           resourceReadiness,
@@ -707,7 +705,6 @@ export function evaluateBusinessLane({
         laneId: lane.id,
         mode,
         role: path.role,
-        basis: lane.basis,
         stopChain,
         availability,
         blockedBy,

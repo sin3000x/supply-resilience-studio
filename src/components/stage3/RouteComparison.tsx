@@ -383,7 +383,6 @@ export function RouteComparison({
                             </div>
                             <small className="business-stop-chain">{item.stopChain}</small>
                             <small>
-                              {item.basis === 'verified' ? (zh ? '已核验' : 'Verified') : (zh ? '参考' : 'Reference')} ·{' '}
                               {zh
                                 ? `清关 ${rr.filledCustoms}/${rr.totalGateways} · 运力 ${rr.filledSegments}/${rr.totalSegments}`
                                 : `Customs ${rr.filledCustoms}/${rr.totalGateways} · Capacity ${rr.filledSegments}/${rr.totalSegments}`}

@@ -1077,7 +1077,16 @@ export function NetworkAtlasView({
                     </p>
                   ) : matchingLanes.length ? (
                     <ul className="lane-directory">
-                      {matchingLanes.map(({ lane, label }) => (
+                      {matchingLanes.map(({ lane, label }) => {
+                        const isChanged = changedLanes.has(lane.id)
+                        const hasResources = Object.values(lane.modes).some((data) =>
+                          data.paths.some(
+                            (path) =>
+                              Object.values(path.resources?.customs ?? {}).some((list) => list.length > 0) ||
+                              Object.values(path.resources?.segments ?? {}).some((list) => list.length > 0),
+                          ),
+                        )
+                        return (
                         <li key={lane.id}>
                           <button
                             type="button"
@@ -1103,30 +1112,16 @@ export function NetworkAtlasView({
                                 )
                               })}
                             </span>
-                            <span className="chip-row">
-                              <Badge tone={lane.basis === 'verified' ? 'good' : undefined}>
-                                {lane.basis === 'verified'
-                                  ? zh
-                                    ? '已核验'
-                                    : 'Verified'
-                                  : zh
-                                    ? '参考'
-                                    : 'Reference'}
-                              </Badge>
-                              {changedLanes.has(lane.id) && (
-                                <Badge tone="guarded">{zh ? '未保存' : 'Unsaved'}</Badge>
-                              )}
-                              {Object.values(lane.modes).some((data) =>
-                                data.paths.some(
-                                  (path) =>
-                                    Object.values(path.resources?.customs ?? {}).some((list) => list.length > 0) ||
-                                    Object.values(path.resources?.segments ?? {}).some((list) => list.length > 0),
-                                ),
-                              ) && <Badge>{zh ? '已配资源' : 'Resources'}</Badge>}
-                            </span>
+                            {(isChanged || hasResources) && (
+                              <span className="chip-row">
+                                {isChanged && <Badge tone="guarded">{zh ? '未保存' : 'Unsaved'}</Badge>}
+                                {hasResources && <Badge>{zh ? '已配资源' : 'Resources'}</Badge>}
+                              </span>
+                            )}
                           </button>
                         </li>
-                      ))}
+                        )
+                      })}
                     </ul>
                   ) : (
                     <div className="lane-message lane-empty" role="status">

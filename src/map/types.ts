@@ -149,7 +149,6 @@ export interface BusinessRouteMeta {
   pathId: string
   laneId: string
   role: RouteRole
-  basis: 'verified' | 'reference'
   availability: 'available' | 'blocked'
   blockedBy: { id: string; label: string }[]
   resourceReadiness: {

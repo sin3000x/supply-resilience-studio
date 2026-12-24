@@ -304,7 +304,7 @@ export function NewLaneForm({ language, catalog, nodes, ids, avoided, disabled, 
       paths.push({ id: `${id}.${option.mode}.${paths.length + 1}`, role: option.role, anchors: option.stops })
       modes[option.mode] = { confidence: 'low', paths, anchor_exposure: recomputeAnchorExposure(paths) }
     }
-    onAdd({ id, origin, destination, basis: 'reference', modes }, [from, to])
+    onAdd({ id, origin, destination, basis: 'verified', modes }, [from, to])
   }
   return <>
     <header className="lane-heading">
@@ -392,14 +392,11 @@ export function LaneMaintenancePanel({ lane, savedLane, title, language, ids, co
     <header className="lane-heading">
       <BackButton language={language} onClick={close}/>
       <h2 tabIndex={-1}>{title}</h2>
-      <div className="lane-card-heading">
-        <label className="lane-verification">{zh ? '核验状态' : 'Verification'}
-          <select value={lane.basis} disabled={disabled} onChange={event => change({ ...lane, basis: event.target.value as ReferenceLane['basis'] })}>
-            <option value="verified">{zh ? '已核验' : 'Verified'}</option><option value="reference">{zh ? '参考' : 'Reference'}</option>
-          </select>
-        </label>
-        {openLane && <button type="button" className="text-button" onClick={openLane}>{zh ? '在路径推演中查看' : 'Open in Route Lab'}<ArrowUpRight size={15}/></button>}
-      </div>
+      {openLane && (
+        <div className="lane-card-heading">
+          <button type="button" className="text-button" onClick={openLane}>{zh ? '在路径推演中查看' : 'Open in Route Lab'}<ArrowUpRight size={15}/></button>
+        </div>
+      )}
     </header>
     <fieldset disabled={disabled} className="lane-controls">
       <section className="lane-section">

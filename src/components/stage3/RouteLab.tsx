@@ -919,11 +919,6 @@ function SelectedRouteCard({
                 ? zh ? '可用' : 'Available'
                 : zh ? '不可用' : 'Blocked'}
             </Badge>
-            <Badge tone="plain">
-              {route.businessMeta.basis === 'verified'
-                ? zh ? '已核验' : 'Verified'
-                : zh ? '参考' : 'Reference'}
-            </Badge>
           </>
         ) : (
           <>
