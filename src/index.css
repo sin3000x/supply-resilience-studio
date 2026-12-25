@@ -1003,8 +1003,6 @@ small{font-size:13px}
 
 .propagation-footer{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding:11px 16px;border-top:1px solid var(--border);background:var(--elevated);font-size:13px}
 .propagation-footer-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.propagation-3d-wrap{padding:12px}
-.propagation-3d-wrap .ontology-panel{border:0}
 
 @container (width < 1260px){
   .stage-one-unified{grid-template-columns:288px minmax(0,1fr)}

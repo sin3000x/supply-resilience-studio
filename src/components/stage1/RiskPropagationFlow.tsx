@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   FlaskConical,
   GitFork,
-  Layers,
   Network,
   Route,
   Warehouse,
@@ -22,8 +21,7 @@ import {
   type PropagationLink,
 } from '../../services/riskPropagation'
 import type { AppState, InventoryLevel } from '../../types'
-import { Badge, Tabs } from '../ui'
-import { OntologyNetwork } from '../stage2/OntologyNetwork'
+import { Badge } from '../ui'
 
 type ColumnKey = 'event' | 'lane' | 'mid' | 'outcome'
 type FocusTarget = { column: ColumnKey; id: string }
@@ -66,7 +64,6 @@ export function RiskPropagationFlow({
 }) {
   const lang = state.language
   const t = translator(lang)
-  const [viewMode, setViewMode] = useState<'flow' | '3d'>('flow')
   const [pinned, setPinned] = useState<FocusTarget | null>(null)
   const [hoveredNode, setHoveredNode] = useState<FocusTarget | null>(null)
   const [showAllLanes, setShowAllLanes] = useState(false)
@@ -137,7 +134,7 @@ export function RiskPropagationFlow({
 
   const recomputeCurves = useCallback(() => {
     const board = boardRef.current
-    if (!board || viewMode !== 'flow') {
+    if (!board) {
       setCurves(prev => (prev.length === 0 ? prev : []))
       return
     }
@@ -198,7 +195,7 @@ export function RiskPropagationFlow({
       }
       return nextCurves
     })
-  }, [model, chain, viewMode])
+  }, [model, chain])
 
   useLayoutEffect(() => {
     recomputeCurves()
@@ -206,11 +203,11 @@ export function RiskPropagationFlow({
 
   useEffect(() => {
     const board = boardRef.current
-    if (!board || viewMode !== 'flow') return
+    if (!board) return
     const observer = new ResizeObserver(() => recomputeCurves())
     observer.observe(board)
     return () => observer.disconnect()
-  }, [recomputeCurves, viewMode])
+  }, [recomputeCurves])
 
   const togglePin = (target: FocusTarget) => {
     setPinned(current =>
@@ -237,45 +234,20 @@ export function RiskPropagationFlow({
           <Network size={16} className="section-head-icon" />
           <h2>{p('风险 → 现有路线 → 图谱传导链路', 'Risk → Existing Routes → Graph Propagation')[lang]}</h2>
         </div>
-        <div className="propagation-head-actions">
-          {pinned && viewMode === 'flow' && (
+        {pinned && (
+          <div className="propagation-head-actions">
             <button type="button" className="text-button" onClick={() => setPinned(null)}>
               {p('清除锁定高亮', 'Clear focus')[lang]}
             </button>
-          )}
-          <Tabs
-            className="compact"
-            value={viewMode}
-            onChange={setViewMode}
-            items={[
-              {
-                id: 'flow',
-                label: (
-                  <>
-                    <Layers size={14} />
-                    {p('传导链视图', 'Propagation flow')[lang]}
-                  </>
-                ),
-              },
-              {
-                id: '3d',
-                label: (
-                  <>
-                    <Network size={14} />
-                    {p('3D 全量图谱', '3D full graph')[lang]}
-                  </>
-                ),
-              },
-            ]}
-          />
-        </div>
+          </div>
+        )}
       </div>
 
       {!hasSelection ? (
         <div className="empty propagation-empty">
           {p('请在左侧选择至少一条风险事件，立即查看「事件 → 现有路线 → 图谱传导」全景。', 'Select at least one risk event on the left to trace its route and ontology graph propagation.')[lang]}
         </div>
-      ) : viewMode === 'flow' ? (
+      ) : (
         <div className="propagation-board-wrap">
           <div className="propagation-board" ref={boardRef}>
             {svgSize.width > 0 && svgSize.height > 0 && (
@@ -538,21 +510,6 @@ export function RiskPropagationFlow({
               </button>
             </div>
           </div>
-        </div>
-      ) : state.ontology ? (
-        <div className="propagation-3d-wrap">
-          <OntologyNetwork
-            graph={state.ontology}
-            personas={state.personas}
-            events={selectedEvents}
-            lang={lang}
-            title={t('ontology')}
-            defaultRiskChainOnly
-          />
-        </div>
-      ) : (
-        <div className="empty propagation-empty">
-          {p('正在加载知识图谱…', 'Loading ontology graph…')[lang]}
         </div>
       )}
     </section>
