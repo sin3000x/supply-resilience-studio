@@ -383,7 +383,6 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
     applyTheme: () => void
     transitionToMode: (m: GraphViewMode) => void
     moveCameraToMode: (m: GraphViewMode) => void
-    focusNode: (id: string) => void
     zoomBy: (dir: 1 | -1) => void
   } | null>(null)
 
@@ -863,25 +862,6 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       renderFrame()
     }
 
-    function focusNode(id: string) {
-      const rec = nodeRecords.get(id)
-      if (!rec) return
-      const target = rec.currentPos.clone()
-      if (stateRef.current.mode === 'sphere') {
-        const dir = target.clone().normalize()
-        camera.position.copy(target).addScaledVector(dir, 18)
-        controls.target.copy(target).multiplyScalar(0.35)
-      } else if (stateRef.current.mode === 'topdown') {
-        camera.position.set(target.x, 26, target.z + 0.02)
-        controls.target.copy(target)
-      } else {
-        camera.position.set(target.x * 0.75, target.y + 11.5, target.z + 19)
-        controls.target.copy(target)
-      }
-      controls.update()
-      renderFrame()
-    }
-
     function computeHighlightSets() {
       const { selectedId: sel, selectedEdgeId: selEdge, filterType: fType, activeRelation: aRel, riskChainOnly: rOnly, exposure: exp } = stateRef.current
       const focusId = sel ?? hoveredId
@@ -1076,7 +1056,6 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       applyTheme,
       transitionToMode,
       moveCameraToMode,
-      focusNode,
       zoomBy,
     }
 
@@ -1214,10 +1193,6 @@ export function OntologyGraph3D(props: OntologyGraph3DProps) {
       apiRef.current?.applyVisualState()
     }
   }, [mode])
-
-  useEffect(() => {
-    if (selectedId) apiRef.current?.focusNode(selectedId)
-  }, [selectedId])
 
   useEffect(() => {
     if (resetNonce > 0) apiRef.current?.moveCameraToMode(mode)

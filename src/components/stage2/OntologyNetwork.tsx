@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Bot, ChevronDown, ChevronRight, Flame, Globe2, Info, Layers, LayoutGrid, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Bot, ChevronDown, ChevronRight, Flame, Globe2, GripVertical, Info, Layers, LayoutGrid, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react'
 import { pair as p } from '../../i18n'
 import { entityTypeLabels, networkExposure, nodeLanes } from '../../services/simulationContext'
 import { laneLabel } from '../../services/scenarioCatalog'
@@ -46,6 +46,7 @@ const labels = {
   lanes: p('关联线路', 'Related lanes'),
   noLanes: p('图谱暂无关联线路', 'No lanes linked in the ontology'),
   hint: p('左键拖拽旋转 · 右键平移 · 滚轮缩放 · 点击节点或连线查看属性', 'Drag to orbit · Right-drag to pan · Scroll to zoom · Click node or link to inspect'),
+  dragHint: p('拖动移动卡片 · 双击归位', 'Drag to move · Double-click to reset'),
   close: p('关闭详情', 'Close inspector'),
 }
 
@@ -71,6 +72,8 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
   const [expandedEdgeId, setExpandedEdgeId] = useState<string | null>(null)
   const [resetNonce, setResetNonce] = useState(0)
   const [zoomAction, setZoomAction] = useState<{ dir: 1 | -1; nonce: number } | null>(null)
+  const [inspectorPos, setInspectorPos] = useState<{ x: number; y: number } | null>(null)
+  const stageWrapRef = useRef<HTMLDivElement>(null)
 
   const selectNode = (id: string | null) => {
     setSelected(id)
@@ -96,6 +99,10 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
     }
   }, [focusEntityId])
 
+  useEffect(() => {
+    setInspectorPos(null)
+  }, [fullscreen])
+
   const exposure = useMemo(() => networkExposure(graph, events), [graph, events])
   const nodeById = useMemo(() => new Map(graph.nodes.map(item => [item.id, item])), [graph.nodes])
   const node = selected ? nodeById.get(selected) : undefined
@@ -110,6 +117,17 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
   const city = node ? nodeCity(node.props) : null
   const status = node && (exposure.direct.has(node.id) ? 'direct' : exposure.affected.has(node.id) ? 'downstream' : 'clear')
   const exposedCount = exposure.affected.size
+  const quickExposedNodes = useMemo(() => {
+    const ordered: string[] = []
+    const seen = new Set<string>()
+    for (const id of [...exposure.direct, ...exposure.affected]) {
+      if (seen.has(id) || !nodeById.has(id)) continue
+      seen.add(id)
+      ordered.push(id)
+      if (ordered.length >= 6) break
+    }
+    return ordered
+  }, [exposure.direct, exposure.affected, nodeById])
   const agentNodeCount = useMemo(() => new Set(personas.map(persona => persona.entityId)).size, [personas])
 
   function resetAll() {
@@ -118,6 +136,7 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
     setFilter('')
     setRelation(null)
     setRiskChainOnly(false)
+    setInspectorPos(null)
     setResetNonce(n => n + 1)
   }
 
@@ -242,134 +261,191 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
         </div>
       )}
 
-      <div className="ontology-stage-wrap">
-        <Suspense fallback={<div className="empty" role="status">{p('正在加载 3D 知识图谱…', 'Loading 3D ontology graph…')[lang]}</div>}>
-          <OntologyGraph3D
-            graph={graph}
-            personas={personas}
-            exposure={exposure}
-            lang={lang}
-            mode={mode}
-            selectedId={selected}
-            onSelect={selectNode}
-            selectedEdgeId={selectedEdgeId}
-            onSelectEdge={selectEdge}
-            filterType={filter}
-            activeRelation={relation}
-            riskChainOnly={riskChainOnly}
-            resetNonce={resetNonce}
-            zoomAction={zoomAction}
-          />
-        </Suspense>
+      <div className="ontology-workspace">
+        <div className="ontology-stage-wrap" ref={stageWrapRef}>
+          <Suspense fallback={<div className="empty" role="status">{p('正在加载 3D 知识图谱…', 'Loading 3D ontology graph…')[lang]}</div>}>
+            <OntologyGraph3D
+              graph={graph}
+              personas={personas}
+              exposure={exposure}
+              lang={lang}
+              mode={mode}
+              selectedId={selected}
+              onSelect={selectNode}
+              selectedEdgeId={selectedEdgeId}
+              onSelectEdge={selectEdge}
+              filterType={filter}
+              activeRelation={relation}
+              riskChainOnly={riskChainOnly}
+              resetNonce={resetNonce}
+              zoomAction={zoomAction}
+            />
+          </Suspense>
 
-        <div className="ontology-mode-group ontology-mode-float" role="tablist" aria-label={p('视图模式', 'View mode')[lang]}>
-          {viewModes.map(item => {
-            const Icon = item.icon
-            return (
-              <button
-                key={item.id}
-                role="tab"
-                aria-selected={mode === item.id}
-                className={`ontology-mode-btn ${mode === item.id ? 'active' : ''}`}
-                onClick={() => setMode(item.id)}
-              >
-                <Icon size={14} />
-                {item.label[lang]}
-              </button>
-            )
-          })}
+          <div className="ontology-mode-group ontology-mode-float" role="tablist" aria-label={p('视图模式', 'View mode')[lang]}>
+            {viewModes.map(item => {
+              const Icon = item.icon
+              return (
+                <button
+                  key={item.id}
+                  role="tab"
+                  aria-selected={mode === item.id}
+                  className={`ontology-mode-btn ${mode === item.id ? 'active' : ''}`}
+                  onClick={() => setMode(item.id)}
+                >
+                  <Icon size={14} />
+                  {item.label[lang]}
+                </button>
+              )
+            })}
+          </div>
+
+          {fullscreen && node && status && (
+            <DraggableInspector
+              stageRef={stageWrapRef}
+              pos={inspectorPos}
+              onPosChange={setInspectorPos}
+              ariaLabel={node.name[lang]}
+              dragTitle={labels.dragHint[lang]}
+              header={
+                <div>
+                  <h3>{node.name[lang]}</h3>
+                  <p className="muted">
+                    <span className="code">{node.id}</span> · {node.country[lang]}{city ? ` · ${city}` : ''} · {entityTypes[node.type][lang]}
+                  </p>
+                </div>
+              }
+              actions={
+                <div className="ontology-inspector-actions">
+                  <Badge tone={node.isAgentEligible ? 'good' : 'plain'}>
+                    {node.isAgentEligible ? 'Agent' : p('非 Agent', 'Non-Agent')[lang]}
+                  </Badge>
+                  <Badge tone={status === 'direct' ? 'critical' : status === 'downstream' ? 'high' : 'plain'}>
+                    {labels[status][lang]}
+                  </Badge>
+                  <button className="icon-button mini" aria-label={labels.close[lang]} onClick={() => setSelected(null)}>
+                    <X size={14} />
+                  </button>
+                </div>
+              }
+            >
+              <NodeInspectorBody
+                node={node}
+                lang={lang}
+                incidentEdges={incidentEdges}
+                visibleEdges={visibleEdges}
+                showAllEdges={showAllEdges}
+                setShowAllEdges={setShowAllEdges}
+                expandedEdgeId={expandedEdgeId}
+                setExpandedEdgeId={setExpandedEdgeId}
+                nodeById={nodeById}
+                onSelectNode={selectNode}
+                relatedLanes={relatedLanes}
+                openPersona={openPersona}
+                nodeAgents={nodeAgents}
+              />
+            </DraggableInspector>
+          )}
+
+          {fullscreen && selectedEdge && !node && (
+            <EdgeInspector
+              stageRef={stageWrapRef}
+              pos={inspectorPos}
+              onPosChange={setInspectorPos}
+              edge={selectedEdge}
+              edgeId={selectedEdgeId!}
+              nodeById={nodeById}
+              lang={lang}
+              onSelectNode={selectNode}
+              onClose={() => setSelectedEdgeId(null)}
+            />
+          )}
         </div>
 
-        {node && status && (
-          <aside className="ontology-inspector-float" aria-label={node.name[lang]}>
-            <div className="ontology-inspector-title">
-              <div>
-                <h3>{node.name[lang]}</h3>
-                <p className="muted">
-                  <span className="code">{node.id}</span> · {node.country[lang]}{city ? ` · ${city}` : ''} · {entityTypes[node.type][lang]}
-                </p>
-              </div>
-              <div className="ontology-inspector-actions">
-                <Badge tone={node.isAgentEligible ? 'good' : 'plain'}>
-                  {node.isAgentEligible ? 'Agent' : p('非 Agent', 'Non-Agent')[lang]}
-                </Badge>
-                <Badge tone={status === 'direct' ? 'critical' : status === 'downstream' ? 'high' : 'plain'}>
-                  {labels[status][lang]}
-                </Badge>
-                <button className="icon-button mini" aria-label={labels.close[lang]} onClick={() => setSelected(null)}>
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-            <dl>
-              <div><dt>{labels.capability[lang]}</dt><dd>{node.summary ?? node.capability[lang]}</dd></div>
-              <div><dt>{labels.constraint[lang]}</dt><dd>{node.constraint[lang]}</dd></div>
-            </dl>
-            {node.props && <NodePropsGrid props={node.props} lang={lang} />}
-            {incidentEdges.length > 0 && (
-              <div className="ontology-inspector-facts">
-                <div className="ontology-facts-head">
-                  <strong>{p(`关联关系 (${incidentEdges.length})`, `Connected relationships (${incidentEdges.length})`)[lang]}</strong>
-                  {incidentEdges.length > 4 && (
-                    <button type="button" className="ontology-edge-toggle" onClick={() => setShowAllEdges(v => !v)}>
-                      {showAllEdges
-                        ? p('收起', 'Show fewer')[lang]
-                        : p(`展开全部 ${incidentEdges.length} 条`, `Show all ${incidentEdges.length}`)[lang]}
+        {!fullscreen && (
+          <aside
+            className="ontology-inspector-dock"
+            aria-label={node ? node.name[lang] : selectedEdge ? selectedEdgeId! : p('节点与关系详情', 'Node & Link Inspector')[lang]}
+          >
+            {node && status ? (
+              <>
+                <div className="ontology-inspector-title">
+                  <div>
+                    <h3>{node.name[lang]}</h3>
+                    <p className="muted">
+                      <span className="code">{node.id}</span> · {node.country[lang]}{city ? ` · ${city}` : ''} · {entityTypes[node.type][lang]}
+                    </p>
+                  </div>
+                  <div className="ontology-inspector-actions">
+                    <Badge tone={node.isAgentEligible ? 'good' : 'plain'}>
+                      {node.isAgentEligible ? 'Agent' : p('非 Agent', 'Non-Agent')[lang]}
+                    </Badge>
+                    <Badge tone={status === 'direct' ? 'critical' : status === 'downstream' ? 'high' : 'plain'}>
+                      {labels[status][lang]}
+                    </Badge>
+                    <button className="icon-button mini" aria-label={labels.close[lang]} onClick={() => setSelected(null)}>
+                      <X size={14} />
                     </button>
-                  )}
+                  </div>
                 </div>
-                <ul>
-                  {visibleEdges.map(edge => {
-                    const edgeKey = edge.id ?? `${edge.type}_${edge.source}_${edge.target}`
-                    return (
-                      <EdgeFactCard
-                        key={edgeKey}
-                        edge={edge}
-                        edgeKey={edgeKey}
-                        currentNodeId={node.id}
-                        nodeById={nodeById}
-                        lang={lang}
-                        expanded={expandedEdgeId === edgeKey}
-                        onToggle={() => setExpandedEdgeId(cur => (cur === edgeKey ? null : edgeKey))}
-                        onSelectNode={setSelected}
-                      />
-                    )
-                  })}
-                </ul>
-              </div>
-            )}
-            <div className="chip-row ontology-inspector-lanes">
-              {relatedLanes.length ? (
-                <>
-                  <strong>{labels.lanes[lang]}</strong>
-                  {relatedLanes.map(id => <span key={id} title={id}><Badge>{laneLabel(id, lang)}</Badge></span>)}
-                </>
-              ) : (
-                <small className="muted">{labels.noLanes[lang]}</small>
-              )}
-            </div>
-            {openPersona && nodeAgents.length > 0 && (
-              <div className="chip-row">
-                {nodeAgents.map(persona => (
-                  <button className="button" key={persona.id} onClick={() => openPersona(persona.id)}>
-                    <Bot size={14} />
-                    {p('查看节点人设', 'Open node persona')[lang]}
-                  </button>
-                ))}
+                <NodeInspectorBody
+                  node={node}
+                  lang={lang}
+                  incidentEdges={incidentEdges}
+                  visibleEdges={visibleEdges}
+                  showAllEdges={showAllEdges}
+                  setShowAllEdges={setShowAllEdges}
+                  expandedEdgeId={expandedEdgeId}
+                  setExpandedEdgeId={setExpandedEdgeId}
+                  nodeById={nodeById}
+                  onSelectNode={selectNode}
+                  relatedLanes={relatedLanes}
+                  openPersona={openPersona}
+                  nodeAgents={nodeAgents}
+                />
+              </>
+            ) : selectedEdge ? (
+              <EdgeInspector
+                docked
+                stageRef={stageWrapRef}
+                pos={inspectorPos}
+                onPosChange={setInspectorPos}
+                edge={selectedEdge}
+                edgeId={selectedEdgeId!}
+                nodeById={nodeById}
+                lang={lang}
+                onSelectNode={selectNode}
+                onClose={() => setSelectedEdgeId(null)}
+              />
+            ) : (
+              <div className="ontology-inspector-empty">
+                <h3>{p('节点与关系详情', 'Node & Link Inspector')[lang]}</h3>
+                <p>{p('点击左侧图谱中的节点或连线，在此查看实体属性、业务约束与关联关系。', 'Click any node or link in the graph to inspect its attributes, operating constraints, and connected relationships.')[lang]}</p>
+                {quickExposedNodes.length > 0 && (
+                  <div className="ontology-inspector-quick">
+                    <strong>{p('受风险波及节点', 'Risk-exposed nodes')[lang]}</strong>
+                    <div className="chip-row">
+                      {quickExposedNodes.map(id => {
+                        const item = nodeById.get(id)!
+                        const direct = exposure.direct.has(id)
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            className="chip"
+                            onClick={() => selectNode(id)}
+                          >
+                            <i className={`legend-dot ${direct ? 'critical' : 'high'}`} />
+                            {item.name[lang]}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </aside>
-        )}
-
-        {selectedEdge && !node && (
-          <EdgeInspector
-            edge={selectedEdge}
-            edgeId={selectedEdgeId!}
-            nodeById={nodeById}
-            lang={lang}
-            onSelectNode={selectNode}
-            onClose={() => setSelectedEdgeId(null)}
-          />
         )}
       </div>
 
@@ -383,7 +459,208 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
   )
 }
 
+function DraggableInspector({
+  stageRef,
+  pos,
+  onPosChange,
+  ariaLabel,
+  dragTitle,
+  header,
+  actions,
+  children,
+}: {
+  stageRef: React.RefObject<HTMLDivElement | null>
+  pos: { x: number; y: number } | null
+  onPosChange: (pos: { x: number; y: number } | null) => void
+  ariaLabel: string
+  dragTitle: string
+  header: React.ReactNode
+  actions: React.ReactNode
+  children: React.ReactNode
+}) {
+  const cardRef = useRef<HTMLElement>(null)
+  const dragRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    startLeft: number
+    startTop: number
+    cardW: number
+    cardH: number
+    stageW: number
+    stageH: number
+  } | null>(null)
+  const [dragging, setDragging] = useState(false)
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    if ((e.target as HTMLElement).closest('button, a, input')) return
+    const stageRect = stageRef.current?.getBoundingClientRect()
+    const cardRect = cardRef.current?.getBoundingClientRect()
+    if (!stageRect || !cardRect) return
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startLeft: cardRect.left - stageRect.left,
+      startTop: cardRect.top - stageRect.top,
+      cardW: cardRect.width,
+      cardH: cardRect.height,
+      stageW: stageRect.width,
+      stageH: stageRect.height,
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDragging(true)
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    const nextX = drag.startLeft + (e.clientX - drag.startX)
+    const nextY = drag.startTop + (e.clientY - drag.startY)
+    const clampedX = Math.max(8, Math.min(Math.max(8, drag.stageW - drag.cardW - 8), nextX))
+    const clampedY = Math.max(8, Math.min(Math.max(8, drag.stageH - drag.cardH - 8), nextY))
+    onPosChange({ x: clampedX, y: clampedY })
+  }
+
+  const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current || dragRef.current.pointerId !== e.pointerId) return
+    dragRef.current = null
+    setDragging(false)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+  }
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    onPosChange(null)
+  }
+
+  return (
+    <aside
+      ref={cardRef}
+      className={`ontology-inspector-float ${dragging ? 'is-dragging' : ''}`}
+      aria-label={ariaLabel}
+      style={pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined}
+    >
+      <div
+        className="ontology-inspector-title"
+        title={dragTitle}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onDoubleClick={handleDoubleClick}
+      >
+        <div className="ontology-inspector-drag-head">
+          <GripVertical size={14} className="ontology-drag-grip" aria-hidden="true" />
+          {header}
+        </div>
+        {actions}
+      </div>
+      {children}
+    </aside>
+  )
+}
+
+function NodeInspectorBody({
+  node,
+  lang,
+  incidentEdges,
+  visibleEdges,
+  showAllEdges,
+  setShowAllEdges,
+  expandedEdgeId,
+  setExpandedEdgeId,
+  nodeById,
+  onSelectNode,
+  relatedLanes,
+  openPersona,
+  nodeAgents,
+}: {
+  node: OntologyGraph['nodes'][number]
+  lang: Language
+  incidentEdges: OntologyEdge[]
+  visibleEdges: OntologyEdge[]
+  showAllEdges: boolean
+  setShowAllEdges: React.Dispatch<React.SetStateAction<boolean>>
+  expandedEdgeId: string | null
+  setExpandedEdgeId: React.Dispatch<React.SetStateAction<string | null>>
+  nodeById: Map<string, OntologyGraph['nodes'][number]>
+  onSelectNode: (id: string) => void
+  relatedLanes: string[]
+  openPersona?: (id: string) => void
+  nodeAgents: AgentPersona[]
+}) {
+  return (
+    <>
+      <dl>
+        <div><dt>{labels.capability[lang]}</dt><dd>{node.summary ?? node.capability[lang]}</dd></div>
+        <div><dt>{labels.constraint[lang]}</dt><dd>{node.constraint[lang]}</dd></div>
+      </dl>
+      {node.props && <NodePropsGrid props={node.props} lang={lang} />}
+      {incidentEdges.length > 0 && (
+        <div className="ontology-inspector-facts">
+          <div className="ontology-facts-head">
+            <strong>{p(`关联关系 (${incidentEdges.length})`, `Connected relationships (${incidentEdges.length})`)[lang]}</strong>
+            {incidentEdges.length > 4 && (
+              <button type="button" className="ontology-edge-toggle" onClick={() => setShowAllEdges(v => !v)}>
+                {showAllEdges
+                  ? p('收起', 'Show fewer')[lang]
+                  : p(`展开全部 ${incidentEdges.length} 条`, `Show all ${incidentEdges.length}`)[lang]}
+              </button>
+            )}
+          </div>
+          <ul>
+            {visibleEdges.map(edge => {
+              const edgeKey = edge.id ?? `${edge.type}_${edge.source}_${edge.target}`
+              return (
+                <EdgeFactCard
+                  key={edgeKey}
+                  edge={edge}
+                  edgeKey={edgeKey}
+                  currentNodeId={node.id}
+                  nodeById={nodeById}
+                  lang={lang}
+                  expanded={expandedEdgeId === edgeKey}
+                  onToggle={() => setExpandedEdgeId(cur => (cur === edgeKey ? null : edgeKey))}
+                  onSelectNode={onSelectNode}
+                />
+              )
+            })}
+          </ul>
+        </div>
+      )}
+      <div className="chip-row ontology-inspector-lanes">
+        {relatedLanes.length ? (
+          <>
+            <strong>{labels.lanes[lang]}</strong>
+            {relatedLanes.map(id => <span key={id} title={id}><Badge>{laneLabel(id, lang)}</Badge></span>)}
+          </>
+        ) : (
+          <small className="muted">{labels.noLanes[lang]}</small>
+        )}
+      </div>
+      {openPersona && nodeAgents.length > 0 && (
+        <div className="chip-row">
+          {nodeAgents.map(persona => (
+            <button className="button" key={persona.id} onClick={() => openPersona(persona.id)}>
+              <Bot size={14} />
+              {p('查看节点人设', 'Open node persona')[lang]}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
 function EdgeInspector({
+  docked = false,
+  stageRef,
+  pos,
+  onPosChange,
   edge,
   edgeId,
   nodeById,
@@ -391,6 +668,10 @@ function EdgeInspector({
   onSelectNode,
   onClose,
 }: {
+  docked?: boolean
+  stageRef: React.RefObject<HTMLDivElement | null>
+  pos: { x: number; y: number } | null
+  onPosChange: (pos: { x: number; y: number } | null) => void
   edge: OntologyEdge
   edgeId: string
   nodeById: Map<string, OntologyGraph['nodes'][number]>
@@ -402,18 +683,21 @@ function EdgeInspector({
   const toName = nodeById.get(edge.target)?.name[lang] ?? edge.target
   const { summary, details } = formatEdgeProps(edge, lang)
 
-  return (
-    <aside className="ontology-inspector-float" aria-label={edgeId}>
-      <div className="ontology-inspector-title">
-        <div>
-          <h3>{(relations[edge.type] ?? { label: p(edge.type, edge.type), color: 'var(--muted)' }).label[lang]}</h3>
-          <p className="muted"><span className="code">{edgeId}</span></p>
-        </div>
-        <button className="icon-button mini" aria-label={labels.close[lang]} onClick={onClose}>
-          <X size={14} />
-        </button>
-      </div>
+  const header = (
+    <div>
+      <h3>{(relations[edge.type] ?? { label: p(edge.type, edge.type), color: 'var(--muted)' }).label[lang]}</h3>
+      <p className="muted"><span className="code">{edgeId}</span></p>
+    </div>
+  )
 
+  const actions = (
+    <button className="icon-button mini" aria-label={labels.close[lang]} onClick={onClose}>
+      <X size={14} />
+    </button>
+  )
+
+  const body = (
+    <>
       <div className="ontology-edge-card" style={{ marginTop: 10 }}>
         <div className="ontology-edge-meta">
           <button type="button" className="ontology-edge-peer" onClick={() => onSelectNode(edge.source)}>
@@ -462,7 +746,33 @@ function EdgeInspector({
           ))}
         </div>
       )}
-    </aside>
+    </>
+  )
+
+  if (docked) {
+    return (
+      <>
+        <div className="ontology-inspector-title">
+          {header}
+          {actions}
+        </div>
+        {body}
+      </>
+    )
+  }
+
+  return (
+    <DraggableInspector
+      stageRef={stageRef}
+      pos={pos}
+      onPosChange={onPosChange}
+      ariaLabel={edgeId}
+      dragTitle={labels.dragHint[lang]}
+      header={header}
+      actions={actions}
+    >
+      {body}
+    </DraggableInspector>
   )
 }
 

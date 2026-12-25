@@ -299,7 +299,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
       {state.runProgress !== null && <progress aria-label={t('running')} max={3} value={state.runProgress} />}
     </div>
 
-    <div className={`impact-layout ${view === 'graph' ? 'graph-layout' : ''}`}>
+    <div className={`impact-layout ${view !== 'sim' ? 'impact-layout-full' : ''}`}>
       <div className="simulation-work">
         <Tabs value={view} onChange={setView} items={[
           { id: 'graph', label: <><Network size={15} />1. {t('ontology')}</> },
@@ -522,22 +522,24 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
         {view !== 'sim' && !state.ontology && <p className="surface simulation-message" role="status">{resultMessage}</p>}
       </div>
 
-      <aside className="surface impact-report">
-        <div className="section-head"><div className="section-title"><FileText size={16} className="section-head-icon" />
-          <div><h2>{t('impactReport')}</h2>{branch && <small>{reportCaption}</small>}</div>
-        </div></div>
-        <div className="report-body">
-          <Tabs className="compact" value={reportTab} onChange={setReportTab} items={[
-            { id: 'summary', label: t('impactSummary') }, { id: 'lanes', label: p('受影响线路', 'Lanes')[lang] }, { id: 'warehouses', label: p('库存水位', 'Inventory')[lang] },
-          ]} />
-          {reportTab === 'lanes' ? reportLanes : branch ? reportTab === 'summary' ? <>{reportMetrics}{reportSummary}</> : reportWarehouses
-            : <p className="muted">{resultMessage}</p>}
-        </div>
-        <div className="report-footer">
-          <button className="button primary" disabled={!branch} onClick={() => setOpenReport(true)}><FileText size={15} />{t('fullReport')}</button>
-          <button className="button" onClick={() => openPlayground()} disabled={!eventStrip.length}><FlaskConical size={15} />{p('在预案沙盒中试算', 'Try in Playground')[lang]}</button>
-        </div>
-      </aside>
+      {view === 'sim' && (
+        <aside className="surface impact-report">
+          <div className="section-head"><div className="section-title"><FileText size={16} className="section-head-icon" />
+            <div><h2>{t('impactReport')}</h2>{branch && <small>{reportCaption}</small>}</div>
+          </div></div>
+          <div className="report-body">
+            <Tabs className="compact" value={reportTab} onChange={setReportTab} items={[
+              { id: 'summary', label: t('impactSummary') }, { id: 'lanes', label: p('受影响线路', 'Lanes')[lang] }, { id: 'warehouses', label: p('库存水位', 'Inventory')[lang] },
+            ]} />
+            {reportTab === 'lanes' ? reportLanes : branch ? reportTab === 'summary' ? <>{reportMetrics}{reportSummary}</> : reportWarehouses
+              : <p className="muted">{resultMessage}</p>}
+          </div>
+          <div className="report-footer">
+            <button className="button primary" disabled={!branch} onClick={() => setOpenReport(true)}><FileText size={15} />{t('fullReport')}</button>
+            <button className="button" onClick={() => openPlayground()} disabled={!eventStrip.length}><FlaskConical size={15} />{p('在预案沙盒中试算', 'Try in Playground')[lang]}</button>
+          </div>
+        </aside>
+      )}
     </div>
 
     {openReport && branch && <Modal title={t('impactReport')} close={() => setOpenReport(false)} t={t}>
