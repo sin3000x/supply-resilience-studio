@@ -46,10 +46,15 @@ describe('agentToolsService', () => {
     expect(postsWithTools.some((post) => post.toolCalls?.some((tc) => tc.tool === 'route_compare'))).toBe(true)
     expect(postsWithTools.some((post) => post.toolCalls?.some((tc) => tc.tool === 'node_resilience'))).toBe(true)
 
-    const routeInterview = await provider.interrogateAgent(result.sessionId, 'LSP_SEA_MAIN', '如何绕行改靠？')
+    const routeAgentId = personas.find((p) => p.entityId === 'LSP_SEA_MAIN')?.entityId ?? personas[0]?.entityId
+    const nodeAgentId = personas.find((p) => p.entityId === 'WH_UAE_DXB')?.entityId ?? personas[Math.min(1, personas.length - 1)]?.entityId
+    expect(routeAgentId).toBeDefined()
+    expect(nodeAgentId).toBeDefined()
+
+    const routeInterview = await provider.interrogateAgent(result.sessionId, routeAgentId!, '如何绕行改靠？')
     expect(routeInterview.toolCall?.tool).toBe('route_compare')
 
-    const nodeInterview = await provider.interrogateAgent(result.sessionId, 'WH_UAE_DXB', '塞拉莱前置仓 ROI 如何？')
+    const nodeInterview = await provider.interrogateAgent(result.sessionId, nodeAgentId!, '塞拉莱前置仓 ROI 如何？')
     expect(nodeInterview.toolCall?.tool).toBe('node_resilience')
   })
 })

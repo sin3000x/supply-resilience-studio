@@ -1,6 +1,6 @@
 import fallbackBundle from '../generated/mirofishBundle.json'
 import { adaptMirofishDataset, type MirofishStudioOverlay } from './mirofishAdapter'
-import { anchors, fir, hormuz, lanes, mandeb, sites, suez, topLanes } from './scenarioCatalog'
+import { anchors, fir, hormuz, lanes, mandeb, sites, suez, topLanes, warehouses } from './scenarioCatalog'
 import {
   buildRouteCompareFallbackTool,
   runLiveRouteCompareTool,
@@ -14,7 +14,7 @@ import type {
   OasisRoundMetric, OasisSimulationTrace, OntologyGraph, RiskEvent, SimulationBranch,
   SimulationResult, SimulationRound, SimulationTrack, WarehouseImpact,
 } from '../types'
-import { networkExposure, nodeLanes } from './simulationContext'
+import { formatDelay, networkExposure, nodeLanes } from './simulationContext'
 
 export interface SimulationRequest {
   events: RiskEvent[]
@@ -102,20 +102,59 @@ function timing(facts: ScenarioFacts, track: SimulationTrack, proactive: boolean
   return { delayDays: [0, 0], delayBasis: p('现有事件未触发具体改航或换班。', 'The current inputs trigger no diversion or schedule change.') }
 }
 
-function warehouseImpacts(graph: OntologyGraph, facts: ScenarioFacts, track: SimulationTrack, round: number, secured: boolean) {
+function warehouseImpacts(
+  graph: OntologyGraph,
+  facts: ScenarioFacts,
+  track: SimulationTrack,
+  round: number,
+  secured: boolean,
+  delayDays: [number, number],
+) {
+  const unit = graph.meta?.units?.quantity || '箱'
   return graph.nodes.filter(node => node.type === 'warehouse' && node.inventoryAnchor).map((node): WarehouseImpact => {
-    if (!facts.warehouseAffected(node.id)) return {
-      entityId: node.id, inventoryAnchor: node.inventoryAnchor, warehouse: node.name, level: 'healthy',
-      reason: p('当前冲击未传导至其补货通道。', 'The selected disruptions do not reach its replenishment links.'),
+    const affected = facts.warehouseAffected(node.id)
+    const level = !affected ? 'healthy'
+      : round === 1 && track !== 'compound' || track === 'proactive' && secured && round === 3
+        ? 'healthy' : round === 3 && (track === 'compound' || !secured && (facts.gulf || facts.redSea)) ? 'redline' : 'warning'
+    const baseline = warehouses.find(w => w.anchor === node.inventoryAnchor)
+    const weeklyDemand = typeof node.props?.weekly_demand === 'number' && node.props.weekly_demand > 0
+      ? node.props.weekly_demand
+      : undefined
+    const estDos = baseline
+      ? (level === 'redline' ? baseline.safetyStock : level === 'warning' ? baseline.safetyStock + 2 : baseline.dos)
+      : undefined
+
+    let metricsZh = ''
+    let metricsEn = ''
+    if (baseline && estDos !== undefined) {
+      metricsZh = `预计水位 ${estDos} 天（安全红线 ${baseline.safetyStock} 天${weeklyDemand ? `，周需求 ${weeklyDemand} ${unit}` : ''}）`
+      metricsEn = `Est. ${estDos}d DOS (safety floor ${baseline.safetyStock}d${weeklyDemand ? `, ${weeklyDemand}/wk demand` : ''})`
+    } else if (weeklyDemand) {
+      metricsZh = `周需求 ${weeklyDemand} ${unit}`
+      metricsEn = `Weekly demand ${weeklyDemand}`
     }
-    const level = round === 1 && track !== 'compound' || track === 'proactive' && secured && round === 3
-      ? 'healthy' : round === 3 && (track === 'compound' || !secured && (facts.gulf || facts.redSea)) ? 'redline' : 'warning'
-    return {
-      entityId: node.id, inventoryAnchor: node.inventoryAnchor, warehouse: node.name, level,
-      reason: level === 'redline' ? p('连续错失补货窗口，开始限制常规分拨。', 'Repeated missed replenishment windows force limits on routine distribution.')
+    if (affected && delayDays[1] > 0) {
+      metricsZh = `${metricsZh ? `${metricsZh}，` : ''}补货预计延误 ${formatDelay(delayDays, 'zh')}`
+      metricsEn = `${metricsEn ? `${metricsEn}, ` : ''}replenishment delay ${formatDelay(delayDays, 'en')}`
+    }
+
+    const baseReason = !affected
+      ? p('当前冲击未传导至其补货通道。', 'The selected disruptions do not reach its replenishment links.')
+      : level === 'redline' ? p('连续错失补货窗口，开始限制常规分拨。', 'Repeated missed replenishment windows force limits on routine distribution.')
         : level === 'warning' ? p('到货窗口后移，消耗现有缓冲库存。', 'Slipped arrivals draw down the available buffer.')
         : round === 1 ? p('补货受阻，首轮由现有库存吸收。', 'Existing stock absorbs the initial replenishment disruption.')
-        : p('优先补货与分批接驳稳定核心库存。', 'Priority replenishment and staged relays stabilize critical stock.'),
+        : p('优先补货与分批接驳稳定核心库存。', 'Priority replenishment and staged relays stabilize critical stock.')
+
+    const reason = metricsZh || metricsEn
+      ? p(`${metricsZh}；${baseReason.zh}`, `${metricsEn}. ${baseReason.en}`)
+      : baseReason
+
+    return {
+      entityId: node.id,
+      inventoryAnchor: node.inventoryAnchor,
+      warehouse: node.name,
+      level,
+      reason,
     }
   })
 }
@@ -226,10 +265,11 @@ function simulateBranch(graph: OntologyGraph, allPersonas: AgentPersona[], reque
   } : undefined
   const costPressure: CostPressure = !request.events.length ? 'low' : track === 'compound' && (compoundExposure || facts.market)
     ? 'extreme' : facts.redSea || (track === 'proactive' && ready) || facts.market ? 'high' : facts.gulf || facts.air || facts.port ? 'medium' : 'low'
+  const branchTiming = timing(facts, track, ready && acts('LSP_AIR_CARGO'))
   return {
-    id, track, likelihood, ...timing(facts, track, ready && acts('LSP_AIR_CARGO')), costPressure,
+    id, track, likelihood, ...branchTiming, costPressure,
     assessment: request.events.length ? assessment : undefined,
-    warehouses: warehouseImpacts(graph, facts, track, round, ready), summary, decisions, negotiation,
+    warehouses: warehouseImpacts(graph, facts, track, round, ready, branchTiming.delayDays), summary, decisions, negotiation,
   }
 }
 

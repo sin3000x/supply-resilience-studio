@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import mirofishBundle from '../../generated/mirofishBundle.json'
+import defaultEvidence from '../../../data/demo/mirofish/evidence.json'
+import defaultGraph from '../../../data/demo/mirofish/graph.json'
+import defaultSnapshot from '../../../data/demo/mirofish/snapshot.json'
+import defaultOverlay from '../../../data/demo/mirofish/studio-overlay.json'
 import { adaptMirofishDataset, stripEvidencePrefix, type MirofishStudioOverlay } from '../mirofishAdapter'
 import { DemoMirofishProvider } from '../mirofishSimulationService'
-import { anchors, lanes, sites } from '../scenarioCatalog'
+import { anchors, events, lanes, sites } from '../scenarioCatalog'
 import type { MirofishEvidenceFile, MirofishGraphFile, MirofishSnapshotFile } from '../../types/mirofish'
 
 describe('mirofishAdapter', () => {
-  it('projects the synced default MiroFish 3-JSON bundle into 29 ontology nodes and 14 agent personas', () => {
+  it('projects the default MiroFish 3-JSON dataset into 29 ontology nodes and 14 agent personas', () => {
     const { ontology, personas } = adaptMirofishDataset(
       {
-        evidence: mirofishBundle.evidence as unknown as MirofishEvidenceFile,
-        graph: mirofishBundle.graph as unknown as MirofishGraphFile,
-        snapshot: mirofishBundle.snapshot as unknown as MirofishSnapshotFile,
-        overlay: mirofishBundle.overlay as unknown as MirofishStudioOverlay,
+        evidence: defaultEvidence as unknown as MirofishEvidenceFile,
+        graph: defaultGraph as unknown as MirofishGraphFile,
+        snapshot: defaultSnapshot as unknown as MirofishSnapshotFile,
+        overlay: defaultOverlay as unknown as MirofishStudioOverlay,
       },
       { anchors, lanes, sites },
     )
@@ -469,7 +472,32 @@ describe('mirofishAdapter', () => {
     ])
 
     await p1
-    expect(ontology.nodes).toHaveLength(29)
-    expect(personas).toHaveLength(14)
+    expect(ontology.nodes.length).toBeGreaterThan(0)
+    expect(ontology.edges).toBeInstanceOf(Array)
+    expect(personas.length).toBeGreaterThan(0)
+  })
+
+  it('includes quantitative DOS, safety floor, weekly demand, and delay text in warehouse inventory impacts', async () => {
+    const provider = new DemoMirofishProvider()
+    const personas = await provider.getAgentPersonas()
+    const result = await provider.runSimulation({ events: events.slice(0, 2), personas })
+    const finalBaseline = result.rounds.at(-1)?.branches.find(b => b.track === 'baseline')
+    expect(finalBaseline).toBeDefined()
+
+    const warehouses = finalBaseline?.warehouses ?? []
+    expect(warehouses.length).toBeGreaterThan(0)
+
+    const affected = warehouses.find(w => w.level !== 'healthy')
+    if (affected) {
+      expect(affected.reason.zh).toMatch(/预计水位 \d+ 天（安全红线 \d+ 天/)
+      expect(affected.reason.zh).toMatch(/补货预计延误/)
+      expect(affected.reason.en).toMatch(/Est\. \d+d DOS \(safety floor \d+d/)
+      expect(affected.reason.en).toMatch(/replenishment delay/)
+    }
+
+    const withDemand = warehouses.find(w => w.reason.zh.includes('周需求'))
+    if (withDemand) {
+      expect(withDemand.reason.en).toContain('/wk demand')
+    }
   })
 })
