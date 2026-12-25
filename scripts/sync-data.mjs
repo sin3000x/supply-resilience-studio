@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildLaneGeometries } from './build-lane-geometries.mjs';
+import { resolveMirofishInputs } from './resolve-mirofish-inputs.mjs';
 
 const studio = fileURLToPath(new URL('..', import.meta.url));
 const routerRoot = resolve(process.env.MULTIMODAL_ROUTER_DIR || join(studio, '..', 'multimodal-router'));
@@ -27,82 +28,17 @@ const customAnchorFile = join(internal, 'custom-anchors.json');
 const customAnchorBytes = existsSync(customAnchorFile) ? readFileSync(customAnchorFile) : Buffer.alloc(0);
 const localized = (name, id) => ({ zh: name?.zh || name?.en || id, en: name?.en || name?.zh || id });
 
-function resolveMirofishInputs(rootDir) {
-  const defaultDir = join(rootDir, 'data/demo/mirofish');
-  const localDir = join(defaultDir, 'local');
-  const candidateDirs = [
-    process.env.MIROFISH_DATA_DIR ? resolve(process.env.MIROFISH_DATA_DIR) : null,
-    existsSync(localDir) ? localDir : null,
-    defaultDir,
-  ].filter(Boolean);
-
-  const classifyMirofishJson = (obj) => {
-    if (!obj || typeof obj !== 'object') return null;
-    if (Array.isArray(obj.items) && typeof obj.fictional === 'boolean' && !obj.graph && !obj.profiles) return 'evidence';
-    if (obj.graph && Array.isArray(obj.graph.nodes) && Array.isArray(obj.graph.edges) && obj.ontology) return 'graph';
-    if (Array.isArray(obj.profiles) && typeof obj.snapshot_id === 'string' && typeof obj.graph_fingerprint === 'string') return 'snapshot';
-    return null;
-  };
-
-  const resolved = {
-    evidence: process.env.MIROFISH_EVIDENCE_FILE ? resolve(process.env.MIROFISH_EVIDENCE_FILE) : null,
-    graph: process.env.MIROFISH_GRAPH_FILE ? resolve(process.env.MIROFISH_GRAPH_FILE) : null,
-    snapshot: process.env.MIROFISH_SNAPSHOT_FILE ? resolve(process.env.MIROFISH_SNAPSHOT_FILE) : null,
-    overlay: process.env.MIROFISH_OVERLAY_FILE ? resolve(process.env.MIROFISH_OVERLAY_FILE) : null,
-  };
-
-  for (const dir of candidateDirs) {
-    if (!existsSync(dir)) continue;
-    if (!resolved.overlay) {
-      const overlayCandidate = join(dir, 'studio-overlay.json');
-      if (existsSync(overlayCandidate)) resolved.overlay = overlayCandidate;
-    }
-    if (resolved.evidence && resolved.graph && resolved.snapshot) continue;
-    const files = readdirSync(dir)
-      .filter((name) => name.endsWith('.json') && name !== 'studio-overlay.json' && name !== 'manifest.json')
-      .map((name) => {
-        const fullPath = join(dir, name);
-        return { fullPath, mtimeMs: statSync(fullPath).mtimeMs };
-      })
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
-    for (const { fullPath } of files) {
-      try {
-        const parsed = JSON.parse(readFileSync(fullPath, 'utf8'));
-        const role = classifyMirofishJson(parsed);
-        if (role && !resolved[role]) resolved[role] = fullPath;
-      } catch {
-        // Ignore malformed JSON files during discovery
-      }
-    }
-  }
-
-  for (const role of ['evidence', 'graph', 'snapshot']) {
-    if (!resolved[role] || !existsSync(resolved[role])) {
-      throw new Error(`Missing MiroFish ${role} JSON. Place it in data/demo/mirofish/local/ or set MIROFISH_DATA_DIR / MIROFISH_${role.toUpperCase()}_FILE.`);
-    }
-  }
-
-  return {
-    evidencePath: resolved.evidence,
-    graphPath: resolved.graph,
-    snapshotPath: resolved.snapshot,
-    overlayPath: resolved.overlay,
-    evidenceBytes: readFileSync(resolved.evidence),
-    graphBytes: readFileSync(resolved.graph),
-    snapshotBytes: readFileSync(resolved.snapshot),
-    overlayBytes: resolved.overlay && existsSync(resolved.overlay) ? readFileSync(resolved.overlay) : Buffer.from('{}'),
-  };
-}
-
 const mirofish = resolveMirofishInputs(studio);
 
 const hash = createHash('sha256');
 for (const bytes of [
   readFileSync(fileURLToPath(import.meta.url)),
+  readFileSync(fileURLToPath(new URL('./resolve-mirofish-inputs.mjs', import.meta.url))),
   readFileSync(fileURLToPath(new URL('./build-lane-geometries.mjs', import.meta.url))),
   readFileSync(graphFile),
   anchorBytes, regionBytes, countries, siteBytes, laneBytes, customAnchorBytes,
   mirofish.evidenceBytes, mirofish.graphBytes, mirofish.snapshotBytes, mirofish.overlayBytes,
+  mirofish.reportBytes, Buffer.from(mirofish.reportFilename ?? ''),
 ]) {
   hash.update(createHash('sha256').update(bytes).digest());
 }
@@ -173,18 +109,25 @@ for (const profile of snapshotJson.profiles ?? []) {
     }
   }
 }
-console.log(`MiroFish dataset: evidence=${mirofish.evidencePath}, graph=${mirofish.graphPath}, snapshot=${mirofish.snapshotPath}`);
+const reportContent = mirofish.reportPath ? mirofish.reportBytes.toString('utf8') : '';
+const reportObj = mirofish.reportPath && reportContent.trim()
+  ? { filename: mirofish.reportFilename, content: reportContent }
+  : null;
+console.log(`MiroFish dataset: evidence=${mirofish.evidencePath}, graph=${mirofish.graphPath}, snapshot=${mirofish.snapshotPath}, report=${mirofish.reportPath ?? 'none (built-in)'}`);
 
 writeAtomic(mirofishBundleFile, JSON.stringify({
   evidence: evidenceJson,
   graph: graphJson,
   snapshot: snapshotJson,
   overlay: overlayJson,
+  report: reportObj,
 }));
 writeAsset('mirofish/evidence.json', evidenceJson);
 writeAsset('mirofish/graph.json', graphJson);
 writeAsset('mirofish/snapshot.json', snapshotJson);
 writeAsset('mirofish/studio-overlay.json', overlayJson);
+writeAsset('mirofish/report.md', reportContent);
+writeAsset('mirofish/report-meta.json', { filename: reportObj?.filename ?? null });
 rmSync(join(generated, 'worldGeo.json'), { force: true });
 writeAsset('countries.geojson', countries.toString('utf8'));
 // Remove the route assets generated by older Studio versions.

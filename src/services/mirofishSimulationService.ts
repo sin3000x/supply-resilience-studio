@@ -10,7 +10,7 @@ import type { MirofishEvidenceFile, MirofishGraphFile, MirofishSnapshotFile } fr
 import { pair as p } from '../i18n'
 import { createId } from '../id'
 import type {
-  AgentPersona, AgentStance, AgentToolCall, CostPressure, Likelihood, Localized, OasisActionType, OasisPost,
+  AgentPersona, AgentStance, AgentToolCall, CostPressure, ImpactReportDocument, Likelihood, Localized, OasisActionType, OasisPost,
   OasisRoundMetric, OasisSimulationTrace, OntologyGraph, RiskEvent, SimulationBranch,
   SimulationResult, SimulationRound, SimulationTrack, WarehouseImpact,
 } from '../types'
@@ -31,6 +31,7 @@ export interface AgentInterview { answer: Localized; toolCall?: AgentToolCall }
 export interface MirofishSimulationProvider {
   getOntologyGraph(signal?: AbortSignal): Promise<OntologyGraph>
   getAgentPersonas(signal?: AbortSignal): Promise<AgentPersona[]>
+  getImpactReport?(signal?: AbortSignal): Promise<ImpactReportDocument | null>
   runSimulation(request: SimulationRequest, options?: SimulationRunOptions): Promise<SimulationResult>
   interrogateAgent?(sessionId: string, agentId: string, question: string, signal?: AbortSignal): Promise<AgentInterview>
 }
@@ -550,9 +551,9 @@ function buildOasisTrace(
 }
 
 export class DemoMirofishProvider implements MirofishSimulationProvider {
-  private datasetPromise?: Promise<{ ontology: OntologyGraph; personas: AgentPersona[] }>
+  private datasetPromise?: Promise<{ ontology: OntologyGraph; personas: AgentPersona[]; impactReport: ImpactReportDocument | null }>
 
-  private async loadDataset(signal?: AbortSignal): Promise<{ ontology: OntologyGraph; personas: AgentPersona[] }> {
+  private async loadDataset(signal?: AbortSignal): Promise<{ ontology: OntologyGraph; personas: AgentPersona[]; impactReport: ImpactReportDocument | null }> {
     signal?.throwIfAborted()
     if (!this.datasetPromise) {
       this.datasetPromise = this.fetchOrFallback().catch(err => {
@@ -565,7 +566,7 @@ export class DemoMirofishProvider implements MirofishSimulationProvider {
     return dataset
   }
 
-  private async fetchOrFallback(): Promise<{ ontology: OntologyGraph; personas: AgentPersona[] }> {
+  private async fetchOrFallback(): Promise<{ ontology: OntologyGraph; personas: AgentPersona[]; impactReport: ImpactReportDocument | null }> {
     const context = { anchors, lanes, sites }
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
       try {
@@ -575,26 +576,50 @@ export class DemoMirofishProvider implements MirofishSimulationProvider {
           if (!res.ok) throw new Error(`HTTP ${res.status} for ${file}`)
           return res.json() as Promise<T>
         }
-        const [evidence, graph, snapshot, overlay] = await Promise.all([
+        const fetchReport = async (): Promise<ImpactReportDocument | null> => {
+          try {
+            const [reportRes, meta] = await Promise.all([
+              fetch(`${base}/report.md`, { cache: 'no-store' }),
+              fetchJson<{ filename?: string | null }>('report-meta.json').catch(() => ({ filename: null })),
+            ])
+            if (!reportRes.ok) return null
+            const contentType = reportRes.headers.get('content-type') || ''
+            if (contentType.includes('text/html')) return null
+            const text = await reportRes.text()
+            if (!text.trim() || /^\s*<!doctype html/i.test(text)) return null
+            return { filename: meta?.filename || 'report.md', content: text }
+          } catch {
+            return null
+          }
+        }
+        const [evidence, graph, snapshot, overlay, impactReport] = await Promise.all([
           fetchJson<MirofishEvidenceFile>('evidence.json'),
           fetchJson<MirofishGraphFile>('graph.json'),
           fetchJson<MirofishSnapshotFile>('snapshot.json'),
           fetchJson<MirofishStudioOverlay>('studio-overlay.json').catch(() => ({} as MirofishStudioOverlay)),
+          fetchReport(),
         ])
-        return adaptMirofishDataset({ evidence, graph, snapshot, overlay }, context)
+        return { ...adaptMirofishDataset({ evidence, graph, snapshot, overlay }, context), impactReport }
       } catch {
         // Fall back to build-time synced bundle when static files are unavailable
       }
     }
-    return adaptMirofishDataset(
-      {
-        evidence: fallbackBundle.evidence as unknown as MirofishEvidenceFile,
-        graph: fallbackBundle.graph as unknown as MirofishGraphFile,
-        snapshot: fallbackBundle.snapshot as unknown as MirofishSnapshotFile,
-        overlay: fallbackBundle.overlay as unknown as MirofishStudioOverlay,
-      },
-      context,
-    )
+    const rawReport = (fallbackBundle as { report?: ImpactReportDocument | null }).report
+    const impactReport = rawReport?.content?.trim()
+      ? { filename: rawReport.filename || 'report.md', content: rawReport.content }
+      : null
+    return {
+      ...adaptMirofishDataset(
+        {
+          evidence: fallbackBundle.evidence as unknown as MirofishEvidenceFile,
+          graph: fallbackBundle.graph as unknown as MirofishGraphFile,
+          snapshot: fallbackBundle.snapshot as unknown as MirofishSnapshotFile,
+          overlay: fallbackBundle.overlay as unknown as MirofishStudioOverlay,
+        },
+        context,
+      ),
+      impactReport,
+    }
   }
 
   async getOntologyGraph(signal?: AbortSignal) {
@@ -603,6 +628,10 @@ export class DemoMirofishProvider implements MirofishSimulationProvider {
 
   async getAgentPersonas(signal?: AbortSignal) {
     return (await this.loadDataset(signal)).personas
+  }
+
+  async getImpactReport(signal?: AbortSignal) {
+    return (await this.loadDataset(signal)).impactReport
   }
 
   async runSimulation(request: SimulationRequest, { signal, onProgress }: SimulationRunOptions = {}): Promise<SimulationResult> {

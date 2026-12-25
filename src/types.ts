@@ -39,9 +39,19 @@ export interface ReferenceLane {
   modes: Partial<Record<Mode, LaneMode>>
 }
 export interface LaneImpact { id: string; mode: Mode; exposure: Exposure }
+export type RiskScoreFactorKey = 'H' | 'C_event' | 'T' | 'E'
+export interface RiskScoreFactor { value: number; rationale: Localized }
+export interface RiskScoreBreakdown {
+  H: RiskScoreFactor
+  C_event: RiskScoreFactor
+  T: RiskScoreFactor
+  E: RiskScoreFactor
+  rawScore: number
+  score: number
+}
 export interface Evidence { headline: string; source: string; date: string; channel: Channel }
 export interface RiskEvent {
-  id: string; title: Localized; shortLabel?: Localized; summary: Localized; score: number; channel: Channel; date: string; region?: string
+  id: string; title: Localized; shortLabel?: Localized; summary: Localized; score: number; scoreBreakdown?: RiskScoreBreakdown; channel: Channel; date: string; region?: string
   anchors: string[]; avoidance: string[]; coordinates: Coordinates; evidence: Evidence[]; lanes: LaneImpact[]
 }
 export interface RiskFeedWindow { start: string; end: string }
@@ -216,6 +226,10 @@ export interface OasisSimulationTrace {
   consensus: Localized
 }
 export interface SimulationRound { round: number; window: string; title: Localized; branches: SimulationBranch[] }
+export interface ImpactReportDocument {
+  filename: string
+  content: string
+}
 export interface SimulationResult { sessionId: string; rounds: SimulationRound[]; oasis?: OasisSimulationTrace }
 export interface WarehouseBaseline { id: string; anchor: string; dos: number; safetyStock: number; dailyOutbound: number; exposure: number }
 export interface NodeStrategy { id: string; anchor: string; title: Localized; description: Localized; coverage: Record<string, number>; resilience: number; delay: number; quarterlyCost: number; investment: number }
@@ -231,7 +245,7 @@ export interface AppState {
   stage: Stage; language: Language; theme: Theme; copilotOpen: boolean
   events: RiskEvent[]; feedWindow: RiskFeedWindow; feedSourceMode: RiskFeedSourceMode
   selectedEventIds: string[]; ontology: OntologyGraph | null; personas: AgentPersona[]; sources: NewsSource[]; watchlist: WatchlistKeyword[]
-  simulation: SimulationResult | null; branchId: string; runProgress: number | null; personasDirty: boolean
+  simulation: SimulationResult | null; impactReport: ImpactReportDocument | null; branchId: string; runProgress: number | null; personasDirty: boolean
   scenarioBrief: string | null; scenarioBriefDirty: boolean
   simulationStatus: 'loading' | 'ready' | 'error'; simulationError: string | null
   lanes: ReferenceLane[]

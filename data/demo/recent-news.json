@@ -19,6 +19,36 @@
         "en": "An outbound LNG carrier caught fire after a projectile strike near Khasab, Oman alongside tanker mine incidents, restricting Hormuz commercial transits and congesting UAE east-coast overland routes."
       },
       "score": 93,
+      "scoreFactors": {
+        "H": {
+          "value": 82,
+          "rationale": {
+            "zh": "外航 LNG 船遇袭起火叠加水雷威胁，直接危及霍尔木兹海峡商业通航安全。",
+            "en": "LNG carrier strike and naval mine incidents directly threaten commercial transits through Hormuz."
+          }
+        },
+        "C_event": {
+          "value": 1.10,
+          "rationale": {
+            "zh": "Maritime Executive 现场报道与 UKMTO 官方海事通告双源交叉印证。",
+            "en": "Cross-verified by Maritime Executive reporting and an official UKMTO security advisory."
+          }
+        },
+        "T": {
+          "value": 0.94,
+          "rationale": {
+            "zh": "最新通告距窗口截止仅 1 天，处于高烈度持续升级阶段。",
+            "en": "Latest incident occurred 1 day before window close amid active escalation."
+          }
+        },
+        "E": {
+          "value": 1.10,
+          "rationale": {
+            "zh": "直击杰贝阿里、达曼海运主通道，迫使货量转往阿联酋东岸陆运并造成拥堵。",
+            "en": "Directly exposes Jebel Ali and Dammam primary ocean corridors, spilling congestion to UAE east-coast trucking."
+          }
+        }
+      },
       "channel": "maritime",
       "date": "2026-12-07T09:30:00Z",
       "region": "middle-east",
@@ -64,6 +94,36 @@
         "en": "Phased returns through Bab-el-Mandeb and the Suez Canal overlap with Cape-routed arrivals, causing vessel bunching and yard congestion at Jeddah Islamic Port, Port Said, and East Africa feeders."
       },
       "score": 86,
+      "scoreFactors": {
+        "H": {
+          "value": 78,
+          "rationale": {
+            "zh": "通行节奏剧烈波动叠加绕航返程船只，引发港口集中靠泊与堆场拥堵。",
+            "en": "Volatile transit swings and converging Cape-routed vessels trigger severe port bunching and yard congestion."
+          }
+        },
+        "C_event": {
+          "value": 1.08,
+          "rationale": {
+            "zh": "Lloyd's List 与 The Loadstar 两家权威航运媒体同步证实港口积压。",
+            "en": "Corroborated independently by Lloyd's List and The Loadstar shipping coverage."
+          }
+        },
+        "T": {
+          "value": 0.90,
+          "rationale": {
+            "zh": "窗口内连续两日出现预警，复航与绕航叠加效应仍在发酵。",
+            "en": "Consecutive advisories within the last 48 hours keep double-arrival disruptions active."
+          }
+        },
+        "E": {
+          "value": 1.14,
+          "rationale": {
+            "zh": "曼德海峡与苏伊士运河是吉达、塞得港及东非转运支线的必经咽喉。",
+            "en": "Bab-el-Mandeb and Suez Canal are mandatory chokepoints for Jeddah, Port Said, and East Africa feeders."
+          }
+        }
+      },
       "channel": "maritime",
       "date": "2026-12-06T16:10:00Z",
       "region": "middle-east",
@@ -110,6 +170,36 @@
         "en": "Durban Pier 2 faces ~8-day vessel waits from crane breakdowns and rough weather, delaying Cape-routed sailings and inland replenishment into Johannesburg."
       },
       "score": 81,
+      "scoreFactors": {
+        "H": {
+          "value": 78,
+          "rationale": {
+            "zh": "德班二号码头设备故障叠加冬季风浪，平均等泊时间持续拉长至约 8 天。",
+            "en": "Crane downtime and rough winter swells sustain ~8-day vessel wait times at Durban Pier 2."
+          }
+        },
+        "C_event": {
+          "value": 1.08,
+          "rationale": {
+            "zh": "Kuehne+Nagel 港口运营简报与 Container News 实时报道相互印证。",
+            "en": "Confirmed by both Kuehne+Nagel operational tracking and Container News reports."
+          }
+        },
+        "T": {
+          "value": 0.90,
+          "rationale": {
+            "zh": "港口拥堵与坏天气贯穿最近 3 天，短期内积压船舶难以出清。",
+            "en": "Congestion and rough seas persisted across the past 3 days with limited near-term clearing."
+          }
+        },
+        "E": {
+          "value": 1.07,
+          "rationale": {
+            "zh": "覆盖南非核心主港德班并传导至约翰内斯堡内陆仓网补货链路。",
+            "en": "Hits core Southern Africa gateway Durban and cascades into Johannesburg inland replenishment."
+          }
+        }
+      },
       "channel": "weather",
       "date": "2026-12-05T08:40:00Z",
       "region": "southern-africa",
@@ -152,6 +242,36 @@
         "en": "Middle East FIR overflight detours combined with year-end peak demand tightened freighter slots into Dubai, Riyadh, and Cairo, lifting MEA spot airfreight rates by ~8%."
       },
       "score": 77,
+      "scoreFactors": {
+        "H": {
+          "value": 74,
+          "rationale": {
+            "zh": "多段中东 FIR 航路绕飞压缩全货机有效舱位，即期空运运价上浮约 8%。",
+            "en": "FIR overflight detours squeeze freighter capacity and lift MEA spot airfreight rates by ~8%."
+          }
+        },
+        "C_event": {
+          "value": 1.06,
+          "rationale": {
+            "zh": "Drewry 运价指数追踪与 Container News 舱位监测双源一致。",
+            "en": "Supported by Drewry rate tracking alongside Container News maindeck slot reporting."
+          }
+        },
+        "T": {
+          "value": 0.86,
+          "rationale": {
+            "zh": "发生在 4 天前且叠加上年底 ICT 备货季，运力紧绷态势仍将持续。",
+            "en": "Reported 4 days prior and reinforced by year-end peak demand, sustaining tight capacity."
+          }
+        },
+        "E": {
+          "value": 1.14,
+          "rationale": {
+            "zh": "直接覆盖迪拜、利雅得及开罗三条核心空运与海空联运高价值通道。",
+            "en": "Impacts high-value air and sea-air lanes serving Dubai, Riyadh, and Cairo hubs."
+          }
+        }
+      },
       "channel": "market",
       "date": "2026-12-04T12:20:00Z",
       "region": "middle-east",
@@ -197,6 +317,36 @@
         "en": "Carriers introduced $1,000–$1,500/FEU peak and war-risk surcharges across Gulf and Red Sea–East Africa lanes, while outside-Gulf diversions at Salalah and Fujairah lengthen border queues."
       },
       "score": 74,
+      "scoreFactors": {
+        "H": {
+          "value": 72,
+          "rationale": {
+            "zh": "加征 1,000–1,500 美元/FEU 附加费并伴随陆运口岸排队，抬升落地成本与时效波动。",
+            "en": "$1,000–$1,500/FEU surcharges and border queues raise landed costs and schedule variance."
+          }
+        },
+        "C_event": {
+          "value": 1.04,
+          "rationale": {
+            "zh": "FreightWaves 市场快讯与苏伊士运河管理局官方通告协同佐证。",
+            "en": "Backed by FreightWaves market reporting and Suez Canal Authority advisories."
+          }
+        },
+        "T": {
+          "value": 0.82,
+          "rationale": {
+            "zh": "发布时间距窗口截止约 6 天，存在一定时间衰减但附加费政策已生效。",
+            "en": "Issued ~6 days before window end, showing mild recency decay while surcharges remain active."
+          }
+        },
+        "E": {
+          "value": 1.20,
+          "rationale": {
+            "zh": "同时影响海湾主干及塞拉莱、富查伊拉两大应急替代枢纽与东非支线。",
+            "en": "Simultaneously touches main Gulf corridors and key diversion hubs at Salalah and Fujairah plus East Africa."
+          }
+        }
+      },
       "channel": "policy",
       "date": "2026-12-02T11:00:00Z",
       "region": "africa",

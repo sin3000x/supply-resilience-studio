@@ -1,6 +1,7 @@
 import bundle from '../generated/referenceBundle.json'
 import defaultNewsSources from '../../data/config/newsSources.json'
 import recentNews from '../../data/demo/recent-news.json'
+import { computeRiskScore } from './riskScoring'
 import type {
   Anchor,
   Exposure,
@@ -10,6 +11,8 @@ import type {
   ReferenceLane,
   RiskEvent,
   RiskFeedWindow,
+  RiskScoreBreakdown,
+  RiskScoreFactorKey,
   WatchlistKeyword,
 } from '../types'
 
@@ -39,6 +42,7 @@ interface SnapshotEventSeed {
   shortLabel: NonNullable<RiskEvent['shortLabel']>
   summary: RiskEvent['summary']
   score: number
+  scoreFactors?: Pick<RiskScoreBreakdown, RiskScoreFactorKey>
   channel: RiskEvent['channel']
   date: string
   region: string
@@ -58,10 +62,13 @@ const watchlistTemplates = recentNews.watchlistTemplates as unknown as {
 }[]
 
 export const buildRecentNewsEvents = (lanes: ReferenceLane[]): RiskEvent[] =>
-  eventSeeds.map(({ modes, ...seed }) => {
+  eventSeeds.map(({ modes, scoreFactors, ...seed }) => {
     const primary = anchors[seed.anchors[0]]
+    const scoreBreakdown = scoreFactors ? computeRiskScore(scoreFactors) : undefined
     return {
       ...seed,
+      score: scoreBreakdown?.score ?? seed.score,
+      ...(scoreBreakdown ? { scoreBreakdown } : {}),
       coordinates: primary?.lon != null && primary.lat != null ? [primary.lon, primary.lat] : [45, 22],
       lanes: computeAnchorImpacts(lanes, seed.anchors, modes),
     }

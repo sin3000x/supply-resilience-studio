@@ -18,7 +18,7 @@
 | `data/config/` | 运营配置 | 高频 | Git 维护默认运营配置 | 接入配置中心，支持按环境发布和回滚 |
 | `data/config/newsSources.json` | 运营配置 | 高频 | 在 JSON 中维护新闻与信号源的默认配置 | 由配置中心管理来源、开关与频道 |
 | `data/demo/` | 演示场景 | 随演示版本 | 收口全量演示种子、新闻回放与 MiroFish 三文件（A/B/C） | 内网可通过 `data/demo/mirofish/local/` 或环境变量替换 |
-| `data/demo/mirofish/local/` | 本地覆盖（Git 忽略） | 按需 | 放置内网真实三份 JSON（文件名任意，按结构自动识别） | 内网构建或本地开发零代码替换 |
+| `data/demo/mirofish/local/` | 本地覆盖（Git 忽略） | 按需 | 放置内网真实三份 JSON（文件名任意，按结构自动识别）及可选影响评估报告（文件名含 `report` 的 `.md` 文件） | 内网构建或本地开发零代码替换 |
 | `src/generated/referenceBundle.json`、`mirofishBundle.json` | 自动生成 | 随本地数据和 Router 版本 | 由 `npm run data:sync` 生成，Git 忽略 | 用构建流水线发布版本化的业务数据投影 |
 | `public/data/countries.geojson` | 自动生成 | 随官方边界快照 | 同步脚本复制，Git 忽略 | 随静态资源发布并缓存 |
 | `public/data/graph/*`、`public/data/mirofish/*`、`public/data/index.json` | 自动生成 | 随 Router 编译图与 MiroFish 数据 | 同步脚本导出，Git 忽略 | 支持静态部署下直接覆盖 `dist/data/mirofish/*.json` |
@@ -31,8 +31,8 @@
 
 ## 内网 MiroFish 三文件（A/B/C）对接方式
 
-支持以下三种零代码改动的替换方式（均自动按 JSON 字段结构识别事件 A、图谱 B、人设快照 C）：
+支持以下三种零代码改动的替换方式（均自动按 JSON 字段结构识别事件 A、图谱 B、人设快照 C；同时支持覆盖真实影响评估报告 Markdown）：
 
-1. **本地/服务模式（推荐）**：将内网三份 JSON 直接放入 `data/demo/mirofish/local/`（已加入 `.gitignore`，文件名无需固定），运行 `npm run data:sync` 或 `npm run service:restart` 即可自动识别并校验对齐关系。
-2. **环境变量指定**：设置 `MIROFISH_DATA_DIR=/path/to/dir`，或分别指定 `MIROFISH_EVIDENCE_FILE`、`MIROFISH_GRAPH_FILE`、`MIROFISH_SNAPSHOT_FILE` 后执行 `npm run data:sync` / `npm run build`。
-3. **纯静态 `dist/` 替换（无需 Node 重新构建）**：直接覆盖部署目录中的 `dist/data/mirofish/evidence.json`、`graph.json`、`snapshot.json`，刷新浏览器即可生效。
+1. **本地/服务模式（推荐）**：将内网三份 JSON 直接放入 `data/demo/mirofish/local/`（已加入 `.gitignore`，文件名无需固定），如需覆盖影响评估报告，将文件名包含 `report`（不区分大小写）的 `.md` 文件一并放入该目录（多个匹配时取最新修改的文件），运行 `npm run data:sync` 或 `npm run service:restart` 即可自动识别并校验对齐关系。
+2. **环境变量指定**：设置 `MIROFISH_DATA_DIR=/path/to/dir`，或分别指定 `MIROFISH_EVIDENCE_FILE`、`MIROFISH_GRAPH_FILE`、`MIROFISH_SNAPSHOT_FILE`、`MIROFISH_REPORT_FILE` 后执行 `npm run data:sync` / `npm run build`。
+3. **纯静态 `dist/` 替换（无需 Node 重新构建）**：直接覆盖部署目录中的 `dist/data/mirofish/evidence.json`、`graph.json`、`snapshot.json`，以及可选的 `report.md`（与 `report-meta.json`），刷新浏览器即可生效。

@@ -90,7 +90,7 @@ export function SimpleMarkdown({ content }: { content: string }) {
     }
 
     // Heading
-    const headingMatch = trimmed.match(/^(#{1,4})\s+(.*)$/)
+    const headingMatch = trimmed.match(/^(#{1,6})\s+(.*)$/)
     if (headingMatch) {
       const level = headingMatch[1].length
       const contentNodes = renderInline(headingMatch[2], `h-${blockKey}`)

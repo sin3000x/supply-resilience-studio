@@ -20,6 +20,7 @@ import type {
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
 import { AgentInterviewPanel, ReportChatPanel } from './OasisLivePanels'
 import { OntologyNetwork } from './OntologyNetwork'
+import { SimpleMarkdown } from './SimpleMarkdown'
 
 const tones = { baseline: 'guarded', proactive: 'good', compound: 'critical' }
 const levelTones = { low: 'good', medium: 'high', high: 'critical', extreme: 'critical' }
@@ -87,6 +88,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
   const [runningToolId, setRunningToolId] = useState<string | null>(null)
 
   const branch = activeBranch(state.simulation, state.branchId)
+  const impactReport = state.impactReport
   const rounds = state.simulation?.rounds ?? []
   const round = rounds.find(item => item.branches.some(candidate => candidate.id === branch?.id))
   const oasis = state.simulation?.oasis
@@ -525,27 +527,43 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
       {view === 'sim' && (
         <aside className="surface impact-report">
           <div className="section-head"><div className="section-title"><FileText size={16} className="section-head-icon" />
-            <div><h2>{t('impactReport')}</h2>{branch && <small>{reportCaption}</small>}</div>
-          </div></div>
+            <div>
+              <h2>{t('impactReport')}</h2>
+              {impactReport ? <small className="code">{impactReport.filename}</small> : branch && <small>{reportCaption}</small>}
+            </div>
+          </div>{impactReport && <Badge tone="good">{p('本地报告', 'Local report')[lang]}</Badge>}</div>
           <div className="report-body">
             <Tabs className="compact" value={reportTab} onChange={setReportTab} items={[
               { id: 'summary', label: t('impactSummary') }, { id: 'lanes', label: p('受影响线路', 'Lanes')[lang] }, { id: 'warehouses', label: p('库存水位', 'Inventory')[lang] },
             ]} />
-            {reportTab === 'lanes' ? reportLanes : branch ? reportTab === 'summary' ? <>{reportMetrics}{reportSummary}</> : reportWarehouses
-              : <p className="muted">{resultMessage}</p>}
+            {reportTab === 'lanes' ? reportLanes : reportTab === 'summary'
+              ? impactReport
+                ? <div className="impact-report-md"><SimpleMarkdown content={impactReport.content} /></div>
+                : branch ? <>{reportMetrics}{reportSummary}</> : <p className="muted">{resultMessage}</p>
+              : branch ? reportWarehouses : <p className="muted">{resultMessage}</p>}
           </div>
           <div className="report-footer">
-            <button className="button primary" disabled={!branch} onClick={() => setOpenReport(true)}><FileText size={15} />{t('fullReport')}</button>
+            <button className="button primary" disabled={!branch && !impactReport} onClick={() => setOpenReport(true)}><FileText size={15} />{t('fullReport')}</button>
             <button className="button" onClick={() => openPlayground()} disabled={!eventStrip.length}><FlaskConical size={15} />{p('在预案沙盒中试算', 'Try in Playground')[lang]}</button>
           </div>
         </aside>
       )}
     </div>
 
-    {openReport && branch && <Modal title={t('impactReport')} close={() => setOpenReport(false)} t={t}>
-      <div className="printable"><div className="chip-row"><Badge tone={tones[branch.track]}>{reportCaption}</Badge>
-        {eventStrip.map(event => <Badge key={event.id}>{event.title[lang]}</Badge>)}
-      </div><h3>{p('推演情景说明', 'Scenario brief')[lang]}</h3><div className="scenario-brief-print"><ScenarioBriefContent text={effectiveBrief} /></div>{reportMetrics}{reportSummary}<h3>{labels.water[lang]}</h3>{reportWarehouses}<h3>{t('laneImpact')}</h3>{reportLanes}</div>
+    {openReport && (branch || impactReport) && <Modal title={t('impactReport')} className={impactReport ? 'modal-wide' : ''} close={() => setOpenReport(false)} t={t}>
+      <div className="printable">
+        {impactReport ? <>
+          <div className="chip-row">
+            <Badge tone="good">{p('本地真实报告', 'Local report')[lang]}</Badge>
+            <Badge tone="plain"><span className="code">{impactReport.filename}</span></Badge>
+          </div>
+          <div className="impact-report-full"><SimpleMarkdown content={impactReport.content} /></div>
+        </> : branch && <>
+          <div className="chip-row"><Badge tone={tones[branch.track]}>{reportCaption}</Badge>
+            {eventStrip.map(event => <Badge key={event.id}>{event.title[lang]}</Badge>)}
+          </div><h3>{p('推演情景说明', 'Scenario brief')[lang]}</h3><div className="scenario-brief-print"><ScenarioBriefContent text={effectiveBrief} /></div>{reportMetrics}{reportSummary}<h3>{labels.water[lang]}</h3>{reportWarehouses}<h3>{t('laneImpact')}</h3>{reportLanes}
+        </>}
+      </div>
       <button className="button print-action" onClick={() => window.print()}><Printer size={15} />{t('print')}</button>
     </Modal>}
   </div>

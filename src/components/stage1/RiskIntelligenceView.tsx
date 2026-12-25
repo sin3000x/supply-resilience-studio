@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
+  Calculator,
   ChevronDown,
+  ChevronRight,
   Globe2,
   Hash,
   Layers,
@@ -31,6 +33,8 @@ import { modeTitle } from '../../map/mode-labels'
 import { layerName, useGraphLayers } from '../atlas/graphLayers'
 import type { GraphLayer } from '../../map/types'
 import { RiskPropagationFlow } from './RiskPropagationFlow'
+import { EventScoreBreakdownPanel, MathFormula, RISK_FORMULA_TEX, RiskScoreModelModal } from './RiskScoreBreakdown'
+import { RISK_SCORE_FACTORS, formatFactorValue } from '../../services/riskScoring'
 
 const categories: SourceCategory[] = ['world', 'regional', 'trade', 'shipping', 'official', 'weather', 'market']
 const periods = [{ id: '24h', days: 1 }, { id: '3d', days: 3 }, { id: '7d', days: 8 }, { id: 'all', days: Infinity }] as const
@@ -111,6 +115,7 @@ export function RiskIntelligenceView({
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null)
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<string[]>([])
+  const [scoreModelOpen, setScoreModelOpen] = useState(false)
 
   const latestDate = timelineDates[timelineDates.length - 1] ?? feedWindow.end
   const periodDays = periods.find(item => item.id === period)!.days
@@ -252,6 +257,27 @@ export function RiskIntelligenceView({
             </div>
             <p>{event.summary[language]}</p>
             <div className="map-popup-meta">{uniqueLanes(event.lanes).length} {t('laneImpact')}</div>
+            {event.scoreBreakdown && (
+              <details>
+                <summary>{zh ? '评分依据' : 'Score rationale'}</summary>
+                <div className="popup-score-eq">
+                  <MathFormula
+                    tex={`${formatFactorValue('H', event.scoreBreakdown.H.value)} \\times ${formatFactorValue('C_event', event.scoreBreakdown.C_event.value)} \\times ${formatFactorValue('T', event.scoreBreakdown.T.value)} \\times ${formatFactorValue('E', event.scoreBreakdown.E.value)} = ${event.scoreBreakdown.rawScore.toFixed(1)} \\rightarrow \\mathbf{${event.scoreBreakdown.score}}`}
+                  />
+                </div>
+                {RISK_SCORE_FACTORS.map(meta => {
+                  const factor = event.scoreBreakdown![meta.key]
+                  return (
+                    <div key={meta.key} className="popup-score-item">
+                      <small>
+                        <MathFormula tex={`${meta.tex} = ${formatFactorValue(meta.key, factor.value)}`} /> · {meta.shortLabel[language]}
+                      </small>
+                      <p>{factor.rationale[language]}</p>
+                    </div>
+                  )
+                })}
+              </details>
+            )}
             <details>
               <summary>{zh ? '查看证据' : 'View evidence'}</summary>
               {event.evidence.map(evidence => (
@@ -328,6 +354,10 @@ export function RiskIntelligenceView({
           <h1>{pair('中东非供应链风险与图谱传导总览', 'MEA Risk-to-Graph Impact Overview')[language]}</h1>
         </div>
         <div className="stage-one-utilities">
+          <button type="button" className="button" onClick={() => setScoreModelOpen(true)}>
+            <Calculator size={14} />
+            {zh ? '评分模型' : 'Scoring model'}
+          </button>
           <button type="button" className="button" onClick={() => setSignalsOpen(true)}>
             <Radio size={14} />
             {t('rawSignals')}
@@ -359,6 +389,29 @@ export function RiskIntelligenceView({
               <h2>{t('eventTab')}</h2>
               <Badge tone="plain">{selectedEventIds.length} / {filtered.length}</Badge>
             </div>
+            <button
+              type="button"
+              className="rail-logic-card"
+              onClick={() => setScoreModelOpen(true)}
+              title={zh ? '查看完整风险评分公式与四因子说明' : 'View full risk scoring formula and factor details'}
+            >
+              <div className="rail-logic-head">
+                <span className="rail-logic-title">
+                  <Calculator size={13} />
+                  {zh ? '评分逻辑' : 'Scoring logic'}
+                </span>
+                <span className="rail-logic-cta">
+                  {zh ? '查看说明' : 'Details'}
+                  <ChevronRight size={13} />
+                </span>
+              </div>
+              <div className="rail-logic-formula">
+                <MathFormula tex={RISK_FORMULA_TEX} />
+              </div>
+              <div className="rail-logic-sub">
+                {zh ? '固有危害 · 跨源印证 · 时间紧迫 · 业务暴露' : 'Hazard · Corroboration · Urgency · Exposure'}
+              </div>
+            </button>
           </div>
 
           <div className="rail-channels">
@@ -421,6 +474,7 @@ export function RiskIntelligenceView({
                   expanded={expanded.includes(event.id)}
                   expand={() => toggleExpanded(event.id)}
                   onHover={setHovered}
+                  onOpenModel={() => setScoreModelOpen(true)}
                 />
               ))
             ) : (
@@ -604,6 +658,15 @@ export function RiskIntelligenceView({
         </div>
       </div>
 
+      {scoreModelOpen && (
+        <RiskScoreModelModal
+          events={events}
+          language={language}
+          close={() => setScoreModelOpen(false)}
+          t={t}
+        />
+      )}
+
       {signalsOpen && (
         <Modal title={`${t('signalTab')} (${visibleSignals.length})`} close={() => setSignalsOpen(false)} t={t}>
           <div className="signal-grid signal-grid-modal">
@@ -755,6 +818,7 @@ function CompactEventCard({
   expanded,
   expand,
   onHover,
+  onOpenModel,
 }: {
   event: RiskEvent
   lanes: ReferenceLane[]
@@ -764,8 +828,10 @@ function CompactEventCard({
   expanded: boolean
   expand: () => void
   onHover: (id: string | null) => void
+  onOpenModel: () => void
 }) {
   const t = translator(language)
+  const zh = language === 'zh'
   const Icon = iconByChannel[event.channel]
   const laneCount = uniqueLanes(event.lanes).length
   const distinct = event.lanes.filter((item, index, list) => list.findIndex(entry => entry.id === item.id) === index)
@@ -785,35 +851,57 @@ function CompactEventCard({
               {t(event.channel)}
             </Badge>
           </label>
-          <span className={`event-score tone-${severity(event.score)}`}>
+          <button
+            type="button"
+            className={`event-score event-score-btn tone-${severity(event.score)}`}
+            onClick={e => {
+              e.stopPropagation()
+              expand()
+            }}
+            aria-expanded={expanded}
+            title={zh ? '查看评分依据' : 'View score rationale'}
+          >
             <i />
             {t(severity(event.score))}
             <b className="tnum">{event.score}</b>
-          </span>
+          </button>
         </div>
         <h3>{event.title[language]}</h3>
         <p className="rail-event-summary">{event.summary[language]}</p>
       </div>
 
       <div className="rail-event-foot">
-        <span className="rail-lane-badge">
+        <span className="rail-lane-badge" title={`${laneCount} ${t('laneImpact')}`}>
           <MapPin size={11} />
-          {laneCount} {t('laneImpact')}
+          {laneCount} {zh ? '条线路' : 'lanes'}
         </span>
-        <time className="code muted">{stampLabel(event.date)}</time>
+        <time className="code muted" title={stampLabel(event.date)}>
+          {event.date.slice(5, 16).replace('T', ' ')}
+        </time>
         <button
           type="button"
-          className="text-button"
+          className="text-button rail-expand-btn"
           onClick={expand}
           aria-expanded={expanded}
         >
-          {t('evidence')} <span className="tnum">{event.evidence.length}</span>
+          {zh ? '依据·证据' : 'Score·Evidence'} <span className="tnum">{event.evidence.length}</span>
           <ChevronDown size={13} className={expanded ? 'rotate' : ''} />
         </button>
       </div>
 
       {expanded && (
         <div className="evidence-list">
+          {event.scoreBreakdown && (
+            <EventScoreBreakdownPanel
+              breakdown={event.scoreBreakdown}
+              language={language}
+              onOpenModel={onOpenModel}
+            />
+          )}
+          <div className="evidence-section-label">
+            <strong>{zh ? '多源证据' : 'Corroborating evidence'}</strong>
+            <span className="code muted">{event.evidence.length}</span>
+          </div>
           {event.evidence.map(evidence => (
             <div key={evidence.headline}>
               <small>{evidence.source} · {stampLabel(evidence.date)}</small>

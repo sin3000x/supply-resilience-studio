@@ -45,6 +45,7 @@ function initialState(): AppState {
     sources: feed.sources,
     watchlist: feed.watchlist,
     simulation: null,
+    impactReport: null,
     branchId: 'r3-baseline',
     runProgress: null,
     personasDirty: false,
@@ -137,11 +138,12 @@ export default function App() {
     Promise.all([
       mirofishSimulationService.getOntologyGraph(controller.signal),
       mirofishSimulationService.getAgentPersonas(controller.signal),
+      mirofishSimulationService.getImpactReport?.(controller.signal) ?? Promise.resolve(null),
     ])
-      .then(([ontology, personas]) => {
+      .then(([ontology, personas, impactReport]) => {
         if (controller.signal.aborted) return
         appliedPersonas.current = personas
-        patch({ ontology, personas })
+        patch({ ontology, personas, impactReport })
       })
       .catch((error) => {
         if (!controller.signal.aborted) patch({ simulationStatus: 'error', simulationError: String(error) })
