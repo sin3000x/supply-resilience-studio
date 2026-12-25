@@ -24,9 +24,9 @@ const relations: Record<RelationType, { label: ReturnType<typeof p>; color: stri
 const relationTypes = Object.keys(relations) as RelationType[]
 
 const viewModes: { id: GraphViewMode; label: ReturnType<typeof p>; icon: typeof Layers }[] = [
-  { id: 'layered', label: p('立体分层', '3D Layered'), icon: Layers },
-  { id: 'sphere', label: p('全局球体', '3D Sphere'), icon: Globe2 },
   { id: 'topdown', label: p('俯视平面', 'Top-Down'), icon: LayoutGrid },
+  { id: 'sphere', label: p('全局球体', '3D Sphere'), icon: Globe2 },
+  { id: 'layered', label: p('立体分层', '3D Layered'), icon: Layers },
 ]
 
 const labels = {
@@ -60,7 +60,7 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
   focusEntityId?: string | null
   defaultRiskChainOnly?: boolean
 }) {
-  const [mode, setMode] = useState<GraphViewMode>('layered')
+  const [mode, setMode] = useState<GraphViewMode>('topdown')
   const [selected, setSelected] = useState<string | null>(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [filter, setFilter] = useState<EntityType | ''>('')
