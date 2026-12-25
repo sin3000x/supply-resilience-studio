@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import {
   ArrowRight, Bot, Box, Check, Clock, FileText, FlaskConical, Heart, MapPin,
-  MessageSquare, Network, Pencil, Play, Printer, RefreshCw, Repeat2, RotateCcw, Route, Send, Settings2,
+  MessageSquare, MessageSquareText, Network, Pencil, Play, Printer, RefreshCw, Repeat2, RotateCcw, Route, Settings2,
   TrendingUp, Wrench, X,
 } from 'lucide-react'
 import { laneLabel, uniqueLanes } from '../../services/scenarioCatalog'
 import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
-import { mirofishSimulationService } from '../../services/mirofishSimulationService'
+import { resolveMirofishAgentId } from '../../services/mirofishAgentApi'
 import { runLiveRouteCompareTool } from '../../services/agentToolsService'
 import {
   activeBranch, buildDefaultScenarioBrief, entityTypeLabels, formatDelay, inventoryLabels,
@@ -18,6 +18,7 @@ import type {
   OasisActionType, OasisPost, Stage,
 } from '../../types'
 import { Badge, Metric, Modal, Tabs, Toggle } from '../ui'
+import { AgentInterviewPanel, ReportChatPanel } from './OasisLivePanels'
 import { OntologyNetwork } from './OntologyNetwork'
 
 const tones = { baseline: 'guarded', proactive: 'good', compound: 'critical' }
@@ -74,16 +75,14 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
   const [editingBrief, setEditingBrief] = useState(false)
   const [briefDraft, setBriefDraft] = useState('')
 
-  // OASIS 社交模拟画布筛选与采访状态
+  // OASIS 社交模拟画布筛选与实时工作台状态
   const [roundFilter, setRoundFilter] = useState<number | 'all'>('all')
   const [actionFilter, setActionFilter] = useState<OasisActionType | 'all'>('all')
   const [authorFilter, setAuthorFilter] = useState<string>('')
-  const [interviewOpen, setInterviewOpen] = useState<boolean>(false)
-  const [interviewAgentId, setInterviewAgentId] = useState<string>('')
-  const [interviewQuestion, setInterviewQuestion] = useState<string>('')
-  const [interviewAnswer, setInterviewAnswer] = useState<Localized | null>(null)
-  const [interviewToolCall, setInterviewToolCall] = useState<AgentToolCall | null>(null)
-  const [interviewBusy, setInterviewBusy] = useState(false)
+  const [workbenchOpen, setWorkbenchOpen] = useState<boolean>(true)
+  const [workbenchTab, setWorkbenchTab] = useState<'report' | 'interview'>('report')
+  const [interviewAgentId, setInterviewAgentId] = useState<number>(1)
+  const [unmatchedLocalId, setUnmatchedLocalId] = useState<string | null>(null)
   const [liveTools, setLiveTools] = useState<Record<string, AgentToolCall>>({})
   const [runningToolId, setRunningToolId] = useState<string | null>(null)
 
@@ -158,20 +157,24 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
     run()
   }
 
-  const askAgent = async (agentId: string, question: string) => {
-    const q = question.trim()
-    if (!q || !mirofishSimulationService.interrogateAgent) return
-    setInterviewOpen(true)
-    setInterviewAgentId(agentId)
-    setInterviewQuestion(q)
-    setInterviewToolCall(null)
-    setInterviewBusy(true)
-    try {
-      const res = await mirofishSimulationService.interrogateAgent(state.simulation?.sessionId ?? 'demo', agentId, q)
-      setInterviewAnswer(res.answer)
-      setInterviewToolCall(res.toolCall ?? null)
-    } finally {
-      setInterviewBusy(false)
+  const openInterviewForEntity = (localEntityId: string) => {
+    const resolved = resolveMirofishAgentId(localEntityId)
+    setWorkbenchOpen(true)
+    setWorkbenchTab('interview')
+    if (resolved.matched) {
+      setInterviewAgentId(resolved.agentId)
+      setUnmatchedLocalId(null)
+    } else {
+      setUnmatchedLocalId(localEntityId)
+    }
+  }
+
+  const toggleWorkbench = (tab: 'report' | 'interview') => {
+    if (workbenchOpen && workbenchTab === tab) {
+      setWorkbenchOpen(false)
+    } else {
+      setWorkbenchOpen(true)
+      setWorkbenchTab(tab)
     }
   }
 
@@ -210,7 +213,6 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
   const resultMessage = state.simulationStatus === 'error' ? labels.failed[lang] : labels.loading[lang]
   const reportCaption = branch && <>{round?.window} · {simulationTracks[branch.track][lang]} · {labels.likelihood[lang]} {likelihoodLabels[branch.likelihood][lang]}</>
 
-  const activeInterviewId = interviewAgentId || enabledPersonas[0]?.entityId || ''
   const roleByUserName = new Map(state.personas.filter(p => p.userName).map(p => [p.userName!, p.role]))
   const filteredPosts = (oasis?.posts ?? []).filter(post =>
     (roundFilter === 'all' || post.round === roundFilter) &&
@@ -447,54 +449,41 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
             </div>
           </div>
 
-          {interviewOpen && (
-            <div className="surface oasis-interview">
+          {workbenchOpen && (
+            <div className="surface oasis-workbench">
               <div className="oasis-interview-head">
-                <strong><Bot size={15} /> {p('Agent 实时访谈', 'Agent Live Interview')[lang]}</strong>
-                <div className="chip-row">
-                  <select aria-label={p('选择访谈 Agent', 'Select agent')[lang]} value={activeInterviewId} onChange={e => setInterviewAgentId(e.target.value)}>
-                    {enabledPersonas.map(persona => (
-                      <option key={persona.entityId} value={persona.entityId}>
-                        {persona.role[lang]}
-                      </option>
-                    ))}
-                  </select>
-                  <button className="icon-button mini" aria-label={t('close')} onClick={() => setInterviewOpen(false)}><X size={14} /></button>
-                </div>
-              </div>
-              <div className="chip-row">
-                {[
-                  p('你的战略红线和否决条件是什么？', 'What are your red lines and veto conditions?'),
-                  p('当前情景下你建议执行什么预案动作？', 'What action do you recommend under this scenario?'),
-                  p('总结你在本轮博弈中的立场依据。', 'Summarize your stance and evidence basis.'),
-                  p('调用算法测算绕行路径与仓网预案 ROI', 'Run routing & warehouse ROI tools for this scenario'),
-                ].map(preset => (
-                  <button key={preset.en} className="chip" onClick={() => void askAgent(activeInterviewId, preset[lang])}>
-                    {preset[lang]}
-                  </button>
-                ))}
-              </div>
-              <form className="oasis-interview-form" onSubmit={e => { e.preventDefault(); void askAgent(activeInterviewId, interviewQuestion) }}>
-                <input
-                  type="text"
-                  value={interviewQuestion}
-                  onChange={e => setInterviewQuestion(e.target.value)}
-                  placeholder={p('向选中的供应链 Agent 提问…', 'Ask the selected supply-chain Agent…')[lang]}
+                <Tabs
+                  className="compact"
+                  value={workbenchTab}
+                  onChange={setWorkbenchTab}
+                  items={[
+                    { id: 'report', label: <><MessageSquareText size={14} />{p('推演报告分析助手', 'Report Assistant')[lang]}</> },
+                    { id: 'interview', label: <><Bot size={14} />{p('Agent 实时访谈', 'Agent Live Interview')[lang]}</> },
+                  ]}
                 />
-                <button className="button primary" type="submit" disabled={interviewBusy || !interviewQuestion.trim()}>
-                  <Send size={14} />{interviewBusy ? p('思考中…', 'Asking…')[lang] : t('send')}
+                <button
+                  type="button"
+                  className="icon-button mini"
+                  aria-label={t('close')}
+                  onClick={() => setWorkbenchOpen(false)}
+                >
+                  <X size={14} />
                 </button>
-              </form>
-              {interviewAnswer && <div className="oasis-interview-answer">{interviewAnswer[lang]}</div>}
-              {interviewToolCall && (
-                <AgentToolCallCard
-                  toolCall={liveTools[interviewToolCall.id] ?? interviewToolCall}
+              </div>
+              <div hidden={workbenchTab !== 'report'}>
+                <ReportChatPanel lang={lang} />
+              </div>
+              <div hidden={workbenchTab !== 'interview'}>
+                <AgentInterviewPanel
                   lang={lang}
-                  verifying={runningToolId === interviewToolCall.id}
-                  onVerify={() => void verifyRouteTool(interviewToolCall)}
-                  onOpenPlayground={() => openToolInPlayground(interviewToolCall)}
+                  selectedAgentId={interviewAgentId}
+                  onSelectAgentId={id => {
+                    setInterviewAgentId(id)
+                    setUnmatchedLocalId(null)
+                  }}
+                  unmatchedLocalId={unmatchedLocalId}
                 />
-              )}
+              </div>
             </div>
           )}
 
@@ -516,7 +505,18 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
                   <option key={persona.entityId} value={persona.entityId}>{persona.role[lang]}</option>
                 ))}
               </select>
-              <button className="button" aria-pressed={interviewOpen} onClick={() => setInterviewOpen(open => !open)}>
+              <button
+                className="button"
+                aria-pressed={workbenchOpen && workbenchTab === 'report'}
+                onClick={() => toggleWorkbench('report')}
+              >
+                <MessageSquareText size={14} />{p('报告分析助手', 'Report Assistant')[lang]}
+              </button>
+              <button
+                className="button"
+                aria-pressed={workbenchOpen && workbenchTab === 'interview'}
+                onClick={() => toggleWorkbench('interview')}
+              >
                 <Bot size={14} />{p('采访 Agent', 'Ask Agent')[lang]}
               </button>
             </div>
@@ -533,7 +533,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
                 onVerifyTool={tc => void verifyRouteTool(tc)}
                 onOpenToolPlayground={openToolInPlayground}
                 replyToRole={post.replyToUserName ? roleByUserName.get(post.replyToUserName)?.[lang] : undefined}
-                onInterview={() => void askAgent(post.authorId, p('你的战略红线和否决条件是什么？', 'What are your red lines and veto conditions?')[lang])}
+                onInterview={() => openInterviewForEntity(post.authorId)}
                 onOpenPersona={() => showPersona(post.authorId)}
               />
             ))}
