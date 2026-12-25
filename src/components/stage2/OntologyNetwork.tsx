@@ -142,23 +142,6 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
             )}
           </small>
         </div>
-        <div className="ontology-mode-group" role="tablist" aria-label={p('视图模式', 'View mode')[lang]}>
-          {viewModes.map(item => {
-            const Icon = item.icon
-            return (
-              <button
-                key={item.id}
-                role="tab"
-                aria-selected={mode === item.id}
-                className={`ontology-mode-btn ${mode === item.id ? 'active' : ''}`}
-                onClick={() => setMode(item.id)}
-              >
-                <Icon size={14} />
-                {item.label[lang]}
-              </button>
-            )
-          })}
-        </div>
       </div>
 
       <div className="ontology-tools">
@@ -278,6 +261,24 @@ export function OntologyNetwork({ graph, personas, events, lang, title, openPers
             zoomAction={zoomAction}
           />
         </Suspense>
+
+        <div className="ontology-mode-group ontology-mode-float" role="tablist" aria-label={p('视图模式', 'View mode')[lang]}>
+          {viewModes.map(item => {
+            const Icon = item.icon
+            return (
+              <button
+                key={item.id}
+                role="tab"
+                aria-selected={mode === item.id}
+                className={`ontology-mode-btn ${mode === item.id ? 'active' : ''}`}
+                onClick={() => setMode(item.id)}
+              >
+                <Icon size={14} />
+                {item.label[lang]}
+              </button>
+            )
+          })}
+        </div>
 
         {node && status && (
           <aside className="ontology-inspector-float" aria-label={node.name[lang]}>

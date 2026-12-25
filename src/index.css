@@ -344,6 +344,7 @@ small{font-size:13px}
 .ontology-panel .section-head small{color:var(--muted)}
 .ontology-exposed-stat{color:var(--critical);font-weight:600}
 .ontology-mode-group{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--border);border-radius:8px;background:var(--canvas)}
+.ontology-mode-float{position:absolute;top:12px;right:12px;z-index:15;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(8px);border-color:var(--border-strong);box-shadow:0 4px 12px #0f172a18}
 .ontology-mode-btn{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:6px;border:1px solid transparent;font-size:13px;font-weight:600;color:var(--muted);transition:background .16s,color .16s,border-color .16s}
 .ontology-mode-btn:hover{color:var(--text)}
 .ontology-mode-btn.active{background:var(--surface);color:var(--primary-text);border-color:var(--border-strong);box-shadow:0 1px 2px #0f172a12}
@@ -376,7 +377,7 @@ small{font-size:13px}
 .ontology-3d-label .label-dot.downstream{background:var(--high-fill)}
 .ontology-3d-label .label-ai{font-style:normal;font-size:12px;font-weight:700;letter-spacing:.03em;padding:0 4px;border-radius:4px;background:var(--violet-tint);color:var(--violet);border:1px solid color-mix(in srgb,var(--violet) 32%,transparent)}
 .ontology-3d-label .label-ai.off{background:var(--elevated);color:var(--muted);border-color:var(--border)}
-.ontology-inspector-float{position:absolute;right:12px;bottom:12px;z-index:20;width:min(430px,calc(100% - 24px));max-height:min(500px,calc(100% - 24px));overflow:auto;padding:13px 15px;border-radius:10px;background:var(--surface);border:1px solid var(--border-strong);box-shadow:var(--shadow)}
+.ontology-inspector-float{position:absolute;right:12px;bottom:12px;z-index:20;width:min(430px,calc(100% - 24px));max-height:min(500px,calc(100% - 64px));overflow:auto;padding:13px 15px;border-radius:10px;background:var(--surface);border:1px solid var(--border-strong);box-shadow:var(--shadow)}
 .ontology-inspector-title{display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
 .ontology-inspector-actions{display:flex;align-items:center;gap:6px;flex:none}
 .ontology-inspector-float dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:10px}
