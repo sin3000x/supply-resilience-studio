@@ -378,7 +378,7 @@ small{font-size:13px}
 .ontology-3d-label[data-exposure="direct"]{border-color:color-mix(in srgb,var(--critical) 65%,var(--border))}
 .ontology-3d-label[data-exposure="downstream"]{border-color:color-mix(in srgb,var(--high) 55%,var(--border))}
 .ontology-3d-label[data-secondary="true"]{opacity:.56}
-.ontology-3d-label[data-dim="true"]{opacity:.13;pointer-events:none}
+.ontology-3d-label[data-dim="true"]{opacity:0;pointer-events:none}
 .ontology-3d-label[data-back="true"]{opacity:.18;transform:scale(.86);pointer-events:none}
 .ontology-3d-label[data-occluded="true"]{opacity:0;pointer-events:none}
 .ontology-3d-label .label-dot{width:6px;height:6px;border-radius:50%;flex:none}
