@@ -165,31 +165,36 @@ export const multimodalDataService: MultimodalProvider = {
 
 export function useMapResource<T>(
   load: (() => Promise<T>) | undefined,
-  options?: { keepPreviousData?: boolean },
+  options?: { keepPreviousData?: boolean; resetKey?: string },
 ) {
-  const [result, setResult] = useState<{ load: typeof load; data?: T; error?: string }>()
+  const resetKey = options?.resetKey
+  const [result, setResult] = useState<{ load: typeof load; resetKey?: string; data?: T; error?: string }>()
   const keepPreviousRef = useRef(Boolean(options?.keepPreviousData))
   keepPreviousRef.current = Boolean(options?.keepPreviousData)
   useEffect(() => {
-    if (!load) return
+    if (!load) {
+      setResult(undefined)
+      return
+    }
     let current = true
     load().then(
-      data => { if (current) setResult({ load, data }) },
+      data => { if (current) setResult({ load, resetKey, data }) },
       error => {
         if (current) {
           setResult(prev => ({
             load,
-            data: keepPreviousRef.current ? prev?.data : undefined,
+            resetKey,
+            data: keepPreviousRef.current && prev?.resetKey === resetKey ? prev?.data : undefined,
             error: String(error),
           }))
         }
       },
     )
     return () => { current = false }
-  }, [load])
+  }, [load, resetKey])
   if (!load) return undefined
   if (result?.load === load) return result
-  if (options?.keepPreviousData && result?.data !== undefined) {
+  if (options?.keepPreviousData && result?.data !== undefined && result.resetKey === resetKey) {
     return { load: result.load, data: result.data }
   }
   return undefined

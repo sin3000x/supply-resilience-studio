@@ -37,6 +37,7 @@ import {
   type CompareRoute,
   type GraphNode,
   type Leg,
+  type RouteMode,
   type RouteQuery,
   type RoutingMode,
 } from '../../map/types'
@@ -61,6 +62,13 @@ const modeToggleGroups: ReadonlyArray<{
   { key: 'air', modes: ['air'], color: 'var(--map-air)' },
   { key: 'land', modes: ['rail', 'road'], color: 'var(--map-rail)' },
 ]
+
+function routeMatchesModes(mode: RouteMode, modes: readonly RoutingMode[]): boolean {
+  if (modes.includes(mode as RoutingMode)) return true
+  if (mode === 'sea-air') return modes.includes('sea') && modes.includes('air')
+  if (mode === 'sea-land') return modes.includes('sea') && (modes.includes('rail') || modes.includes('road'))
+  return false
+}
 
 function mapCorridorKey(route: CompareRoute): string {
   const source = route.businessMeta ? 'business' : 'system'
@@ -119,11 +127,16 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
     () => currentRouteQuery(state),
     [state.lanes, state.laneId, state.routeSelection, state.avoidedAnchors],
   )
+  const viewKey = `${query.from}/${query.to}/${query.via.join('/')}`
   const overrides = useRouteParamOverrides()
   const [attempt, setAttempt] = useState(0)
   const fetchRoutes = useMemo(() => () => multimodalDataService.routes(query), [query, attempt, overrides])
   const routesResult = useMapResource(
     query.from && query.to && query.modes.length ? fetchRoutes : undefined,
+    { keepPreviousData: true, resetKey: viewKey },
+  )
+  const isFetchingRoutes = Boolean(
+    query.from && query.to && query.modes.length && routesResult && routesResult.load !== fetchRoutes,
   )
   const [objective, setObjective] = useState<'balanced' | 'fastest' | 'cheapest'>('balanced')
   const [compareTab, setCompareTab] = useState<CompareTab>('business')
@@ -139,14 +152,14 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
   const [avoidType, setAvoidType] = useState<AvoidType>('all')
   const [hideCard, setHideCard] = useState(false)
   const current = planKey(query, state.lanes)
-  const viewKey = `${query.from}/${query.to}/${query.via.join('/')}`
   const avoided = useMemo(() => state.avoidedAnchors.map(ids.router), [state.avoidedAnchors, ids])
   const routeAvoid = routesResult?.data?.avoid ?? avoided
   const systemRoutes = useMemo<CompareRoute[]>(() => {
     const raw = routesResult?.data?.routes ?? empty
+    const filtered = isFetchingRoutes ? raw.filter((route) => routeMatchesModes(route.mode, query.modes)) : raw
     const hasVia = query.via.length > 0
     const hasAvoid = routeAvoid.length > 0
-    return raw.map((route) => ({
+    return filtered.map((route) => ({
       ...route,
       routeId: `${hasVia ? 'via' : 'alt'}::${route.routeId}`,
       rawRouteId: route.routeId,
@@ -154,7 +167,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
       compareRole: hasVia ? 'via' : hasAvoid ? 'detour' : 'unchanged',
       signature: routeSignature(route),
     }))
-  }, [routesResult?.data?.routes, query.via.length, routeAvoid.length])
+  }, [routesResult?.data?.routes, isFetchingRoutes, query.modes, query.via.length, routeAvoid.length])
   const businessEval = useMemo(
     () =>
       evaluateBusinessLane({
@@ -397,7 +410,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
     zh ? '节点' : 'Nodes',
   ]
   const validEndpoints = Boolean(query.from && query.to)
-  const noVia = Boolean(query.via.length && routesResult?.data && !routesResult.data.routes.length)
+  const noVia = Boolean(!isFetchingRoutes && query.via.length && routesResult?.data && !routesResult.data.routes.length)
   const mapStatus =
     routesResult?.error ??
     spaces?.error ??
@@ -423,9 +436,13 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
               ? '没有满足指定中转点的可用路径'
               : 'No route serves the selected stops'
             : !systemRoutes.length
-              ? zh
-                ? '此条件下没有可用路径'
-                : 'No routes match these settings'
+              ? isFetchingRoutes
+                ? zh
+                  ? '正在计算路径…'
+                  : 'Calculating routes…'
+                : zh
+                  ? '此条件下没有可用路径'
+                  : 'No routes match these settings'
               : undefined)
   return (
     <div className="decision-layout route-lab">
