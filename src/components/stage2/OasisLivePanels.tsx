@@ -7,6 +7,7 @@ import { createId } from '../../id'
 import {
   appendReportChatHistory,
   DEFAULT_INTERVIEW_TIMEOUT_SEC,
+  findRegistryAgent,
   MIROFISH_AGENT_REGISTRY,
   mirofishAgentClient,
   type MirofishPlatform,
@@ -230,6 +231,28 @@ export function ReportChatPanel({ lang }: { lang: Language }) {
   )
 }
 
+interface InterviewFailedRequest {
+  agentId: number
+  platform: MirofishPlatform
+  prompt: string
+}
+
+type InterviewUiMessage =
+  | {
+      id: string
+      role: 'user'
+      content: string
+      agentLabel: string
+      platform: MirofishPlatform
+      error?: string
+      failedRequest?: InterviewFailedRequest
+    }
+  | {
+      id: string
+      role: 'assistant'
+      result: SimulationInterviewResult
+    }
+
 export function AgentInterviewPanel({
   lang,
   selectedAgentId,
@@ -244,13 +267,13 @@ export function AgentInterviewPanel({
   const [platform, setPlatform] = useState<MirofishPlatform>('reddit')
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<SimulationInterviewResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [messages, setMessages] = useState<InterviewUiMessage[]>([])
   const [envAlive, setEnvAlive] = useState<boolean | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [historyItems, setHistoryItems] = useState<SimulationInterviewResult[]>([])
+  const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -263,25 +286,75 @@ export function AgentInterviewPanel({
     return () => controller.abort()
   }, [])
 
-  const runInterview = async (rawPrompt: string) => {
-    const q = rawPrompt.trim()
-    if (!q || busy) return
-    setPrompt(q)
-    setError(null)
+  useEffect(() => {
+    const el = listRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [messages, busy])
+
+  const runInterview = async (
+    rawPrompt: string,
+    retry?: { messageId: string; request: InterviewFailedRequest },
+  ) => {
+    const req: InterviewFailedRequest = retry
+      ? retry.request
+      : { agentId: selectedAgentId, platform, prompt: rawPrompt.trim() }
+    if (!req.prompt || busy) return
+
+    const agent = findRegistryAgent(req.agentId)
+    const agentLabel = agent ? `#${agent.agent_id} ${agent.name[lang]}` : `#${req.agentId}`
+    const userMsgId = retry?.messageId ?? createId()
+
+    if (retry) {
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.id === retry.messageId && msg.role === 'user'
+            ? { ...msg, error: undefined }
+            : msg,
+        ),
+      )
+    } else {
+      setPrompt('')
+      setMessages(prev => [
+        ...prev,
+        {
+          id: userMsgId,
+          role: 'user',
+          content: req.prompt,
+          agentLabel,
+          platform: req.platform,
+        },
+      ])
+    }
+
     setBusy(true)
     try {
       const res = await mirofishAgentClient.interviewAgent({
-        agent_id: selectedAgentId,
-        prompt: q,
-        platform,
+        agent_id: req.agentId,
+        prompt: req.prompt,
+        platform: req.platform,
         timeout: DEFAULT_INTERVIEW_TIMEOUT_SEC,
       })
-      setResult(res)
+      setMessages(prev => [...prev, { id: createId(), role: 'assistant', result: res }])
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : p('访谈请求失败', 'Interview request failed')[lang])
+      const errorText =
+        err instanceof Error && err.message
+          ? err.message
+          : p('访谈请求失败', 'Interview request failed')[lang]
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.id === userMsgId && msg.role === 'user'
+            ? { ...msg, error: errorText, failedRequest: req }
+            : msg,
+        ),
+      )
     } finally {
       setBusy(false)
     }
+  }
+
+  const clearMessages = () => {
+    if (busy) return
+    setMessages([])
   }
 
   const toggleHistory = async () => {
@@ -318,15 +391,23 @@ export function AgentInterviewPanel({
             </Badge>
           )}
           <small className="muted">
-            {p('单轮无状态访谈 · 仅携带当前角色与平台', 'Stateless single-turn interview')[lang]}
+            {p('界面以对话流展示；每次请求仍为单轮无状态，不向后端传历史', 'Chat stream UI; each request remains stateless without history')[lang]}
           </small>
         </div>
-        <button type="button" className="text-button" onClick={() => void toggleHistory()}>
-          <History size={13} />
-          {historyOpen
-            ? p('收起回访记录', 'Hide history')[lang]
-            : p('回访记录', 'History')[lang]}
-        </button>
+        <div className="chip-row">
+          {messages.length > 0 && (
+            <button type="button" className="text-button" disabled={busy} onClick={clearMessages}>
+              <Trash2 size={13} />
+              {p('清空对话', 'Clear')[lang]}
+            </button>
+          )}
+          <button type="button" className="text-button" onClick={() => void toggleHistory()}>
+            <History size={13} />
+            {historyOpen
+              ? p('收起回访记录', 'Hide history')[lang]
+              : p('回访记录', 'History')[lang]}
+          </button>
+        </div>
       </div>
 
       {unmatchedLocalId && (
@@ -384,6 +465,58 @@ export function AgentInterviewPanel({
         ))}
       </div>
 
+      <div className="report-chat-messages" ref={listRef}>
+        {messages.length === 0 ? (
+          <p className="muted report-chat-empty">
+            {p(
+              '选择角色与平台后向远端供应链 Agent 提问，历次问答将保留在当前对话流中。',
+              'Choose an agent and platform to ask questions; Q&A items stay in the conversation stream.',
+            )[lang]}
+          </p>
+        ) : (
+          messages.map(msg =>
+            msg.role === 'user' ? (
+              <div key={msg.id} className="report-chat-msg role-user">
+                <div className="report-chat-role">
+                  {p('提问', 'You')[lang]} → {msg.agentLabel} ({msg.platform})
+                </div>
+                <div className="report-chat-user-text">{msg.content}</div>
+                {msg.error && (
+                  <div className="oasis-live-error" role="alert">
+                    <AlertTriangle size={14} />
+                    <span>{msg.error}</span>
+                    {msg.failedRequest && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runInterview(msg.failedRequest!.prompt, {
+                            messageId: msg.id,
+                            request: msg.failedRequest!,
+                          })
+                        }
+                      >
+                        <RotateCcw size={13} />
+                        {p('重试', 'Retry')[lang]}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <InterviewResultCard key={msg.id} result={msg.result} lang={lang} />
+            ),
+          )
+        )}
+        {busy && (
+          <div className="report-chat-loading" role="status">
+            <Loader2 size={14} className="spin" />
+            <span>{p('正在回访角色（约 4–5 秒）…', 'Querying agent (approx. 4–5s)…')[lang]}</span>
+          </div>
+        )}
+      </div>
+
       <form
         className="oasis-interview-form"
         onSubmit={e => {
@@ -403,22 +536,6 @@ export function AgentInterviewPanel({
           {busy ? p('访谈中…', 'Interviewing…')[lang] : p('发送', 'Send')[lang]}
         </button>
       </form>
-
-      {busy && (
-        <div className="report-chat-loading" role="status">
-          <Loader2 size={14} className="spin" />
-          <span>{p('正在回访角色（约 4–5 秒）…', 'Querying agent (approx. 4–5s)…')[lang]}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="oasis-live-error" role="alert">
-          <AlertTriangle size={14} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {result && <InterviewResultCard result={result} lang={lang} />}
 
       {historyOpen && (
         <div className="oasis-interview-history">

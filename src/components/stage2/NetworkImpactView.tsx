@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  ArrowRight, Bot, Box, Check, Clock, FileText, FlaskConical, Heart, MapPin,
+  ArrowRight, Bot, Box, Check, ChevronDown, ChevronUp, Clock, FileText, FlaskConical, Heart, MapPin,
   MessageSquare, MessageSquareText, Network, Pencil, Play, Printer, RefreshCw, Repeat2, RotateCcw, Route, Settings2,
   TrendingUp, Wrench, X,
 } from 'lucide-react'
@@ -166,15 +166,6 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
       setUnmatchedLocalId(null)
     } else {
       setUnmatchedLocalId(localEntityId)
-    }
-  }
-
-  const toggleWorkbench = (tab: 'report' | 'interview') => {
-    if (workbenchOpen && workbenchTab === tab) {
-      setWorkbenchOpen(false)
-    } else {
-      setWorkbenchOpen(true)
-      setWorkbenchTab(tab)
     }
   }
 
@@ -449,43 +440,45 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
             </div>
           </div>
 
-          {workbenchOpen && (
-            <div className="surface oasis-workbench">
-              <div className="oasis-interview-head">
-                <Tabs
-                  className="compact"
-                  value={workbenchTab}
-                  onChange={setWorkbenchTab}
-                  items={[
-                    { id: 'report', label: <><MessageSquareText size={14} />{p('推演报告分析助手', 'Report Assistant')[lang]}</> },
-                    { id: 'interview', label: <><Bot size={14} />{p('Agent 实时访谈', 'Agent Live Interview')[lang]}</> },
-                  ]}
-                />
-                <button
-                  type="button"
-                  className="icon-button mini"
-                  aria-label={t('close')}
-                  onClick={() => setWorkbenchOpen(false)}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              <div hidden={workbenchTab !== 'report'}>
-                <ReportChatPanel lang={lang} />
-              </div>
-              <div hidden={workbenchTab !== 'interview'}>
-                <AgentInterviewPanel
-                  lang={lang}
-                  selectedAgentId={interviewAgentId}
-                  onSelectAgentId={id => {
-                    setInterviewAgentId(id)
-                    setUnmatchedLocalId(null)
-                  }}
-                  unmatchedLocalId={unmatchedLocalId}
-                />
-              </div>
+          <div className="surface oasis-workbench">
+            <div className="oasis-interview-head">
+              <Tabs
+                className="compact"
+                value={workbenchTab}
+                onChange={tab => {
+                  setWorkbenchTab(tab)
+                  setWorkbenchOpen(true)
+                }}
+                items={[
+                  { id: 'report', label: <><MessageSquareText size={14} />{p('推演报告分析助手', 'Report Assistant')[lang]}</> },
+                  { id: 'interview', label: <><Bot size={14} />{p('Agent 实时访谈', 'Agent Live Interview')[lang]}</> },
+                ]}
+              />
+              <button
+                type="button"
+                className="text-button"
+                aria-expanded={workbenchOpen}
+                onClick={() => setWorkbenchOpen(open => !open)}
+              >
+                {workbenchOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                {workbenchOpen ? p('收起', 'Collapse')[lang] : p('展开', 'Expand')[lang]}
+              </button>
             </div>
-          )}
+            <div hidden={!workbenchOpen || workbenchTab !== 'report'}>
+              <ReportChatPanel lang={lang} />
+            </div>
+            <div hidden={!workbenchOpen || workbenchTab !== 'interview'}>
+              <AgentInterviewPanel
+                lang={lang}
+                selectedAgentId={interviewAgentId}
+                onSelectAgentId={id => {
+                  setInterviewAgentId(id)
+                  setUnmatchedLocalId(null)
+                }}
+                unmatchedLocalId={unmatchedLocalId}
+              />
+            </div>
+          </div>
 
           <div className="oasis-filter-bar">
             <div className="chip-row">
@@ -505,20 +498,6 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
                   <option key={persona.entityId} value={persona.entityId}>{persona.role[lang]}</option>
                 ))}
               </select>
-              <button
-                className="button"
-                aria-pressed={workbenchOpen && workbenchTab === 'report'}
-                onClick={() => toggleWorkbench('report')}
-              >
-                <MessageSquareText size={14} />{p('报告分析助手', 'Report Assistant')[lang]}
-              </button>
-              <button
-                className="button"
-                aria-pressed={workbenchOpen && workbenchTab === 'interview'}
-                onClick={() => toggleWorkbench('interview')}
-              >
-                <Bot size={14} />{p('采访 Agent', 'Ask Agent')[lang]}
-              </button>
             </div>
           </div>
 
