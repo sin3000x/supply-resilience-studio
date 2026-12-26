@@ -1,3 +1,4 @@
+import { exposureRank } from './riskSelection'
 import { anchors, laneLabel, severity } from './scenarioCatalog'
 import { networkExposure } from './simulationContext'
 import type {
@@ -14,7 +15,6 @@ import type {
   WarehouseImpact,
 } from '../types'
 
-const exposureRank: Record<Exposure, number> = { must: 4, main: 3, shared: 2, alt_only: 1 }
 
 export interface PropagationEventItem {
   id: string

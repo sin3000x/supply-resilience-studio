@@ -81,6 +81,7 @@ export interface Leg {
   detouredAround?: string[]
   detourEstimated?: boolean
 }
+export type MapLeg = Omit<Leg, 'distanceKm'> & { distanceKm?: number; schematicArrow?: boolean }
 export type RouteParamOverrides = Readonly<Record<string, number>>
 export type RouteParam = {
   key: string

@@ -1,5 +1,8 @@
 import type { Localized, RiskScoreBreakdown, RiskScoreFactorKey } from '../types'
 
+export const RISK_FORMULA_TEX =
+  'R(t) = \\operatorname{clip}_{[0,100]}\\!\\bigl(H \\cdot C_{\\mathrm{event}} \\cdot T(t) \\cdot E\\bigr)'
+
 export interface RiskScoreFactorMeta {
   key: RiskScoreFactorKey
   symbol: string

@@ -46,6 +46,37 @@ describe('loadRiskLaneRoutes', () => {
     vi.restoreAllMocks()
   })
 
+  it('loads the graph only for missing primary geometries and preserves schematic fallback', async () => {
+    const lane: ReferenceLane = {
+      id: 'CNSNZ-AEDXB',
+      origin: 'origin:CNSNZ',
+      destination: 'destination:AEDXB',
+      modes: {
+        sea: {
+          confidence: 'high',
+          anchor_exposure: {},
+          paths: [
+            { id: 'main', role: 'primary', anchors: ['port:AEJEA'] },
+            { id: 'backup', role: 'alternate', anchors: ['port:AEFJR'] },
+          ],
+        },
+      },
+    }
+    const main = makePrecomputed('sea', ['CNSNZ', 'AEJEA', 'AEDXB'], 6100, 18)
+    const nodes = vi.spyOn(multimodalDataService, 'nodes').mockResolvedValue(graph)
+    const geometries = vi.spyOn(multimodalDataService, 'laneGeometries').mockResolvedValue({ main })
+    const routes = await loadRiskLaneRoutes([lane])
+    expect(nodes).not.toHaveBeenCalled()
+    expect(routes).toMatchObject([{ catalogPathId: 'main', modeled: false, legs: main.legs }])
+
+    geometries.mockResolvedValue({ main: { ...main, legs: [] } })
+    const fallback = await loadRiskLaneRoutes([lane])
+    expect(nodes).toHaveBeenCalledTimes(1)
+    expect(fallback).toMatchObject([{ modeled: true, nodeSequence: ['CNSNZ', 'AEJEA', 'AEDXB'] }])
+    expect(await loadRiskLaneRoutes([lane], graph)).toEqual(fallback)
+    expect(nodes).toHaveBeenCalledTimes(1)
+  })
+
   it('returns all primary paths across all lanes, excludes alternates, deduplicates within a lane, and clears touchesAvoidance', async () => {
     const lanes: ReferenceLane[] = [
       {
@@ -244,4 +275,14 @@ describe('extractPathResourceSlots', () => {
     expect(segmentTransportLabel('air', 'zh')).toBe('空运')
     expect(segmentTransportLabel('rail', 'zh')).toBe('铁运')
   })
+})
+
+it('reuses indexes only for the same node snapshot and preserves alias lookup', () => {
+  const index = laneRouteNodes(graph)
+  expect(laneRouteNodes(graph)).toBe(index)
+  expect(index.point('city:CNSNZ')).toBe(index.byId.get('CNSNZ'))
+  const updated = { ...graph[0], name_zh: '更新后的深圳' }
+  const next = laneRouteNodes([updated, ...graph.slice(1)])
+  expect(next.point('city:CNSNZ')).toBe(updated)
+  expect(index.point('city:CNSNZ')).toBe(graph[0])
 })

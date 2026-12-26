@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useRiskSelection } from '../../hooks/useRiskSelection'
+import { useCallback, useState } from 'react'
 import {
   ArrowRight, Bot, Box, Check, ChevronDown, ChevronUp, Clock, FileText, FlaskConical, Heart, MapPin,
   MessageSquare, MessageSquareText, Network, Pencil, Play, Printer, RefreshCw, Repeat2, RotateCcw, Route, Settings2,
   TrendingUp, Wrench, X,
 } from 'lucide-react'
-import { laneLabel, uniqueLanes } from '../../services/scenarioCatalog'
-import { deriveSelectedImpacts } from '../../services/riskIntelligenceService'
+import { laneLabel } from '../../services/scenarioCatalog'
 import { resolveMirofishAgentId } from '../../services/mirofishAgentApi'
 import { runLiveRouteCompareTool } from '../../services/agentToolsService'
 import {
@@ -92,9 +92,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
   const rounds = state.simulation?.rounds ?? []
   const round = rounds.find(item => item.branches.some(candidate => candidate.id === branch?.id))
   const oasis = state.simulation?.oasis
-  const eventStrip = state.events.filter(event => state.selectedEventIds.includes(event.id))
-  const impacts = deriveSelectedImpacts(state.events, state.selectedEventIds)
-  const laneIds = uniqueLanes(impacts)
+  const { selectedEvents: eventStrip, impacts, laneIds } = useRiskSelection(state)
   const defaultBrief = buildDefaultScenarioBrief(eventStrip, laneIds, lang)
   const effectiveBrief = state.scenarioBrief ?? defaultBrief
   const isCustomBrief = state.scenarioBrief !== null
@@ -140,7 +138,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
     {branch.negotiation && <article><div><h3>{labels.settlement[lang]}</h3><p>{branch.negotiation.resolution[lang]}</p></div></article>}
   </div>
 
-  const showPersona = (id: string) => {
+  const showPersona = useCallback((id: string) => {
     setFocusedPersona(id)
     setPersonaFilter('')
     setView('personas')
@@ -149,7 +147,7 @@ export function NetworkImpactView({ state, isManualRun = false, go, openPlaygrou
       card?.focus({ preventScroll: true })
       card?.scrollIntoView({ block: 'nearest' })
     })
-  }
+  }, [])
   const locateInGraph = (entityId: string) => {
     setFocusEntityId(entityId)
     setView('graph')

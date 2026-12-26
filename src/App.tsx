@@ -1,26 +1,26 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { TopBar } from './components/TopBar'
 import { RiskIntelligenceView } from './components/stage1/RiskIntelligenceView'
-import { NetworkImpactView } from './components/stage2/NetworkImpactView'
-import { DecisionLabView } from './components/stage3/DecisionLabView'
 import { buildCopilotReply, CopilotPanel } from './components/CopilotPanel'
 import { readBrowserLanes, readProjectLanes } from './services/laneCatalogStorage'
-import { topLanes, uniqueLanes } from './services/scenarioCatalog'
-import {
-  deriveAvoidanceAnchors,
-  deriveSelectedImpacts,
-  riskIntelligenceService,
-} from './services/riskIntelligenceService'
-import { buildDefaultScenarioBrief } from './services/simulationContext'
-import { mirofishSimulationService } from './services/mirofishSimulationService'
+import { topLanes } from './services/scenarioCatalog'
+import { deriveRiskSelection } from './services/riskSelection'
+import { riskIntelligenceService } from './services/riskIntelligenceService'
+import { useSimulation } from './hooks/useSimulation'
 import { multimodalDataService } from './services/multimodalDataService'
 import { buildCompareModel } from './map/compare-model'
 import { decisionSignature, matchesRouteQuery, planKey } from './services/routeDecisions'
 import type { CompareRoute, RouteQuery } from './map/types'
 import { translator } from './i18n'
 import { createId } from './id'
-import type { AgentPersona, AppState, CopilotAction, ReferenceLane, Stage, Theme } from './types'
+import type { AppState, CopilotAction, ReferenceLane, Stage, Theme } from './types'
 
+const NetworkImpactView = lazy(() =>
+  import('./components/stage2/NetworkImpactView').then(module => ({ default: module.NetworkImpactView })),
+)
+const DecisionLabView = lazy(() =>
+  import('./components/stage3/DecisionLabView').then(module => ({ default: module.DecisionLabView })),
+)
 const NetworkAtlasView = lazy(() =>
   import('./components/atlas/NetworkAtlasView').then((module) => ({ default: module.NetworkAtlasView })),
 )
@@ -57,7 +57,7 @@ function initialState(): AppState {
     routeSelection: { modes: [], via: [] },
     lanes,
     laneId: topLanes.find((id) => lanes.some((lane) => lane.id === id)) ?? lanes[0]?.id ?? '',
-    avoidedAnchors: deriveAvoidanceAnchors(feed.events, initialEvents),
+    avoidedAnchors: deriveRiskSelection(feed.events, initialEvents).avoidance,
     adoptedRoutes: {},
     strategies: [],
     messages: [],
@@ -73,11 +73,6 @@ export default function App() {
   const [playgroundVisited, setPlaygroundVisited] = useState(false)
   const latest = useRef(state)
   latest.current = state
-  const appliedPersonas = useRef<AgentPersona[]>([])
-  const appliedBrief = useRef<string | null>(state.scenarioBrief)
-  const [catalogRetry, setCatalogRetry] = useState(0)
-  const [manualRun, setManualRun] = useState<{ personas: AgentPersona[]; scenarioBrief: string | null } | null>(null)
-  const consumedRun = useRef<typeof manualRun>(null)
   const main = useRef<HTMLElement>(null)
   const t = translator(state.language)
   const [visited, setVisited] = useState<Stage[]>([1])
@@ -133,76 +128,11 @@ export default function App() {
     main.current?.scrollTo({ top: 0 })
     window.scrollTo(0, 0)
   }, [state.stage, atlasOpen, playgroundOpen])
-  useEffect(() => {
-    const controller = new AbortController()
-    Promise.all([
-      mirofishSimulationService.getOntologyGraph(controller.signal),
-      mirofishSimulationService.getAgentPersonas(controller.signal),
-      mirofishSimulationService.getImpactReport?.(controller.signal) ?? Promise.resolve(null),
-    ])
-      .then(([ontology, personas, impactReport]) => {
-        if (controller.signal.aborted) return
-        appliedPersonas.current = personas
-        patch({ ontology, personas, impactReport })
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) patch({ simulationStatus: 'error', simulationError: String(error) })
-      })
-    return () => controller.abort()
-  }, [catalogRetry])
-
-  useEffect(() => {
-    if (!state.ontology) return
-    const controller = new AbortController()
-    const input =
-      manualRun && manualRun !== consumedRun.current ? manualRun.personas : appliedPersonas.current
-    const activeBrief =
-      manualRun && manualRun !== consumedRun.current ? manualRun.scenarioBrief : appliedBrief.current
-    const selected = new Set(state.selectedEventIds)
-    const events = state.events.filter((event) => selected.has(event.id))
-    const resolvedBrief =
-      activeBrief ??
-      buildDefaultScenarioBrief(
-        events,
-        uniqueLanes(deriveSelectedImpacts(state.events, state.selectedEventIds)),
-        latest.current.language,
-      )
-    patch({ runProgress: 0, simulationStatus: 'loading', simulationError: null })
-    void mirofishSimulationService
-      .runSimulation(
-        { events, personas: input, scenarioBrief: resolvedBrief },
-        {
-          signal: controller.signal,
-          onProgress: (runProgress) => {
-            if (!controller.signal.aborted) patch({ runProgress })
-          },
-        },
-      )
-      .then((simulation) => {
-        if (controller.signal.aborted) return
-        consumedRun.current = manualRun
-        appliedPersonas.current = input
-        appliedBrief.current = activeBrief
-        setState((current) => ({
-          ...current,
-          simulation,
-          runProgress: null,
-          simulationStatus: 'ready',
-          personasDirty: current.personas !== input,
-          scenarioBriefDirty: current.scenarioBrief !== activeBrief,
-        }))
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return
-        consumedRun.current = manualRun
-        patch({ runProgress: null, simulationStatus: 'error', simulationError: String(error) })
-      })
-    return () => controller.abort()
-  }, [state.ontology, state.selectedEventIds, state.events, manualRun])
+  const { run, updatePersona, updateScenarioBrief, isManualRun } = useSimulation(state, setState)
 
   const setEventIds = (ids: string[]) => {
-    const before = deriveAvoidanceAnchors(state.events, state.selectedEventIds)
-    const after = deriveAvoidanceAnchors(state.events, ids)
+    const before = deriveRiskSelection(state.events, state.selectedEventIds).avoidance
+    const { avoidance: after, laneIds: affected } = deriveRiskSelection(state.events, ids)
     const nextAvoided = [
       ...new Set([
         ...state.avoidedAnchors.filter((id) => !before.includes(id) || after.includes(id)),
@@ -214,7 +144,6 @@ export default function App() {
       nextAvoided.every((id, i) => id === state.avoidedAnchors[i])
         ? state.avoidedAnchors
         : nextAvoided
-    const affected = uniqueLanes(deriveSelectedImpacts(state.events, ids))
     const laneId =
       affected.length && !affected.includes(state.laneId)
         ? (topLanes.find((id) => affected.includes(id)) ?? affected[0])
@@ -274,27 +203,6 @@ export default function App() {
     })
   }
   const setTheme = (theme: Theme) => patch({ theme })
-  const run = () => {
-    if (state.runProgress !== null || state.simulationStatus === 'loading') return false
-    if (!state.ontology) {
-      patch({ simulationStatus: 'loading', simulationError: null })
-      setCatalogRetry((count) => count + 1)
-      return true
-    }
-    setManualRun({ personas: state.personas, scenarioBrief: state.scenarioBrief })
-    patch({ runProgress: 0, simulationStatus: 'loading' })
-    return true
-  }
-  const updatePersona = (id: string, changes: Partial<Pick<AgentPersona, 'stance' | 'enabled'>>) =>
-    patch({
-      personas: state.personas.map((persona) => (persona.id === id ? { ...persona, ...changes } : persona)),
-      personasDirty: true,
-    })
-  const updateScenarioBrief = (scenarioBrief: string | null) =>
-    patch({
-      scenarioBrief,
-      scenarioBriefDirty: scenarioBrief !== appliedBrief.current,
-    })
   const toggleAtlas = () => {
     setAtlasVisited(true)
     setPlaygroundOpen(false)
@@ -428,30 +336,34 @@ export default function App() {
         </div>
         {visited.includes(2) && (
           <div hidden={state.stage !== 2 || atlasOpen || playgroundOpen}>
-            <NetworkImpactView
-              state={state}
-              isManualRun={manualRun !== null}
-              go={go}
-              openPlayground={openPlayground}
-              toggleEvent={toggleEvent}
-              run={run}
-              setBranch={(branchId) => patch({ branchId })}
-              updatePersona={updatePersona}
-              updateScenarioBrief={updateScenarioBrief}
-            />
+            <Suspense fallback={<p role="status">{t('stage2')}…</p>}>
+              <NetworkImpactView
+                state={state}
+                isManualRun={isManualRun}
+                go={go}
+                openPlayground={openPlayground}
+                toggleEvent={toggleEvent}
+                run={run}
+                setBranch={(branchId) => patch({ branchId })}
+                updatePersona={updatePersona}
+                updateScenarioBrief={updateScenarioBrief}
+              />
+            </Suspense>
           </div>
         )}
         {playgroundVisited && (
           <div hidden={!playgroundOpen}>
-            <DecisionLabView
-              state={state}
-              setView={(decisionView) => patch({ decisionView })}
-              setLane={setLane}
-              setRouteSelection={setRouteSelection}
-              toggleAvoid={toggleAvoid}
-              adopt={adopt}
-              toggleStrategy={toggleStrategy}
-            />
+            <Suspense fallback={<p role="status">{t('playground')}…</p>}>
+              <DecisionLabView
+                state={state}
+                setView={(decisionView) => patch({ decisionView })}
+                setLane={setLane}
+                setRouteSelection={setRouteSelection}
+                toggleAvoid={toggleAvoid}
+                adopt={adopt}
+                toggleStrategy={toggleStrategy}
+              />
+            </Suspense>
           </div>
         )}
         {atlasVisited && (

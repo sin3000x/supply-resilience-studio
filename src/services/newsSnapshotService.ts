@@ -1,3 +1,4 @@
+import { exposureRank } from './riskSelection'
 import bundle from '../generated/referenceBundle.json'
 import defaultNewsSources from '../../data/config/newsSources.json'
 import recentNews from '../../data/demo/recent-news.json'
@@ -17,7 +18,6 @@ import type {
 } from '../types'
 
 const anchors: Record<string, Anchor> = bundle.anchors
-const exposureRank: Record<Exposure, number> = { must: 4, main: 3, shared: 2, alt_only: 1 }
 
 export function computeAnchorImpacts(lanes: ReferenceLane[], targets: string[], modes?: Mode[]): LaneImpact[] {
   return lanes

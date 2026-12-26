@@ -1,3 +1,4 @@
+import { useRiskSelection } from '../../hooks/useRiskSelection'
 import { useMemo, useState } from 'react'
 import {
   ArrowDownToLine,
@@ -137,7 +138,7 @@ export function DecisionLabView({
       : (checks?.data?.get(lane) ?? 'checking'),
   }))
   const checkingRoutes = allAdopted.some((route) => route.status === 'checking')
-  const selectedEvents = state.events.filter((event) => state.selectedEventIds.includes(event.id))
+  const { selectedEvents } = useRiskSelection(state)
   const exportPackage = () => {
     const payload = {
       scenario: t('scenario'),

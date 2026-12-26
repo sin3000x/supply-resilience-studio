@@ -1,9 +1,9 @@
+import { deriveRiskSelection } from './riskSelection'
 import bundle from '../generated/referenceBundle.json'
 import { buildWatchlistFromEvents, buildRecentNewsEvents, snapshotNewsSources, snapshotWindow } from './newsSnapshotService'
-import type { Anchor, Exposure, LaneImpact, Localized, ReferenceLane, RiskEvent, RiskFeedSnapshot, RiskFeedWindow } from '../types'
+import type { Anchor, Localized, ReferenceLane, RiskEvent, RiskFeedSnapshot, RiskFeedWindow } from '../types'
 
 const anchors: Record<string, Anchor> = bundle.anchors
-const exposureRank: Record<Exposure, number> = { must: 4, main: 3, shared: 2, alt_only: 1 }
 
 const regionMap = new Map<string, Localized>(
   bundle.regions.map(region => [region.id, region.name as Localized])
@@ -39,24 +39,11 @@ export function deriveSignals(events: RiskEvent[]) {
     .sort((a, b) => b.date.localeCompare(a.date))
 }
 
-export function deriveSelectedImpacts(events: RiskEvent[], selectedEventIds: string[]): LaneImpact[] {
-  const unique = new Map<string, LaneImpact>()
-  events
-    .filter(event => selectedEventIds.includes(event.id))
-    .flatMap(event => event.lanes)
-    .forEach(impact => {
-      const key = `${impact.id}:${impact.mode}`
-      const existing = unique.get(key)
-      if (!existing || exposureRank[existing.exposure] < exposureRank[impact.exposure]) {
-        unique.set(key, impact)
-      }
-    })
-  return [...unique.values()].sort((a, b) => exposureRank[b.exposure] - exposureRank[a.exposure])
-}
+export const deriveSelectedImpacts = (events: RiskEvent[], ids: string[]) =>
+  deriveRiskSelection(events, ids).impacts
 
-export function deriveAvoidanceAnchors(events: RiskEvent[], selectedEventIds: string[]): string[] {
-  return [...new Set(events.filter(event => selectedEventIds.includes(event.id)).flatMap(event => event.avoidance))]
-}
+export const deriveAvoidanceAnchors = (events: RiskEvent[], ids: string[]) =>
+  deriveRiskSelection(events, ids).avoidance
 
 export function eventDateKey(iso: string): string {
   return iso.slice(0, 10)

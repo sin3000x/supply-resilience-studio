@@ -46,3 +46,18 @@ it('automatically includes sea-air only when both sea and air are selected', asy
   expect(bodies[1].modes).toEqual(['sea'])
   expect(bodies[2].modes).toEqual(['air'])
 })
+
+it('isolates endpoints and releases failed requests for retry', async () => {
+  const fetchMock = vi.fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(Response.json({ alternatives: [] }))
+    .mockResolvedValueOnce(Response.json({ routes: [] }))
+  vi.stubGlobal('fetch', fetchMock)
+  const failed = multimodalDataService.routes(query)
+  expect(multimodalDataService.routes(query)).toBe(failed)
+  const comparison = multimodalDataService.compare(query)
+  await expect(failed).rejects.toThrow('offline')
+  await expect(comparison).resolves.toEqual({ alternatives: [] })
+  await expect(multimodalDataService.routes(query)).resolves.toEqual({ routes: [] })
+  expect(fetchMock.mock.calls.map(([url]) => url.split('/v1/')[1])).toEqual(['routes', 'routes/compare', 'routes'])
+})

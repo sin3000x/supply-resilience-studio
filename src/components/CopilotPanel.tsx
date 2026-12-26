@@ -9,11 +9,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { computeResilience, strategies, uniqueLanes } from '../services/scenarioCatalog'
+import { computeResilience, strategies } from '../services/scenarioCatalog'
 import { multimodalDataService } from '../services/multimodalDataService'
 import { currentRouteQuery, decisionSignature, planLabel, routeTitle } from '../services/routeDecisions'
 import { buildCompareModel, formatCostMultiplier, formatDeltaDays } from '../map/compare-model'
-import { deriveSelectedImpacts } from '../services/riskIntelligenceService'
+import { deriveRiskSelection } from '../services/riskSelection'
 import {
   activeBranch,
   formatDelay,
@@ -51,9 +51,7 @@ export async function buildCopilotReply(
   intent?: string,
 ): Promise<CopilotMessage> {
   const lang = state.language
-  const t = translator(lang)
-  const selected = state.events.filter((event) => state.selectedEventIds.includes(event.id))
-  const impacted = uniqueLanes(deriveSelectedImpacts(state.events, state.selectedEventIds))
+  const { selectedEvents: selected, laneIds: impacted } = deriveRiskSelection(state.events, state.selectedEventIds)
   const branch = activeBranch(state.simulation, state.branchId)
   const mentioned = question.match(/@([\w:-]+)/g)?.map((match) => match.slice(1)) ?? []
   const mentionedLane = mentioned.find((id) => state.lanes.some((lane) => lane.id === id))

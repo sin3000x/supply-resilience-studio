@@ -52,9 +52,6 @@ export function nodeIdMap(nodes: GraphNode[]) {
 }
 
 const routerBase = (import.meta.env.VITE_MULTIMODAL_ROUTER_BASE_URL || '/api/router').replace(/\/+$/, '')
-const pendingRoutes = new Map<string, Promise<RoutesData>>()
-const pendingComparisons = new Map<string, Promise<CompareData>>()
-
 const storageKey = 'resilflow.routeParams.v2'
 const listeners = new Set<() => void>()
 
@@ -112,8 +109,31 @@ async function routerJson<T>(path: string, options: RequestInit): Promise<T> {
   return response.json()
 }
 
+// Each endpoint owns its in-flight requests, even when the payloads are identical.
+function routeRequest<T>(path: string) {
+  const pending = new Map<string, Promise<T>>()
+  return ({ from, to, modes, avoid, via }: RouteQuery): Promise<T> => {
+    if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
+    const requestModes =
+      modes.includes('sea') && modes.includes('air')
+        ? [...new Set([...modes, 'sea-air'])]
+        : modes
+    const params = Object.keys(overrides).length ? overrides : undefined
+    const body = JSON.stringify({ from, to, modes: requestModes, avoid, via, params, maxRoutes: 12, includeGeometry: true })
+    const existing = pending.get(body)
+    if (existing) return existing
+    const request = routerJson<T>(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    }).finally(() => pending.delete(body))
+    pending.set(body, request)
+    return request
+  }
+}
+
 export const multimodalDataService: MultimodalProvider = {
-  world: () => asset('countries.geojson'),
+  world: () => asset<WorldGeometry>('country-shapes.json').catch(() => asset<WorldGeometry>('countries.geojson')),
   nodes: () => asset<{ nodes: GraphNode[] }>('graph/nodes.json').then(catalog => catalog.nodes),
   laneGeometries: () => asset<Record<string, PrecomputedLaneRoute>>('lane-geometries.json'),
   layer: layer => asset(`graph/links-${layer}.json`),
@@ -125,42 +145,8 @@ export const multimodalDataService: MultimodalProvider = {
     return nodes
   },
   params: () => routerJson<RouteModelParams>('/v1/model/params', {}),
-  routes({ from, to, modes, avoid, via }) {
-    if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
-    const requestModes =
-      modes.includes('sea') && modes.includes('air')
-        ? [...new Set([...modes, 'sea-air'])]
-        : modes
-    const params = Object.keys(overrides).length ? overrides : undefined
-    const body = JSON.stringify({ from, to, modes: requestModes, avoid, via, params, maxRoutes: 12, includeGeometry: true })
-    const pending = pendingRoutes.get(body)
-    if (pending) return pending
-    const request = routerJson<RoutesData>('/v1/routes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-    }).finally(() => pendingRoutes.delete(body))
-    pendingRoutes.set(body, request)
-    return request
-  },
-  compare({ from, to, modes, avoid, via }) {
-    if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
-    const requestModes =
-      modes.includes('sea') && modes.includes('air')
-        ? [...new Set([...modes, 'sea-air'])]
-        : modes
-    const params = Object.keys(overrides).length ? overrides : undefined
-    const body = JSON.stringify({ from, to, modes: requestModes, avoid, via, params, maxRoutes: 12, includeGeometry: true })
-    const pending = pendingComparisons.get(body)
-    if (pending) return pending
-    const request = routerJson<CompareData>('/v1/routes/compare', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-    }).finally(() => pendingComparisons.delete(body))
-    pendingComparisons.set(body, request)
-    return request
-  },
+  routes: routeRequest<RoutesData>('/v1/routes'),
+  compare: routeRequest<CompareData>('/v1/routes/compare'),
 }
 
 export function useMapResource<T>(

@@ -1,0 +1,118 @@
+import { useMemo, useState } from 'react'
+import { useGraphNodes } from '../../hooks/useGraphNodes'
+import type { AppState } from '../../types'
+import type { CompareRoute, RouteMode, RoutingMode } from '../../map/types'
+import { routeSignature } from '../../map/compare-model'
+import { currentRouteQuery, planKey } from '../../services/routeDecisions'
+import {
+  multimodalDataService,
+  useMapResource,
+  useRouteParamOverrides,
+} from '../../services/multimodalDataService'
+import { evaluateBusinessLane } from '../../services/businessBackupEvaluation'
+
+const empty: never[] = []
+const fetchSpaces = () => multimodalDataService.layer('airspace')
+
+function routeMatchesModes(mode: RouteMode, modes: readonly RoutingMode[]): boolean {
+  if (modes.includes(mode as RoutingMode)) return true
+  if (mode === 'sea-air') return modes.includes('sea') && modes.includes('air')
+  if (mode === 'sea-land') return modes.includes('sea') && (modes.includes('rail') || modes.includes('road'))
+  return false
+}
+
+export function useRoutePlanning(state: AppState) {
+  const { language } = state
+  const { catalog, nodes, ids, byId, rememberNodes: remember } = useGraphNodes('search-first')
+  const spaces = useMapResource(fetchSpaces)
+  const laneGeometries = useMapResource(multimodalDataService.laneGeometries)
+  const modelParams = useMapResource(multimodalDataService.params)
+  const query = useMemo(
+    () => currentRouteQuery(state),
+    [state.lanes, state.laneId, state.routeSelection, state.avoidedAnchors],
+  )
+  const viewKey = `${query.from}/${query.to}/${query.via.join('/')}`
+  const overrides = useRouteParamOverrides()
+  const [attempt, setAttempt] = useState(0)
+  const fetchRoutes = useMemo(() => () => multimodalDataService.routes(query), [query, attempt, overrides])
+  const routesResult = useMapResource(
+    query.from && query.to && query.modes.length ? fetchRoutes : undefined,
+    { keepPreviousData: true, resetKey: viewKey },
+  )
+  const isFetchingRoutes = Boolean(
+    query.from && query.to && query.modes.length && routesResult && routesResult.load !== fetchRoutes,
+  )
+  const current = planKey(query, state.lanes)
+  const avoided = useMemo(() => state.avoidedAnchors.map(ids.router), [state.avoidedAnchors, ids])
+  const routeAvoid = routesResult?.data?.avoid ?? avoided
+  const systemRoutes = useMemo<CompareRoute[]>(() => {
+    const raw = routesResult?.data?.routes ?? empty
+    const filtered = isFetchingRoutes
+      ? raw.filter((route) => routeMatchesModes(route.mode, query.modes))
+      : raw
+    const hasVia = query.via.length > 0
+    const hasAvoid = routeAvoid.length > 0
+    return filtered.map((route) => ({
+      ...route,
+      routeId: `${hasVia ? 'via' : 'alt'}::${route.routeId}`,
+      rawRouteId: route.routeId,
+      compareGroup: 'disrupted' as const,
+      compareRole: hasVia ? 'via' : hasAvoid ? 'detour' : 'unchanged',
+      signature: routeSignature(route),
+    }))
+  }, [routesResult?.data?.routes, isFetchingRoutes, query.modes, query.via.length, routeAvoid.length])
+  const businessEval = useMemo(
+    () =>
+      evaluateBusinessLane({
+        query,
+        lanes: state.lanes,
+        nodes,
+        precomputed: laneGeometries?.data,
+        systemRoutes,
+        avoidIds: routeAvoid,
+        spaces: spaces?.data,
+        modelParams: modelParams?.data,
+        overrides,
+        language,
+      }),
+    [
+      query,
+      state.lanes,
+      nodes,
+      laneGeometries?.data,
+      systemRoutes,
+      routeAvoid,
+      spaces?.data,
+      modelParams?.data,
+      overrides,
+      language,
+    ],
+  )
+  const businessRoutes = useMemo(() => businessEval.backups.map((item) => item.route), [businessEval.backups])
+  const badgeByRouteId = useMemo(() => {
+    const map = new Map<string, string>()
+    businessRoutes.forEach((route, i) => map.set(route.routeId, `B${i + 1}`))
+    systemRoutes.forEach((route, i) => map.set(route.routeId, `S${i + 1}`))
+    return map
+  }, [businessRoutes, systemRoutes])
+  return {
+    catalog,
+    ids,
+    byId,
+    remember,
+    spaces,
+    query,
+    viewKey,
+    current,
+    overrides,
+    avoided,
+    routeAvoid,
+    routesResult,
+    isFetchingRoutes,
+    systemRoutes,
+    businessRoutes,
+    businessEval,
+    badgeByRouteId,
+    retry: () => setAttempt((value) => value + 1),
+  }
+}

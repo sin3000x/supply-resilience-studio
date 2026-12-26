@@ -1,46 +1,41 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useLayerMenu } from '../../hooks/useLayerMenu'
+import { CompactEventCard, iconByChannel } from './CompactEventCard'
+import { useRiskSelection } from '../../hooks/useRiskSelection'
+import { useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
   Calculator,
-  ChevronDown,
   ChevronRight,
   Globe2,
   Hash,
   Layers,
   ListFilter,
-  MapPin,
   Plus,
   Radio,
   Search,
   Settings2,
-  ShieldAlert,
   Ship,
-  Waves,
-  Wind,
-  ChartNoAxesCombined,
   X,
 } from 'lucide-react'
 import { anchors, avoidanceIds, channels, endpointDisplayName, laneLabel, severity, stampLabel, uniqueLanes } from '../../services/scenarioCatalog'
-import { deriveSelectedImpacts, deriveSignals, deriveTimelineDates, eventDateKey } from '../../services/riskIntelligenceService'
+import { deriveSignals, deriveTimelineDates, eventDateKey } from '../../services/riskIntelligenceService'
 import { pair, translator } from '../../i18n'
 import { createId } from '../../id'
-import type { AppState, Channel, Coordinates, NewsSource, ReferenceLane, RiskEvent, SourceCategory, WatchlistKeyword } from '../../types'
+import type { AppState, Channel, Coordinates, NewsSource, SourceCategory, WatchlistKeyword } from '../../types'
 import { Badge, Modal, Tabs, Toggle } from '../ui'
 import { MultimodalMapCanvas, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
-import { multimodalDataService, nodeName, useMapResource } from '../../services/multimodalDataService'
+import { nodeName, useMapResource } from '../../services/multimodalDataService'
 import { anchorGraphNode, loadRiskLaneRoutes, routeRoleLabel } from '../../services/laneRoutes'
 import { modeTitle } from '../../map/mode-labels'
 import { layerName, useGraphLayers } from '../atlas/graphLayers'
 import type { GraphLayer } from '../../map/types'
 import { RiskPropagationFlow } from './RiskPropagationFlow'
-import { EventScoreBreakdownPanel, MathFormula, RISK_FORMULA_TEX, RiskScoreModelModal } from './RiskScoreBreakdown'
+import { MathFormula, RISK_FORMULA_TEX, RiskScoreModelModal } from './RiskScoreBreakdown'
 import { RISK_SCORE_FACTORS, formatFactorValue } from '../../services/riskScoring'
 
 const categories: SourceCategory[] = ['world', 'regional', 'trade', 'shipping', 'official', 'weather', 'market']
 const periods = [{ id: '24h', days: 1 }, { id: '3d', days: 3 }, { id: '7d', days: 8 }, { id: 'all', days: Infinity }] as const
 const riskMapExtent: Coordinates[] = [[16, -28], [120, 41]]
-const iconByChannel = { maritime: Waves, policy: ShieldAlert, weather: Wind, market: ChartNoAxesCombined }
-const channelStyle = { maritime: 'plain', policy: 'plain', weather: 'plain', market: 'plain' } as const
 const markerOffsets: [number, number][] = [[23, -14], [-14, 20], [-11, -21], [30, 17], [-15, 2], [-19, -8]]
 const extraMapHubs = ['city:CNGGZ', 'city:CNSNZ', 'city:HKHKG', 'city:AEDXB', 'city:SARUH', 'city:EGCAI', 'city:KWKWI', 'city:QADOH', 'city:OMMCT', 'city:BHAMH'] as const
 const hubOffsets: Partial<Record<typeof extraMapHubs[number], [number, number]>> = {
@@ -80,26 +75,11 @@ export function RiskIntelligenceView({
   const [enabledLayers, setEnabledLayers] = useState<GraphLayer[]>([])
   const [showChokes, setShowChokes] = useState(true)
   const [showHubs, setShowHubs] = useState(true)
-  const [layersOpen, setLayersOpen] = useState(false)
-  const layerControlRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!layersOpen) return
-    const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Node && !layerControlRef.current?.contains(event.target)) {
-        setLayersOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [layersOpen])
+  const { layersOpen, setLayersOpen, layerControl } = useLayerMenu()
   const { loaded, errors } = useGraphLayers(enabledLayers)
-  const graph = useMapResource(multimodalDataService.nodes)
-  const contextLoader = useMemo(() => {
-    if (!graph?.data) return undefined
-    return () => loadRiskLaneRoutes(state.lanes, graph.data!)
-  }, [graph?.data, state.lanes])
+  const contextLoader = useMemo(() => () => loadRiskLaneRoutes(state.lanes), [state.lanes])
   const context = useMapResource(contextLoader, { keepPreviousData: true })
-  const timelineDates = deriveTimelineDates(feedWindow)
+  const timelineDates = useMemo(() => deriveTimelineDates(feedWindow), [feedWindow])
   const [channel, setChannel] = useState<'all' | Channel>('all')
   const [signalsOpen, setSignalsOpen] = useState(false)
   const [watchlistOpen, setWatchlistOpen] = useState(false)
@@ -122,32 +102,44 @@ export function RiskIntelligenceView({
   const startDate = periodDays === Infinity
     ? timelineDates[0] ?? feedWindow.start
     : timelineDates[Math.max(0, timelineDates.length - periodDays)] ?? feedWindow.start
-  const enabledKeywords = watchlist.filter(item => item.enabled)
-  const enabledEventIds = new Set(enabledKeywords.flatMap(item => item.eventIds))
-  const keyword = watchlist.find(item => item.id === activeKeyword && item.enabled)
-  const isKeywordNarrowed = Boolean(keyword) || (keywordFilterOnly && enabledKeywords.length < watchlist.length)
-
-  const scopedEvents = events.filter(event => {
-    const eventDate = eventDateKey(event.date)
-    return (
-      eventDate <= latestDate &&
-      eventDate >= startDate &&
-      (keyword ? keyword.eventIds.includes(event.id) : (!keywordFilterOnly || enabledEventIds.has(event.id)))
-    )
-  })
-  const filtered = scopedEvents.filter(event =>
+  const { enabledKeywords, keyword, isKeywordNarrowed, scopedEvents } = useMemo(() => {
+    const enabledKeywords = watchlist.filter(item => item.enabled)
+    const enabledEventIds = new Set(enabledKeywords.flatMap(item => item.eventIds))
+    const keyword = enabledKeywords.find(item => item.id === activeKeyword)
+    const isKeywordNarrowed = Boolean(keyword) || (keywordFilterOnly && enabledKeywords.length < watchlist.length)
+    const scopedEvents = events.filter(event => {
+      const eventDate = eventDateKey(event.date)
+      return (
+        eventDate <= latestDate &&
+        eventDate >= startDate &&
+        (keyword ? keyword.eventIds.includes(event.id) : (!keywordFilterOnly || enabledEventIds.has(event.id)))
+      )
+    })
+    return { enabledKeywords, keyword, isKeywordNarrowed, scopedEvents }
+  }, [watchlist, activeKeyword, keywordFilterOnly, events, latestDate, startDate])
+  const filtered = useMemo(() => scopedEvents.filter(event =>
     channel === 'all' || event.channel === channel || (channel === 'maritime' && event.channel === 'policy'),
-  )
+  ), [scopedEvents, channel])
 
-  const currentIds = filtered.map(event => event.id)
-  const enabledSources = new Set(sources.filter(source => source.enabled).map(source => source.name))
-  const visibleSignals = deriveSignals(events).filter(signal => currentIds.includes(signal.eventId) && enabledSources.has(signal.source))
-  const activeLanes = new Set(uniqueLanes(deriveSelectedImpacts(events, selectedEventIds)))
-  const focusedLanes = new Set(uniqueLanes(events.find(event => event.id === hovered)?.lanes ?? []))
+  const signals = useMemo(() => deriveSignals(events), [events])
+  const enabledSources = useMemo(
+    () => new Set(sources.filter(source => source.enabled).map(source => source.name)),
+    [sources],
+  )
+  const visibleSignals = useMemo(() => {
+    const currentIds = new Set(filtered.map(event => event.id))
+    return signals.filter(signal => currentIds.has(signal.eventId) && enabledSources.has(signal.source))
+  }, [filtered, enabledSources, signals])
+  const { laneIds } = useRiskSelection(state)
+  const activeLanes = useMemo(() => new Set(laneIds), [laneIds])
+  const focusedLanes = useMemo(
+    () => new Set(uniqueLanes(events.find(event => event.id === hovered)?.lanes ?? [])),
+    [events, hovered],
+  )
 
   const selectedRouteObj = context?.data?.find(route => route.routeId === selectedRoute)
   const hasFocus = Boolean(focusedLanes.size || hoveredLane || selectedLaneId || selectedRoute)
-  const routes: MapRoute[] = context?.data?.map(route => {
+  const routes = useMemo<MapRoute[]>(() => context?.data?.map(route => {
     const id = route.laneId!
     const isFocused = selectedRoute
       ? (route.routeId === selectedRoute || focusedLanes.has(id) || hoveredLane === id)
@@ -164,11 +156,16 @@ export function RiskIntelligenceView({
           ? 'highlight'
           : 'context',
     }
-  }) ?? []
+  }) ?? [], [context?.data, selectedRoute, focusedLanes, hoveredLane, selectedLaneId, hasFocus, activeLanes, language, state.lanes])
 
-  const laneChips = routes.filter((route, index, all) =>
-    all.findIndex(item => item.laneId === route.laneId) === index,
-  )
+  const laneChips = useMemo(() => {
+    const seen = new Set<string>()
+    return routes.filter(route => {
+      if (seen.has(route.laneId!)) return false
+      seen.add(route.laneId!)
+      return true
+    })
+  }, [routes])
   const detectedModes = (['sea', 'air', 'rail', 'road'] as const).filter(mode =>
     routes.some(route => route.legs.some(leg => leg.mode === mode)),
   )
@@ -190,15 +187,18 @@ export function RiskIntelligenceView({
     () => new Map((loaded.airspace ?? []).flatMap(space => space.refId ? [[space.refId, space.id]] : [])),
     [loaded.airspace],
   )
-  const affectedAirspaces = [...new Set(
-    filtered
-      .filter(event => selectedEventIds.includes(event.id) || event.id === hovered)
-      .flatMap(event => event.anchors.flatMap(id => airspaceEvents.get(id) ?? [])),
-  )]
-  for (const id of state.avoidedAnchors) {
-    const space = airspaceEvents.get(id)
-    if (space && !affectedAirspaces.includes(space)) affectedAirspaces.push(space)
-  }
+  const affectedAirspaces = useMemo(() => {
+    const spaces = new Set(
+      filtered
+        .filter(event => selectedEventIds.includes(event.id) || event.id === hovered)
+        .flatMap(event => event.anchors.flatMap(id => airspaceEvents.get(id) ?? [])),
+    )
+    for (const id of state.avoidedAnchors) {
+      const space = airspaceEvents.get(id)
+      if (space) spaces.add(space)
+    }
+    return [...spaces]
+  }, [filtered, selectedEventIds, hovered, airspaceEvents, state.avoidedAnchors])
 
   const baseMarkers: MapOverlay[] = [
     ...(showChokes ? avoidanceIds : [])
@@ -418,8 +418,8 @@ export function RiskIntelligenceView({
             {([
               { id: 'all', label: 'all', Icon: ListFilter },
               { id: 'maritime', label: 'geopolitics', Icon: Ship },
-              { id: 'weather', label: 'weather', Icon: Wind },
-              { id: 'market', label: 'market', Icon: ChartNoAxesCombined },
+              { id: 'weather', label: 'weather', Icon: iconByChannel.weather },
+              { id: 'market', label: 'market', Icon: iconByChannel.market },
             ] as const).map(({ id, label, Icon }) => {
               const count = scopedEvents.filter(e => id === 'all' || e.channel === id || (id === 'maritime' && e.channel === 'policy')).length
               return (
@@ -490,12 +490,12 @@ export function RiskIntelligenceView({
               <div className="section-title">
                 <Globe2 size={16} className="section-head-icon" />
                 <h2>{pair('风险态势与受影响现有路线', 'Situation Map & Impacted Existing Lanes')[language]}</h2>
-                {(graph?.error || context?.error || Object.values(errors).some(Boolean)) && (
+                {(context?.error || Object.values(errors).some(Boolean)) && (
                   <small role="status">{zh ? '部分地图数据加载失败' : 'Some map data failed to load'}</small>
                 )}
               </div>
               <div className="risk-map-controls">
-                <div className="risk-layers-wrap" ref={layerControlRef}>
+                <div className="risk-layers-wrap" ref={layerControl}>
                   <button
                     type="button"
                     className="button"
@@ -582,7 +582,7 @@ export function RiskIntelligenceView({
               onHover={id => setHovered(events.some(event => event.id === id) ? id : null)}
               links={{ sea: enabledLayers.includes('sea') ? loaded.sea : undefined }}
               spaces={enabledLayers.includes('airspace') ? loaded.airspace : undefined}
-              avoid={enabledLayers.includes('airspace') ? affectedAirspaces : []}
+              avoid={enabledLayers.includes('airspace') ? affectedAirspaces : undefined}
               showSpaces={enabledLayers.includes('airspace')}
               renderPopup={hit => {
                 const route = hit.route
@@ -806,121 +806,5 @@ export function RiskIntelligenceView({
         </Modal>
       )}
     </div>
-  )
-}
-
-function CompactEventCard({
-  event,
-  lanes,
-  language,
-  checked,
-  toggle,
-  expanded,
-  expand,
-  onHover,
-  onOpenModel,
-}: {
-  event: RiskEvent
-  lanes: ReferenceLane[]
-  language: AppState['language']
-  checked: boolean
-  toggle: () => void
-  expanded: boolean
-  expand: () => void
-  onHover: (id: string | null) => void
-  onOpenModel: () => void
-}) {
-  const t = translator(language)
-  const zh = language === 'zh'
-  const Icon = iconByChannel[event.channel]
-  const laneCount = uniqueLanes(event.lanes).length
-  const distinct = event.lanes.filter((item, index, list) => list.findIndex(entry => entry.id === item.id) === index)
-
-  return (
-    <article
-      className={`rail-event-card ${checked ? 'selected' : ''}`}
-      onMouseEnter={() => onHover(event.id)}
-      onMouseLeave={() => onHover(null)}
-    >
-      <div className="rail-event-click" onClick={toggle}>
-        <div className="event-meta">
-          <label onClick={e => e.stopPropagation()}>
-            <input type="checkbox" checked={checked} onChange={toggle} aria-label={event.title[language]} />
-            <Badge tone={channelStyle[event.channel]}>
-              <Icon size={11} />
-              {t(event.channel)}
-            </Badge>
-          </label>
-          <button
-            type="button"
-            className={`event-score event-score-btn tone-${severity(event.score)}`}
-            onClick={e => {
-              e.stopPropagation()
-              expand()
-            }}
-            aria-expanded={expanded}
-            title={zh ? '查看评分依据' : 'View score rationale'}
-          >
-            <i />
-            {t(severity(event.score))}
-            <b className="tnum">{event.score}</b>
-          </button>
-        </div>
-        <h3>{event.title[language]}</h3>
-        <p className="rail-event-summary">{event.summary[language]}</p>
-      </div>
-
-      <div className="rail-event-foot">
-        <span className="rail-lane-badge" title={`${laneCount} ${t('laneImpact')}`}>
-          <MapPin size={11} />
-          {laneCount} {zh ? '条线路' : 'lanes'}
-        </span>
-        <time className="code muted" title={stampLabel(event.date)}>
-          {event.date.slice(5, 16).replace('T', ' ')}
-        </time>
-        <button
-          type="button"
-          className="text-button rail-expand-btn"
-          onClick={expand}
-          aria-expanded={expanded}
-        >
-          {zh ? '依据·证据' : 'Score·Evidence'} <span className="tnum">{event.evidence.length}</span>
-          <ChevronDown size={13} className={expanded ? 'rotate' : ''} />
-        </button>
-      </div>
-
-      {expanded && (
-        <div className="evidence-list">
-          {event.scoreBreakdown && (
-            <EventScoreBreakdownPanel
-              breakdown={event.scoreBreakdown}
-              language={language}
-              onOpenModel={onOpenModel}
-            />
-          )}
-          <div className="evidence-section-label">
-            <strong>{zh ? '多源证据' : 'Corroborating evidence'}</strong>
-            <span className="code muted">{event.evidence.length}</span>
-          </div>
-          {event.evidence.map(evidence => (
-            <div key={evidence.headline}>
-              <small>{evidence.source} · {stampLabel(evidence.date)}</small>
-              <p>{evidence.headline}</p>
-            </div>
-          ))}
-          <details>
-            <summary>{t('laneImpact')} ({laneCount})</summary>
-            <div className="chip-row">
-              {distinct.map(item => (
-                <Badge key={item.id}>
-                  <span title={item.id}>{laneLabel(item.id, language, lanes)}</span>
-                  {t(item.mode)} · {t(item.exposure)}
-                </Badge>
-              ))}
-            </div>
-          </details>
-        </div>
-      )}
-    </article>
   )
 }

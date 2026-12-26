@@ -72,6 +72,7 @@ export function MultimodalMapCanvas({
   const zh = language === 'zh'
   const frame = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const suspended = useRef(false)
   const dimensions = useRef({width:0,height:0})
   const view = useRef<MapView>({...defaultView})
   const [zoom,setZoom] = useState(1)
@@ -105,7 +106,7 @@ export function MultimodalMapCanvas({
   useEffect(()=>{
     render.current = time => {
       const element = canvas.current
-      if (!element || !dimensions.current.width || !dimensions.current.height) return
+      if (!element || !dimensions.current.width || !dimensions.current.height || element.closest('[hidden]')) return
       const ctx = element.getContext('2d')
       if (!ctx) return
       const ratio = window.devicePixelRatio || 1
@@ -118,9 +119,12 @@ export function MultimodalMapCanvas({
     }
   })
   const invalidate = useCallback(()=>{
-    if (!pending.current) pending.current = requestAnimationFrame(time => {pending.current = 0; render.current(time)})
+    if (!suspended.current && !pending.current) pending.current = requestAnimationFrame(time => {pending.current = 0; render.current(time)})
   },[])
-  useEffect(invalidate)
+  useEffect(invalidate, [
+    invalidate, language, world, preparedGraph, preparedSpaces, preparedFir, preparedRoutes,
+    markers, nodeMarkers, avoid, selectedRoute, selectedNode, hoveredId, showSpaces,
+  ])
   const setView = useCallback((next:MapView)=>{
     const {width,height} = dimensions.current
     if (!width || !height) return
@@ -147,7 +151,14 @@ export function MultimodalMapCanvas({
     const measure = () => {
       const bounds = element.getBoundingClientRect()
       const width = bounds.width, height = bounds.height
-      if (width === 0 || height === 0) return
+      // Retain the previous viewport while hidden, including the user's pan and zoom.
+      const resuming = suspended.current
+      suspended.current = width === 0 || height === 0
+      if (suspended.current) {
+        cancelAnimationFrame(pending.current)
+        pending.current = 0
+        return
+      }
       const initial = dimensions.current.width === 0
       const ratio = window.devicePixelRatio || 1
       const nextWidth = Math.round(width * ratio)
@@ -161,7 +172,7 @@ export function MultimodalMapCanvas({
       if (initial) {
         refit.current()
         invalidate()
-      } else if (bufferChanged) {
+      } else if (bufferChanged || resuming) {
         if (pending.current) {
           cancelAnimationFrame(pending.current)
           pending.current = 0

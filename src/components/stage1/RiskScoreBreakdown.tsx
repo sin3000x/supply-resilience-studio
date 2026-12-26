@@ -1,37 +1,29 @@
-import { useMemo } from 'react'
-import katex from 'katex'
+import { lazy, Suspense } from 'react'
 import 'katex/dist/katex.min.css'
 import { Calculator } from 'lucide-react'
 import { severity } from '../../services/scenarioCatalog'
-import { RISK_SCORE_FACTORS, formatFactorValue, normalizeFactorRatio } from '../../services/riskScoring'
+import { RISK_FORMULA_TEX, RISK_SCORE_FACTORS, formatFactorValue, normalizeFactorRatio } from '../../services/riskScoring'
 import type { Translator } from '../../i18n'
 import type { Language, RiskEvent, RiskScoreBreakdown } from '../../types'
 import { Badge, Modal } from '../ui'
 
-export const RISK_FORMULA_TEX =
-  'R(t) = \\operatorname{clip}_{[0,100]}\\!\\bigl(H \\cdot C_{\\mathrm{event}} \\cdot T(t) \\cdot E\\bigr)'
+export { RISK_FORMULA_TEX } from '../../services/riskScoring'
+
+// Vite renders the always-visible formula with the same KaTeX version as the detail views.
+declare const __RISK_FORMULA_HTML__: string
+const DetailFormula = lazy(() => import('./DetailFormula'))
 
 export const RISK_FORMULA_DISPLAY_TEX =
   'R(t) = \\operatorname{clip}_{[0, 100]}\\!\\Bigl(H \\times C_{\\mathrm{event}} \\times T(t) \\times E\\Bigr)'
 
-export function MathFormula({
-  tex,
-  display = false,
-  className = '',
-}: {
-  tex: string
-  display?: boolean
-  className?: string
-}) {
-  const html = useMemo(
-    () => katex.renderToString(tex, { throwOnError: false, displayMode: display }),
-    [tex, display],
-  )
+export function MathFormula(props: { tex: string; display?: boolean; className?: string }) {
+  if (props.tex === RISK_FORMULA_TEX && !props.display && !props.className) {
+    return <span className="math-formula is-inline" dangerouslySetInnerHTML={{ __html: __RISK_FORMULA_HTML__ }} />
+  }
   return (
-    <span
-      className={`math-formula ${display ? 'is-display' : 'is-inline'} ${className}`.trim()}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <Suspense fallback={null}>
+      <DetailFormula {...props} />
+    </Suspense>
   )
 }
 

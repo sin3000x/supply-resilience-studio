@@ -1,3 +1,4 @@
+import { groupRouteCorridors } from '../../map/routeCorridors'
 import { describe, expect, it } from 'vitest'
 import { matchesRouteQuery, planKey } from '../routeDecisions'
 import type { CompareRoute, RouteQuery } from '../../map/types'
@@ -44,4 +45,27 @@ describe('routeDecisions', () => {
     expect(matchesRouteQuery(makeRoute({ compareRole: 'detour' }), viaQuery)).toBe(false)
     expect(matchesRouteQuery(makeRoute({ compareRole: 'via' }), viaQuery)).toBe(true)
   })
+})
+
+it('groups shared corridors while separating blocked routes and choosing the hovered representative', () => {
+  const a = makeRoute({ routeId: 'a' })
+  const b = makeRoute({ routeId: 'b' })
+  const c = makeRoute({ routeId: 'c', compareRole: 'baseline-affected' })
+  const result = groupRouteCorridors([a, b, c], {
+    language: 'zh',
+    focusedId: 'b',
+    selectedId: 'a',
+    hoveredRouteId: 'b',
+    badgeByRouteId: new Map([
+      ['a', 'S1'],
+      ['b', 'S2'],
+    ]),
+    colorBy: 'source',
+    focusMode: true,
+  })
+  expect(result.renderedMapRoutes.map((route) => route.routeId)).toEqual(['b', 'c'])
+  expect(result.renderedMapRoutes[0].routeBadge).toBe('S1/S2')
+  expect(result.renderedMapRoutes[1].muted).toBe(true)
+  expect(result.repIdByMemberId.get('a')).toBe('b')
+  expect(result.hoveredRouteIds).toEqual(new Set(['a', 'b']))
 })

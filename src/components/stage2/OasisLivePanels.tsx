@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { ChatControls, ChatError } from './ChatControls'
+import { useEffect, useState } from 'react'
 import {
-  AlertTriangle, Bot, History, Loader2, MessageSquareText, RotateCcw, Send, Trash2,
+  AlertTriangle, Bot, History, Loader2, MessageSquareText, Trash2,
 } from 'lucide-react'
 import { pair as p } from '../../i18n'
 import { createId } from '../../id'
@@ -46,12 +47,6 @@ export function ReportChatPanel({ lang }: { lang: Language }) {
   const [messages, setMessages] = useState<ReportChatUiMessage[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
-  const listRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const el = listRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [messages, busy])
 
   const sendMessage = async (rawText: string, retryMessageId?: string) => {
     const text = rawText.trim()
@@ -124,21 +119,21 @@ export function ReportChatPanel({ lang }: { lang: Language }) {
         )}
       </div>
 
-      <div className="chip-row">
-        {REPORT_PRESETS.map(preset => (
-          <button
-            key={preset.en}
-            type="button"
-            className="chip"
-            disabled={busy}
-            onClick={() => void sendMessage(preset[lang])}
-          >
-            {preset[lang]}
-          </button>
-        ))}
-      </div>
-
-      <div className="report-chat-messages" ref={listRef}>
+      <ChatControls
+        lang={lang}
+        presets={REPORT_PRESETS}
+        messages={messages}
+        busy={busy}
+        loading={p(
+          '正在分析推演报告（复杂检索可能耗时 3–17 秒）…',
+          'Analyzing simulation report (may take 3–17s when retrieving)…',
+        )[lang]}
+        value={input}
+        onChange={setInput}
+        onSend={sendMessage}
+        placeholder={p('输入关于本次推演报告的问题…', 'Ask a question about this simulation report…')[lang]}
+        busyLabel={p('分析中…', 'Analyzing…')[lang]}
+      >
         {messages.length === 0 ? (
           <p className="muted report-chat-empty">
             {p(
@@ -176,57 +171,14 @@ export function ReportChatPanel({ lang }: { lang: Language }) {
                 </div>
               )}
               {msg.error && (
-                <div className="oasis-live-error" role="alert">
-                  <AlertTriangle size={14} />
-                  <span>{msg.error}</span>
-                  {msg.failedPrompt && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      disabled={busy}
-                      onClick={() => void sendMessage(msg.failedPrompt!, msg.id)}
-                    >
-                      <RotateCcw size={13} />
-                      {p('重试', 'Retry')[lang]}
-                    </button>
-                  )}
-                </div>
+                <ChatError error={msg.error} lang={lang} busy={busy}
+                  retry={msg.failedPrompt ? () => void sendMessage(msg.failedPrompt!, msg.id) : undefined}
+                />
               )}
             </div>
           ))
         )}
-        {busy && (
-          <div className="report-chat-loading" role="status">
-            <Loader2 size={14} className="spin" />
-            <span>
-              {p(
-                '正在分析推演报告（复杂检索可能耗时 3–17 秒）…',
-                'Analyzing simulation report (may take 3–17s when retrieving)…',
-              )[lang]}
-            </span>
-          </div>
-        )}
-      </div>
-
-      <form
-        className="oasis-interview-form"
-        onSubmit={e => {
-          e.preventDefault()
-          void sendMessage(input)
-        }}
-      >
-        <input
-          type="text"
-          value={input}
-          disabled={busy}
-          onChange={e => setInput(e.target.value)}
-          placeholder={p('输入关于本次推演报告的问题…', 'Ask a question about this simulation report…')[lang]}
-        />
-        <button className="button primary" type="submit" disabled={busy || !input.trim()}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Send size={14} />}
-          {busy ? p('分析中…', 'Analyzing…')[lang] : p('发送', 'Send')[lang]}
-        </button>
-      </form>
+      </ChatControls>
     </div>
   )
 }
@@ -273,7 +225,6 @@ export function AgentInterviewPanel({
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [historyItems, setHistoryItems] = useState<SimulationInterviewResult[]>([])
-  const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -285,11 +236,6 @@ export function AgentInterviewPanel({
       })
     return () => controller.abort()
   }, [])
-
-  useEffect(() => {
-    const el = listRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [messages, busy])
 
   const runInterview = async (
     rawPrompt: string,
@@ -451,21 +397,18 @@ export function AgentInterviewPanel({
         </label>
       </div>
 
-      <div className="chip-row">
-        {INTERVIEW_PRESETS.map(preset => (
-          <button
-            key={preset.en}
-            type="button"
-            className="chip"
-            disabled={busy}
-            onClick={() => void runInterview(preset[lang])}
-          >
-            {preset[lang]}
-          </button>
-        ))}
-      </div>
-
-      <div className="report-chat-messages" ref={listRef}>
+      <ChatControls
+        lang={lang}
+        presets={INTERVIEW_PRESETS}
+        messages={messages}
+        busy={busy}
+        loading={p('正在回访角色（约 4–5 秒）…', 'Querying agent (approx. 4–5s)…')[lang]}
+        value={prompt}
+        onChange={setPrompt}
+        onSend={runInterview}
+        placeholder={p('向选中的远端供应链角色提问…', 'Ask the selected remote supply-chain agent…')[lang]}
+        busyLabel={p('访谈中…', 'Interviewing…')[lang]}
+      >
         {messages.length === 0 ? (
           <p className="muted report-chat-empty">
             {p(
@@ -482,26 +425,12 @@ export function AgentInterviewPanel({
                 </div>
                 <div className="report-chat-user-text">{msg.content}</div>
                 {msg.error && (
-                  <div className="oasis-live-error" role="alert">
-                    <AlertTriangle size={14} />
-                    <span>{msg.error}</span>
-                    {msg.failedRequest && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        disabled={busy}
-                        onClick={() =>
-                          void runInterview(msg.failedRequest!.prompt, {
-                            messageId: msg.id,
-                            request: msg.failedRequest!,
-                          })
-                        }
-                      >
-                        <RotateCcw size={13} />
-                        {p('重试', 'Retry')[lang]}
-                      </button>
-                    )}
-                  </div>
+                  <ChatError error={msg.error} lang={lang} busy={busy}
+                    retry={msg.failedRequest ? () => void runInterview(msg.failedRequest!.prompt, {
+                      messageId: msg.id,
+                      request: msg.failedRequest!,
+                    }) : undefined}
+                  />
                 )}
               </div>
             ) : (
@@ -509,33 +438,7 @@ export function AgentInterviewPanel({
             ),
           )
         )}
-        {busy && (
-          <div className="report-chat-loading" role="status">
-            <Loader2 size={14} className="spin" />
-            <span>{p('正在回访角色（约 4–5 秒）…', 'Querying agent (approx. 4–5s)…')[lang]}</span>
-          </div>
-        )}
-      </div>
-
-      <form
-        className="oasis-interview-form"
-        onSubmit={e => {
-          e.preventDefault()
-          void runInterview(prompt)
-        }}
-      >
-        <input
-          type="text"
-          value={prompt}
-          disabled={busy}
-          onChange={e => setPrompt(e.target.value)}
-          placeholder={p('向选中的远端供应链角色提问…', 'Ask the selected remote supply-chain agent…')[lang]}
-        />
-        <button className="button primary" type="submit" disabled={busy || !prompt.trim()}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Send size={14} />}
-          {busy ? p('访谈中…', 'Interviewing…')[lang] : p('发送', 'Send')[lang]}
-        </button>
-      </form>
+      </ChatControls>
 
       {historyOpen && (
         <div className="oasis-interview-history">

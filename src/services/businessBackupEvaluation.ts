@@ -1,5 +1,6 @@
+import { legDistance, resolveCountry, scoreBusinessLegs } from './businessRouteMetrics'
 import { anchors, countryDestinationName, endpointAnchor } from './scenarioCatalog'
-import { catalogRoutes, extractPathResourceSlots, laneRouteNodes, routeRoleLabel } from './laneRoutes'
+import { type GraphNodeIndex, catalogRoutes, extractPathResourceSlots, laneRouteNodes, routeRoleLabel } from './laneRoutes'
 import type { PrecomputedLaneRoute } from './multimodalDataService'
 import { nodeName } from './multimodalDataService'
 import { buildCompareModel, routeSignature } from '../map/compare-model'
@@ -7,12 +8,11 @@ import { segmentsInsideRings } from '../map/map-geometry'
 import { spaceRings, unwrapMxs } from '../map/mercator'
 import type {
   AirspaceGeometry,
-  CalculationItem,
+  BusinessRouteMeta,
   CompareRoute,
   GraphNode,
-  Leg,
+  MapLeg,
   Route,
-  RouteBreakdown,
   RouteModelParams,
   RouteParamOverrides,
   RouteQuery,
@@ -20,17 +20,10 @@ import type {
 import type { Language, Mode, ReferenceLane, ReferencePath, RouteRole } from '../types'
 
 type CompareModel = ReturnType<typeof buildCompareModel>
-type MapLeg = Omit<Leg, 'distanceKm'> & { distanceKm?: number; schematicArrow?: boolean }
+export { scoreBusinessLegs } from './businessRouteMetrics'
 
-export type BusinessBlocker = { id: string; label: string }
-
-export interface BusinessResourceReadiness {
-  filledCustoms: number
-  totalGateways: number
-  filledSegments: number
-  totalSegments: number
-  status: 'ready' | 'partial' | 'unconfigured'
-}
+export type BusinessBlocker = BusinessRouteMeta['blockedBy'][number]
+export type BusinessResourceReadiness = BusinessRouteMeta['resourceReadiness']
 
 export interface EvaluatedBusinessRoute {
   path: ReferencePath
@@ -75,274 +68,6 @@ export interface BusinessBackupEvaluation {
   matchedBusinessBySystemRouteId: Map<string, { pathId: string; role: RouteRole }>
 }
 
-const GCC_COUNTRIES = new Set(['AE', 'SA', 'QA', 'KW', 'BH', 'OM'])
-
-const DEFAULT_COST_VALUES: Record<string, number> = {
-  'mode.sea.speedKmh': 35,
-  'mode.sea.fixedDwellDays': 3.5,
-  'mode.sea.costPer1000Km': 1.0,
-  'mode.sea.baseCost': 1.5,
-  'mode.air.speedKmh': 820,
-  'mode.air.fixedDwellDays': 1.2,
-  'mode.air.costPer1000Km': 14.0,
-  'mode.air.baseCost': 4.0,
-  'mode.rail.speedKmh': 45,
-  'mode.rail.fixedDwellDays': 2.5,
-  'mode.rail.costPer1000Km': 3.2,
-  'mode.rail.baseCost': 2.0,
-  'mode.road.speedKmh': 55,
-  'mode.road.fixedDwellDays': 0.35,
-  'mode.road.costPer1000Km': 4.5,
-  'mode.road.baseCost': 0.4,
-  'border.cnhk.days': 0.35,
-  'border.cnhk.cost': 0.4,
-  'border.gcc.days': 0.65,
-  'border.gcc.cost': 0.85,
-  'border.default.days': 1.15,
-  'border.default.cost': 1.45,
-  'transfer.dwellDays': 0.8,
-  'transfer.costIndex': 1.5,
-}
-
-const LOCAL_PROFILE = {
-  speedKmh: 40,
-  fixedDwellDays: 0.3,
-  costPer1000Km: 2.0,
-  baseCost: 0.3,
-}
-
-const FIXED_LABELS: Record<string, string> = {
-  sea: '港务与清关',
-  air: '货站与清关',
-  rail: '场站作业',
-  road: '装卸作业',
-}
-
-function buildEffectiveParams(
-  params?: RouteModelParams,
-  overrides?: RouteParamOverrides,
-): Record<string, number> {
-  const merged: Record<string, number> = { ...DEFAULT_COST_VALUES }
-  if (params?.groups) {
-    for (const group of params.groups) {
-      for (const param of group.params) {
-        if (Number.isFinite(param.default)) merged[param.key] = param.default
-      }
-    }
-  }
-  if (overrides) {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (Number.isFinite(value)) merged[key] = value
-    }
-  }
-  return merged
-}
-
-function haversineKm(a: [number, number], b: [number, number]): number {
-  const rad = Math.PI / 180
-  const dLat = (b[1] - a[1]) * rad
-  const dLon = (b[0] - a[0]) * rad
-  const sinLat = Math.sin(dLat / 2)
-  const sinLon = Math.sin(dLon / 2)
-  const h = sinLat * sinLat + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * sinLon * sinLon
-  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)))
-}
-
-function resolveCountry(id: string, nodesById: Map<string, GraphNode>): string | undefined {
-  const direct = nodesById.get(id)?.country
-  if (direct && /^[A-Z]{2}$/.test(direct)) return direct
-  const anchor = Object.hasOwn(anchors, id) ? anchors[id] : undefined
-  const unlocode = typeof anchor?.codes?.unlocode === 'string' ? anchor.codes.unlocode : undefined
-  if (unlocode && unlocode.length >= 2 && /^[A-Z]{2}/.test(unlocode)) return unlocode.slice(0, 2)
-  const match = /^(?:city|port|airport|terminal|rail-terminal|border|country):([A-Z]{2})/.exec(id)
-  if (match) return match[1]
-  if (/^[A-Z]{2}[A-Z0-9]{3}$/.test(id)) return id.slice(0, 2)
-  return undefined
-}
-
-function borderPenalty(
-  fromCountry: string | undefined,
-  toCountry: string | undefined,
-  effective: Record<string, number>,
-): { days: number; cost: number; types: string[] } {
-  if (!fromCountry || !toCountry || fromCountry === toCountry) {
-    return { days: 0, cost: 0, types: [] }
-  }
-  let type = 'default'
-  if ([fromCountry, toCountry].sort().join('-') === 'CN-HK') type = 'cnhk'
-  else if (GCC_COUNTRIES.has(fromCountry) && GCC_COUNTRIES.has(toCountry)) type = 'gcc'
-  return {
-    days: effective[`border.${type}.days`] ?? DEFAULT_COST_VALUES[`border.${type}.days`],
-    cost: effective[`border.${type}.cost`] ?? DEFAULT_COST_VALUES[`border.${type}.cost`],
-    types: [type],
-  }
-}
-
-function sumItems(items: CalculationItem[]): number {
-  return items.reduce((total, item) => total + item.value, 0)
-}
-
-function legDistance(leg: MapLeg): number {
-  if (Number.isFinite(leg.distanceKm) && (leg.distanceKm ?? 0) >= 0) return +(leg.distanceKm as number).toFixed(1)
-  if (!leg.geometry || leg.geometry.length < 2) return 0
-  let total = 0
-  for (let i = 1; i < leg.geometry.length; i++) {
-    total += haversineKm(leg.geometry[i - 1], leg.geometry[i])
-  }
-  return +total.toFixed(1)
-}
-
-export function scoreBusinessLegs(
-  legs: MapLeg[],
-  params?: RouteModelParams,
-  overrides?: RouteParamOverrides,
-  nodesById: Map<string, GraphNode> = new Map(),
-): Route['metrics'] {
-  const effective = buildEffectiveParams(params, overrides)
-  const details: RouteBreakdown['legs'] = []
-  let totalDist = 0
-  let totalDays = 0
-  let totalCost = 0
-  let mainLegIndex = 0
-  let prevMainMode: string | null = null
-
-  const fixedItem = (label: string, key: string): CalculationItem => {
-    const value = effective[key] ?? DEFAULT_COST_VALUES[key] ?? 0
-    return { label, value, expr: String(value), params: [key] }
-  }
-
-  for (const leg of legs) {
-    const isDrayage = leg.kind === 'drayage' || leg.kind === 'distribution'
-    const isMain = leg.kind !== 'drayage'
-    const isTransfer = isMain && mainLegIndex > 0
-    const prevModeForLeg = prevMainMode
-    if (isMain) {
-      mainLegIndex++
-      prevMainMode = leg.mode
-    }
-
-    const isLocal = !isDrayage && leg.mode === 'local'
-    const effectiveMode = isDrayage
-      ? 'road'
-      : isLocal
-        ? 'local'
-        : leg.mode === 'sea' || leg.mode === 'air' || leg.mode === 'rail' || leg.mode === 'road'
-          ? leg.mode
-          : 'road'
-
-    const speed = isLocal ? LOCAL_PROFILE.speedKmh : effective[`mode.${effectiveMode}.speedKmh`]
-    const rate = isLocal ? LOCAL_PROFILE.costPer1000Km : effective[`mode.${effectiveMode}.costPer1000Km`]
-    const dist = Math.max(0, legDistance(leg))
-
-    const travel: CalculationItem = {
-      label: '运输时间',
-      value: dist / speed / 24,
-      expr: `${dist} km ÷ ${speed} km/h ÷ 24`,
-      params: isLocal ? [] : [`mode.${effectiveMode}.speedKmh`],
-    }
-    const mileage: CalculationItem[] = [
-      {
-        label: '里程成本',
-        value: (dist / 1000) * rate,
-        expr: `${dist} km ÷ 1000 × ${rate}`,
-        params: isLocal ? [] : [`mode.${effectiveMode}.costPer1000Km`],
-      },
-    ]
-
-    const dwell: CalculationItem[] = []
-    const fixed: CalculationItem[] = []
-    const addPair = (label: string, daysKey: string, costKey: string) => {
-      dwell.push(fixedItem(label, daysKey))
-      fixed.push(fixedItem(label, costKey))
-    }
-
-    if (isDrayage) {
-      addPair('短驳作业', 'mode.road.fixedDwellDays', 'mode.road.baseCost')
-    } else if (isTransfer && prevModeForLeg && prevModeForLeg !== effectiveMode) {
-      addPair('联运换装', 'transfer.dwellDays', 'transfer.costIndex')
-    } else if (isTransfer && effectiveMode === 'air' && prevModeForLeg === 'air') {
-      addPair('空运中转', 'transfer.dwellDays', 'transfer.costIndex')
-    } else if (isLocal) {
-      dwell.push({
-        label: '本地配送',
-        value: LOCAL_PROFILE.fixedDwellDays,
-        expr: String(LOCAL_PROFILE.fixedDwellDays),
-        params: [],
-      })
-      fixed.push({
-        label: '本地配送',
-        value: LOCAL_PROFILE.baseCost,
-        expr: String(LOCAL_PROFILE.baseCost),
-        params: [],
-      })
-    } else {
-      addPair(
-        FIXED_LABELS[effectiveMode] ?? '固定作业',
-        `mode.${effectiveMode}.fixedDwellDays`,
-        `mode.${effectiveMode}.baseCost`,
-      )
-    }
-
-    let days = travel.value + sumItems(dwell)
-    let cost = sumItems(mileage) + sumItems(fixed)
-    const dayItems: CalculationItem[] = [travel, ...dwell]
-    const costItems: CalculationItem[] = [...mileage, ...fixed]
-
-    if (isDrayage || effectiveMode === 'road') {
-      const bp = borderPenalty(
-        resolveCountry(leg.from, nodesById),
-        resolveCountry(leg.to, nodesById),
-        effective,
-      )
-      if (bp.types.length > 0) {
-        days += bp.days
-        cost += bp.cost
-        dayItems.push({
-          label: '跨境清关',
-          value: bp.days,
-          expr: bp.types.map((type) => String(effective[`border.${type}.days`])).join(' + '),
-          params: bp.types.map((type) => `border.${type}.days`),
-        })
-        costItems.push({
-          label: '跨境清关',
-          value: bp.cost,
-          expr: bp.types.map((type) => String(effective[`border.${type}.cost`])).join(' + '),
-          params: bp.types.map((type) => `border.${type}.cost`),
-        })
-      }
-    }
-
-    const subtotal = {
-      distanceKm: +dist.toFixed(1),
-      transitDays: +days.toFixed(2),
-      costIndex: +cost.toFixed(2),
-    }
-
-    details.push({
-      from: leg.fromName || leg.from,
-      to: leg.toName || leg.to,
-      mode: leg.mode,
-      kind: leg.kind,
-      distanceKm: subtotal.distanceKm,
-      days: dayItems,
-      cost: costItems,
-      subtotal,
-    })
-    totalDist += subtotal.distanceKm
-    totalDays += subtotal.transitDays
-    totalCost += subtotal.costIndex
-  }
-
-  const transferCount = Math.max(0, mainLegIndex - 1)
-  return {
-    distanceKm: +totalDist.toFixed(1),
-    transitDays: +totalDays.toFixed(1),
-    costIndex: +totalCost.toFixed(2),
-    transferCount,
-    breakdown: { legs: details },
-  }
-}
-
 export function findMatchingLane(
   query: Pick<RouteQuery, 'from' | 'to'>,
   lanes: ReferenceLane[],
@@ -370,7 +95,8 @@ export function findMatchingLane(
   })
 }
 
-function buildAvoidanceSets(avoidIds: string[], laneNodes: ReturnType<typeof laneRouteNodes>) {
+function prepareAvoidance(avoidIds: string[], laneNodes: GraphNodeIndex, spaces: AirspaceGeometry[]) {
+  if (!avoidIds.length) return undefined
   const routerSet = new Set<string>()
   const refSet = new Set<string>()
   const countries = new Set<string>()
@@ -383,20 +109,23 @@ function buildAvoidanceSets(avoidIds: string[], laneNodes: ReturnType<typeof lan
       countries.add(id.slice('country:'.length))
     }
   }
-  return { routerSet, refSet, countries }
+  const spacesById = new Map(spaces.map(space => [space.id, space]))
+  const avoidedSpaces = spaces.filter(space =>
+    routerSet.has(space.id) || refSet.has(space.id) || refSet.has(laneNodes.reference(space.id)),
+  )
+  return { routerSet, refSet, countries, spacesById, avoidedSpaces, laneNodes }
 }
 
 function blockerLabel(
   id: string,
-  laneNodes: ReturnType<typeof laneRouteNodes>,
-  nodesById: Map<string, GraphNode>,
+  laneNodes: GraphNodeIndex,
   spacesById: Map<string, AirspaceGeometry>,
   language: Language,
 ): string {
   const refId = laneNodes.reference(id)
   if (Object.hasOwn(anchors, id)) return anchors[id].name[language]
   if (Object.hasOwn(anchors, refId)) return anchors[refId].name[language]
-  const node = nodesById.get(id) ?? nodesById.get(laneNodes.router(id))
+  const node = laneNodes.byId.get(id) ?? laneNodes.byId.get(laneNodes.router(id))
   if (node) return nodeName(node, language)
   const space = spacesById.get(id) ?? spacesById.get(laneNodes.router(id))
   if (space) return nodeName(space, language)
@@ -408,15 +137,11 @@ function detectPathBlockers(
   legs: MapLeg[],
   chokepoints: Route['chokepoints'],
   nodeSequence: string[],
-  avoidIds: string[],
-  laneNodes: ReturnType<typeof laneRouteNodes>,
-  nodesById: Map<string, GraphNode>,
-  spaces: AirspaceGeometry[],
+  avoidance: ReturnType<typeof prepareAvoidance>,
   language: Language,
 ): BusinessBlocker[] {
-  if (!avoidIds.length) return []
-  const { routerSet, refSet, countries } = buildAvoidanceSets(avoidIds, laneNodes)
-  const spacesById = new Map(spaces.map((space) => [space.id, space]))
+  if (!avoidance) return []
+  const { routerSet, refSet, countries, spacesById, avoidedSpaces, laneNodes } = avoidance
   const found = new Map<string, BusinessBlocker>()
 
   const addBlocker = (id: string) => {
@@ -424,57 +149,33 @@ function detectPathBlockers(
     if (found.has(key)) return
     found.set(key, {
       id: key,
-      label: blockerLabel(id, laneNodes, nodesById, spacesById, language),
+      label: blockerLabel(id, laneNodes, spacesById, language),
     })
   }
 
-  for (const anchorId of path.anchors) {
-    const rId = laneNodes.router(anchorId)
-    const refId = laneNodes.reference(anchorId)
-    if (routerSet.has(rId) || refSet.has(anchorId) || refSet.has(refId)) {
-      addBlocker(anchorId)
+  const isAvoided = (id: string) =>
+    routerSet.has(laneNodes.router(id)) || refSet.has(id) || refSet.has(laneNodes.reference(id))
+
+  for (const id of path.anchors) if (isAvoided(id)) addBlocker(id)
+  for (const { id } of chokepoints) if (isAvoided(id)) addBlocker(id)
+  for (const id of nodeSequence) {
+    if (isAvoided(id)) {
+      addBlocker(id)
+    } else if (countries.size) {
+      const country = resolveCountry(laneNodes.router(id), laneNodes.byId)
+        ?? resolveCountry(laneNodes.reference(id), laneNodes.byId)
+      if (country && countries.has(country)) addBlocker(`country:${country}`)
     }
   }
 
-  for (const cp of chokepoints) {
-    const rId = laneNodes.router(cp.id)
-    const refId = laneNodes.reference(cp.id)
-    if (routerSet.has(rId) || refSet.has(cp.id) || refSet.has(refId)) {
-      addBlocker(cp.id)
-    }
-  }
-
-  for (const nodeId of nodeSequence) {
-    const rId = laneNodes.router(nodeId)
-    const refId = laneNodes.reference(nodeId)
-    if (routerSet.has(rId) || refSet.has(nodeId) || refSet.has(refId)) {
-      addBlocker(nodeId)
-      continue
-    }
-    if (countries.size > 0) {
-      const country = resolveCountry(rId, nodesById) ?? resolveCountry(refId, nodesById)
-      if (country && countries.has(country)) {
-        addBlocker(`country:${country}`)
-      }
-    }
-  }
-
-  if (spaces.length > 0) {
-    const avoidedSpaces = spaces.filter(
-      (space) =>
-        routerSet.has(space.id) ||
-        refSet.has(space.id) ||
-        refSet.has(laneNodes.reference(space.id)),
-    )
-    if (avoidedSpaces.length > 0) {
-      for (const leg of legs) {
-        if (leg.mode !== 'air' || !leg.geometry || leg.geometry.length < 2) continue
-        const unwrapped = unwrapMxs(leg.geometry)
-        for (const space of avoidedSpaces) {
-          const rings = spaceRings(space)
-          if (rings.length > 0 && segmentsInsideRings(unwrapped, rings).length > 0) {
-            addBlocker(space.id)
-          }
+  if (avoidedSpaces.length > 0) {
+    for (const leg of legs) {
+      if (leg.mode !== 'air' || !leg.geometry || leg.geometry.length < 2) continue
+      const unwrapped = unwrapMxs(leg.geometry)
+      for (const space of avoidedSpaces) {
+        const rings = spaceRings(space)
+        if (rings.length > 0 && segmentsInsideRings(unwrapped, rings).length > 0) {
+          addBlocker(space.id)
         }
       }
     }
@@ -486,8 +187,7 @@ function detectPathBlockers(
 function buildStopChain(
   nodeSequence: string[],
   waypoints: Route['waypoints'],
-  laneNodes: ReturnType<typeof laneRouteNodes>,
-  nodesById: Map<string, GraphNode>,
+  laneNodes: GraphNodeIndex,
   language: Language,
 ): string {
   const wpById = new Map(waypoints.map((wp) => [wp.id, wp]))
@@ -501,13 +201,13 @@ function buildStopChain(
       if (wp) return nodeName(wp, language)
       const refId = laneNodes.reference(id)
       if (Object.hasOwn(anchors, refId)) return anchors[refId].name[language]
-      const node = nodesById.get(laneNodes.router(id))
+      const node = laneNodes.byId.get(laneNodes.router(id))
       return node ? nodeName(node, language) : id
     })
     .join(' → ')
 }
 
-function gatewayKey(route: { nodeSequence: string[] }, laneNodes: ReturnType<typeof laneRouteNodes>): string {
+function gatewayKey(route: { nodeSequence: string[] }, laneNodes: GraphNodeIndex): string {
   return route.nodeSequence.map(laneNodes.router).join('|')
 }
 
@@ -543,7 +243,7 @@ export function evaluateBusinessLane({
   language: Language
 }): BusinessBackupEvaluation {
   const laneNodes = laneRouteNodes(nodes)
-  const nodesById = new Map(nodes.map((node) => [node.id, node]))
+  const nodesById = laneNodes.byId
   const lane = findMatchingLane(query, lanes, nodes)
 
   const systemDisrupted = systemRoutes ?? comparisonModel?.disruptedRoutes ?? []
@@ -571,6 +271,7 @@ export function evaluateBusinessLane({
   }
 
   const avoidIds = [...new Set([...query.avoid, ...(explicitAvoidIds ?? comparisonModel?.avoidIds ?? [])])]
+  const avoidance = prepareAvoidance(avoidIds, laneNodes, spaces)
   const standardModes = new Set<string>(['sea', 'air', 'rail', 'road', 'sea-land', 'sea-air', 'local'])
   const candidates: Route[] = systemDisrupted.filter(
     (route): route is CompareRoute & Route<Mode> => standardModes.has(route.mode),
@@ -604,17 +305,7 @@ export function evaluateBusinessLane({
       const chokepoints = rendered?.chokepoints ?? []
 
       const metrics = scoreBusinessLegs(legs, modelParams, overrides, nodesById)
-      const blockedBy = detectPathBlockers(
-        path,
-        legs,
-        chokepoints,
-        nodeSequence,
-        avoidIds,
-        laneNodes,
-        nodesById,
-        spaces,
-        language,
-      )
+      const blockedBy = detectPathBlockers(path, legs, chokepoints, nodeSequence, avoidance, language)
       const availability: 'available' | 'blocked' = blockedBy.length > 0 ? 'blocked' : 'available'
 
       const slots = extractPathResourceSlots(path, lane, mode, laneNodes)
@@ -639,7 +330,7 @@ export function evaluateBusinessLane({
               : 'unconfigured',
       }
 
-      const stopChain = buildStopChain(nodeSequence, waypoints, laneNodes, nodesById, language)
+      const stopChain = buildStopChain(nodeSequence, waypoints, laneNodes, language)
       const rolePrefix = routeRoleLabel(path.role, language)
 
       const routeId = `biz::${path.id}`
@@ -802,17 +493,7 @@ export function recheckBusinessRoute(
   }
   if (!path) return 'unconfirmed'
   const laneNodes = laneRouteNodes(nodes)
-  const nodesById = new Map(nodes.map((node) => [node.id, node]))
-  const blockers = detectPathBlockers(
-    path,
-    option.legs,
-    option.chokepoints,
-    option.nodeSequence,
-    avoid,
-    laneNodes,
-    nodesById,
-    spaces,
-    language,
-  )
+  const avoidance = prepareAvoidance(avoid, laneNodes, spaces)
+  const blockers = detectPathBlockers(path, option.legs, option.chokepoints, option.nodeSequence, avoidance, language)
   return blockers.length > 0 ? 'affected' : 'available'
 }

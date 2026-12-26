@@ -1,3 +1,4 @@
+import { useRiskSelection } from '../../hooks/useRiskSelection'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -75,10 +76,7 @@ export function RiskPropagationFlow({
   const boardRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Map<string, HTMLElement>>(new Map())
 
-  const selectedEvents = useMemo(
-    () => state.events.filter(event => state.selectedEventIds.includes(event.id)),
-    [state.events, state.selectedEventIds],
-  )
+  const { selectedEvents } = useRiskSelection(state)
   const branch = activeBranch(state.simulation, state.branchId)
 
   const model = useMemo(
@@ -139,6 +137,16 @@ export function RiskPropagationFlow({
       return
     }
     const boardRect = board.getBoundingClientRect()
+    if (!boardRect.width || !boardRect.height) return
+    const rects = new Map<HTMLElement, DOMRect>()
+    const measure = (element: HTMLElement) => {
+      let rect = rects.get(element)
+      if (!rect) {
+        rect = element.getBoundingClientRect()
+        rects.set(element, rect)
+      }
+      return rect
+    }
     setSvgSize(prev =>
       prev.width === boardRect.width && prev.height === boardRect.height
         ? prev
@@ -156,8 +164,8 @@ export function RiskPropagationFlow({
         const fromEl = itemRefs.current.get(`${fromPrefix}:${link.from}`)
         const toEl = itemRefs.current.get(`${toPrefix}:${link.to}`)
         if (!fromEl || !toEl) continue
-        const fromRect = fromEl.getBoundingClientRect()
-        const toRect = toEl.getBoundingClientRect()
+        const fromRect = measure(fromEl)
+        const toRect = measure(toEl)
         const x1 = fromRect.right - boardRect.left
         const y1 = fromRect.top + fromRect.height / 2 - boardRect.top
         const x2 = toRect.left - boardRect.left

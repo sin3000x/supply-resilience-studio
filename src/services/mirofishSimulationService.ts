@@ -1,4 +1,3 @@
-import fallbackBundle from '../generated/mirofishBundle.json'
 import { adaptMirofishDataset, type MirofishStudioOverlay } from './mirofishAdapter'
 import { anchors, fir, hormuz, lanes, mandeb, sites, suez, topLanes, warehouses } from './scenarioCatalog'
 import {
@@ -604,6 +603,7 @@ export class DemoMirofishProvider implements MirofishSimulationProvider {
         // Fall back to build-time synced bundle when static files are unavailable
       }
     }
+    const { default: fallbackBundle } = await import('../generated/mirofishBundle.json')
     const rawReport = (fallbackBundle as { report?: ImpactReportDocument | null }).report
     const impactReport = rawReport?.content?.trim()
       ? { filename: rawReport.filename || 'report.md', content: rawReport.content }

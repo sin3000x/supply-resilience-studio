@@ -1,3 +1,6 @@
+import { useAtlasRoutes } from './useAtlasRoutes'
+import { useGraphNodes } from '../../hooks/useGraphNodes'
+import { useLayerMenu } from '../../hooks/useLayerMenu'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Globe2, Layers3, Plus, X } from 'lucide-react'
 import { MultimodalMapCanvas, type MapRoute } from '../MultimodalMapCanvas'
@@ -6,17 +9,13 @@ import { NodePicker } from './NodePicker'
 import { atlasLayers, layerName, useGraphLayers } from './graphLayers'
 import { countryDestinationName, endpointAnchor, laneLabel } from '../../services/scenarioCatalog'
 import {
-  catalogRoutes,
-  compareLane,
-  geographicRoute,
   laneEndpoints,
-  laneRouteNodes,
   routeRoleLabel,
 } from '../../services/laneRoutes'
 import { laneModes } from '../../services/laneCatalogService'
 import { exportLaneCatalog, saveLanes } from '../../services/laneCatalogStorage'
 import { modeTitle } from '../../map/mode-labels'
-import { multimodalDataService, nodeName, useMapResource, useRouteParamOverrides } from '../../services/multimodalDataService'
+import { nodeName } from '../../services/multimodalDataService'
 import { type GraphLayer, type GraphLink, type GraphNode } from '../../map/types'
 import type { Coordinates, Language, Mode, ReferenceLane, RouteRole } from '../../types'
 import { Badge } from '../ui'
@@ -92,26 +91,7 @@ const matches = (node: GraphNode, group: Group) => {
       ].includes(node.type)
   }
 }
-const empty: never[] = []
 const quickGroups = groups.filter((group) => group !== 'none' && group !== 'all' && group !== 'gateway')
-
-function overviewRoutes(
-  lane: ReferenceLane,
-  ids: ReturnType<typeof laneRouteNodes>,
-  mode: Mode | 'all',
-  role: RouteRole | 'all',
-  candidates: Parameters<typeof catalogRoutes>[2] = [],
-  precomputed?: Parameters<typeof catalogRoutes>[3],
-) {
-  const paths = catalogRoutes(lane, ids, candidates, precomputed).filter(
-    (route) => route.legs.length > 0 && (mode === 'all' || route.mode === mode),
-  )
-  return (['primary', 'alternate', 'secondary_alternate'] as const).flatMap((value) => {
-    if (role !== 'all' && role !== value) return []
-    const eligible = paths.filter((route) => route.routeRole === value)
-    return eligible.find(geographicRoute) ?? eligible.slice(0, 1)
-  })
-}
 
 export function NetworkAtlasView({
   language,
@@ -135,26 +115,8 @@ export function NetworkAtlasView({
   openLane?: (laneId: string) => void
 }) {
   const zh = language === 'zh'
-  const catalog = useMapResource(multimodalDataService.nodes)
-  const catalogNodes = catalog?.data ?? empty
+  const { catalog, catalogNodes, nodes, ids, byId, rememberNodes } = useGraphNodes('catalog-first')
   const [pickedNode, setPickedNode] = useState<GraphNode>()
-  const [rememberedNodes, setRememberedNodes] = useState<GraphNode[]>([])
-  const rememberNodes = (...newNodes: GraphNode[]) => {
-    const extra = newNodes.filter((node) => !catalogNodes.some((item) => item.id === node.id))
-    if (extra.length)
-      setRememberedNodes((current) => [
-        ...new Map([...current, ...extra].map((node) => [node.id, node])).values(),
-      ])
-  }
-  const nodes = useMemo(
-    () => [
-      ...catalogNodes,
-      ...rememberedNodes.filter((node) => !catalogNodes.some((item) => item.id === node.id)),
-    ],
-    [catalogNodes, rememberedNodes],
-  )
-  const ids = useMemo(() => laneRouteNodes(nodes), [nodes])
-  const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes])
   const [exploring, setExploring] = useState(false)
   const [group, setGroup] = useState<Group>('all')
   const [major, setMajor] = useState(false)
@@ -169,18 +131,9 @@ export function NetworkAtlasView({
   const [modeFilter, setModeFilter] = useState<Mode | 'all'>('all')
   const [originFilter, setOriginFilter] = useState('')
   const [laneSearch, setLaneSearch] = useState('')
-  const [layersOpen, setLayersOpen] = useState(false)
+  const { layersOpen, setLayersOpen, layerControl } = useLayerMenu()
   const layerPanelId = useId()
   const layerButton = useRef<HTMLButtonElement>(null)
-  const layerControl = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!layersOpen) return
-    const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Node && !layerControl.current?.contains(event.target)) setLayersOpen(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [layersOpen])
   const [addOpen, setAddOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'project' | 'browser' | 'conflict' | 'error'>()
@@ -233,17 +186,6 @@ export function NetworkAtlasView({
     for (const id of saved.keys()) changes.add(id)
     return changes
   }, [draft, lanes])
-  const endpointName = (id: string) => {
-    const anchor = endpointAnchor(id)
-    const countryName = countryDestinationName(anchor, language)
-    if (countryName) return countryName
-    const node = ids.point(anchor)
-    return node ? nodeName(node, language) : id
-  }
-  const displayLane = (lane: ReferenceLane) =>
-    nodes.length
-      ? `${endpointName(lane.origin)} → ${endpointName(lane.destination)}`
-      : laneLabel(lane.id, language, working)
   const setWorking = (next: ReferenceLane[]) => {
     if (editorDisabled) return
     setDraft(JSON.stringify(next) === JSON.stringify(lanes) ? null : next)
@@ -302,122 +244,83 @@ export function NetworkAtlasView({
     ...enabled,
     ...linkLayers.filter((layer) => !enabled.includes(layer)),
   ])
-  const namedLanes = working.map((lane) => ({ lane, label: displayLane(lane) }))
-  const originChoices = [
-    ...new Map(working.map((lane) => [laneEndpoints(lane, ids).from, endpointName(lane.origin)])).entries(),
-  ].sort((a, b) => a[1].localeCompare(b[1], language))
+  const { namedLanes, originChoices, displayLane } = useMemo(() => {
+    const endpointName = (id: string) => {
+      const anchor = endpointAnchor(id)
+      const countryName = countryDestinationName(anchor, language)
+      if (countryName) return countryName
+      const node = ids.point(anchor)
+      return node ? nodeName(node, language) : id
+    }
+    const displayLane = (lane: ReferenceLane) =>
+      nodes.length
+        ? `${endpointName(lane.origin)} → ${endpointName(lane.destination)}`
+        : laneLabel(lane.id, language, working)
+    const namedLanes = working.map((lane) => ({ lane, label: displayLane(lane) }))
+    const originChoices = [
+      ...new Map(working.map((lane) => [laneEndpoints(lane, ids).from, endpointName(lane.origin)])).entries(),
+    ].sort((a, b) => a[1].localeCompare(b[1], language))
+    return { namedLanes, originChoices, displayLane }
+  }, [working, ids, language, nodes.length])
   const activeOrigin = originChoices.some(([id]) => id === originFilter) ? originFilter : ''
   const mapMode = exploring ? 'all' : modeFilter
   const mapRole = exploring ? 'all' : roleFilter
   const mapOrigin = exploring ? '' : activeOrigin
-  const matchingLanes = namedLanes.filter(({ lane, label }) => {
-    const { from, to } = laneEndpoints(lane, ids)
-    if (activeOrigin && from !== activeOrigin) return false
-    if (
-      !Object.entries(lane.modes).some(
-        ([mode, data]) =>
-          (modeFilter === 'all' || mode === modeFilter) &&
-          data.paths.some((path) => roleFilter === 'all' || path.role === roleFilter),
-      )
-    )
-      return false
-    const endpoints = [from, to].flatMap((id) => {
-      const node = ids.point(id)
-      return [id, node?.code, node?.name_zh, node?.name_en, ...(node?.aliases ?? [])]
-    })
-    const text = [label, lane.id, ...endpoints].join(' ').toLowerCase()
-    return laneSearch
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .every((term) => text.includes(term))
-  })
-  const matchingIds = new Set(matchingLanes.map(({ lane }) => lane.id))
-  const hasEditor = Boolean(editedLane)
-  const overviewLanes = useMemo(
-    () =>
-      working.filter((lane) => {
-        const { from, to } = laneEndpoints(lane, ids)
-        return (
-          from !== to &&
-          (!mapOrigin || from === mapOrigin) &&
-          Object.entries(lane.modes).some(
-            ([mode, data]) =>
-              (mapMode === 'all' || mode === mapMode) &&
-              data.paths.some((path) => mapRole === 'all' || path.role === mapRole),
-          )
+  const { matchingLanes, matchingIds } = useMemo(() => {
+    const terms = laneSearch.trim().toLowerCase().split(/\s+/)
+    const matchingLanes = namedLanes.filter(({ lane, label }) => {
+      const { from, to } = laneEndpoints(lane, ids)
+      if (activeOrigin && from !== activeOrigin) return false
+      if (
+        !Object.entries(lane.modes).some(
+          ([mode, data]) =>
+            (modeFilter === 'all' || mode === modeFilter) &&
+            data.paths.some((path) => roleFilter === 'all' || path.role === roleFilter),
         )
-      }),
-    [working, ids, mapOrigin, mapMode, mapRole],
-  )
-  const overrides = useRouteParamOverrides()
-  const laneGeoms = useMapResource(multimodalDataService.laneGeometries)
-  const precomputed = laneGeoms?.data
-  const loadOverview = useMemo(() => {
-    if (!catalog?.data || !showLanes || hasEditor || !overviewLanes.length) return undefined
-    if (precomputed) {
-      return async () => ({
-        routes: overviewLanes.flatMap((lane) =>
-          overviewRoutes(lane, ids, mapMode, mapRole, [], precomputed),
-        ),
-        routerUnavailable: false,
-      })
-    }
-    return async () => {
-      const results = await Promise.allSettled(overviewLanes.map((lane) => compareLane(lane, ids)))
-      return {
-        routes: results.flatMap((result, index) => {
-          const data = result.status === 'fulfilled' ? result.value : undefined
-          const candidates = data ? [...data.baseline, ...data.alternatives, ...data.landSubstitutions] : []
-          return overviewRoutes(overviewLanes[index], ids, mapMode, mapRole, candidates, precomputed)
-        }),
-        routerUnavailable: results.some((result) => result.status === 'rejected'),
-      }
-    }
-  }, [catalog?.data, showLanes, overviewLanes, ids, mapMode, mapRole, hasEditor, overrides, precomputed])
-  const overview = useMapResource(loadOverview)
-  const schematics = useMemo(
-    () =>
-      showLanes && !hasEditor
-        ? overviewLanes.flatMap((lane) => overviewRoutes(lane, ids, mapMode, mapRole, [], precomputed))
-        : empty,
-    [overviewLanes, ids, mapMode, mapRole, showLanes, hasEditor, precomputed],
-  )
-  const focusedRoutes = useMemo(() => {
-    if (!editedLane || !showLanes) return empty
-    const data = detailed.data
-    return catalogRoutes(
-      editedLane,
-      ids,
-      data ? [...data.baseline, ...data.alternatives, ...data.landSubstitutions] : [],
-      precomputed,
-    ).filter((route) => route.legs.length > 0)
-  }, [editedLane, ids, detailed.data, showLanes, precomputed])
-  const laneLabels = new Map(namedLanes.map(({ lane, label }) => [lane.id, label]))
-  const visibleRoutes = editedLane
-    ? focusedRoutes
-    : (overview?.data?.routes ?? schematics).filter(
-        (route) => exploring || addOpen || matchingIds.has(route.laneId!),
       )
-  const highlightedRoute = focusedRoutes.find((route) => route.routeId === selectedRouteId)
-  const existingRoutes: MapRoute[] = visibleRoutes.map((route) => ({
-    ...route,
-    label: laneLabels.get(route.laneId!),
-    emphasis: route === highlightedRoute ? 'focus' : !editedLane || highlightedRoute ? 'context' : undefined,
-  }))
-  const visibleLanes = new Set(visibleRoutes.map((route) => route.laneId))
-  const visibleModes = laneModes.filter((mode) =>
-    visibleRoutes.some((route) => route.mode === mode || route.legs.some((leg) => leg.mode === mode)),
-  )
-  const laneHubIds = new Set(
-    working
-      .filter((lane) => visibleLanes.has(lane.id))
-      .flatMap((lane) => Object.values(laneEndpoints(lane, ids))),
-  )
-  const fitPoints = (highlightedRoute ? [highlightedRoute] : visibleRoutes).flatMap((route) =>
-    route.legs.flatMap((leg) => leg.geometry ?? []),
-  )
-  const markers = nodes
+        return false
+      const endpoints = [from, to].flatMap((id) => {
+        const node = ids.point(id)
+        return [id, node?.code, node?.name_zh, node?.name_en, ...(node?.aliases ?? [])]
+      })
+      const text = [label, lane.id, ...endpoints].join(' ').toLowerCase()
+      return terms.every(term => text.includes(term))
+    })
+    const matchingIds = new Set(matchingLanes.map(({ lane }) => lane.id))
+    return { matchingLanes, matchingIds }
+  }, [namedLanes, ids, activeOrigin, modeFilter, roleFilter, laneSearch])
+  const { focusedRoutes, overviewRoutes, routerUnavailable, loadingOverview } = useAtlasRoutes({
+    working, ids, mapOrigin, mapMode, mapRole, showLanes, catalogReady: Boolean(catalog?.data),
+    editedLane, comparison: detailed.data,
+  })
+  const { visibleRoutes, highlightedRoute, existingRoutes, visibleModes, laneHubIds, fitPoints } = useMemo(() => {
+    const laneLabels = new Map(namedLanes.map(({ lane, label }) => [lane.id, label]))
+    const visibleRoutes = editedLane
+      ? focusedRoutes
+      : overviewRoutes.filter(
+          (route) => exploring || addOpen || matchingIds.has(route.laneId!),
+        )
+    const highlightedRoute = focusedRoutes.find((route) => route.routeId === selectedRouteId)
+    const existingRoutes: MapRoute[] = visibleRoutes.map((route) => ({
+      ...route,
+      label: laneLabels.get(route.laneId!),
+      emphasis: route === highlightedRoute ? 'focus' : !editedLane || highlightedRoute ? 'context' : undefined,
+    }))
+    const visibleLanes = new Set(visibleRoutes.map((route) => route.laneId))
+    const visibleModes = laneModes.filter((mode) =>
+      visibleRoutes.some((route) => route.mode === mode || route.legs.some((leg) => leg.mode === mode)),
+    )
+    const laneHubIds = new Set(
+      working
+        .filter((lane) => visibleLanes.has(lane.id))
+        .flatMap((lane) => Object.values(laneEndpoints(lane, ids))),
+    )
+    const fitPoints = (highlightedRoute ? [highlightedRoute] : visibleRoutes).flatMap((route) =>
+      route.legs.flatMap((leg) => leg.geometry ?? []),
+    )
+    return { visibleRoutes, highlightedRoute, existingRoutes, visibleModes, laneHubIds, fitPoints }
+  }, [namedLanes, editedLane, focusedRoutes, overviewRoutes, exploring, addOpen, matchingIds, selectedRouteId, working, ids])
+  const markers = useMemo(() => nodes
     .filter((node) => {
       if (node.id === selectedId) return true
       if (major && !node.featured) return false
@@ -431,7 +334,7 @@ export function NetworkAtlasView({
       const enName = countryDestinationName(refId, 'en')
       if (!zhName && !enName) return node
       return { ...node, name_zh: zhName ?? node.name_zh, name_en: enName ?? node.name_en }
-    })
+    }), [nodes, ids, selectedId, major, exploring, group, showLanes, laneHubIds])
   const counts = useMemo(
     () =>
       Object.fromEntries(
@@ -507,8 +410,12 @@ export function NetworkAtlasView({
       connections.map((connection) => [`${connection.node.id}:${connection.link.mode}`, connection]),
     ).values(),
   ]
-  const avoid = avoidedAnchors.map(ids.router)
+  const avoid = useMemo(() => avoidedAnchors.map(ids.router), [avoidedAnchors, ids])
   const spaceVisible = enabled.includes('airspace')
+  const visibleSpaces = useMemo(
+    () => spaceVisible ? loaded.airspace : loaded.airspace?.filter(space => space.id === selectedId),
+    [spaceVisible, loaded.airspace, selectedId],
+  )
   const selectPath = (routeId: string, fromMap = false) => {
     scrollToSelectedRef.current = fromMap
     clearNode()
@@ -724,9 +631,7 @@ export function NetworkAtlasView({
           focus={focus}
           avoid={avoid}
           showSpaces={spaceVisible || selected?.type === 'airspace'}
-          spaces={
-            spaceVisible ? loaded.airspace : loaded.airspace?.filter((space) => space.id === selectedId)
-          }
+          spaces={visibleSpaces}
           fir={enabled.includes('fir') ? loaded.fir : undefined}
           links={{ air, land, sea, road }}
           onHit={(hit) => {
@@ -802,12 +707,12 @@ export function NetworkAtlasView({
           {(() => {
             const layerError = Object.values(errors).find(Boolean)
             const routerDown =
-              (!editedLane && showLanes && overview?.data?.routerUnavailable) ||
+              (!editedLane && showLanes && routerUnavailable) ||
               (editedLane && detailed.failed && showLanes)
             const loadingRoutes =
               !routerDown &&
               !catalog?.error &&
-              (editedLane ? detailed.loading : Boolean(loadOverview && !overview)) &&
+              (editedLane ? detailed.loading : loadingOverview) &&
               Boolean(catalog?.data)
             const statusText =
               catalog?.error ??

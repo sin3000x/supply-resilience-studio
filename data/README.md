@@ -20,7 +20,7 @@
 | `data/demo/` | 演示场景 | 随演示版本 | 收口全量演示种子、新闻回放与 MiroFish 三文件（A/B/C） | 内网可通过 `data/demo/mirofish/local/` 或环境变量替换 |
 | `data/demo/mirofish/local/` | 本地覆盖（Git 忽略） | 按需 | 放置内网真实三份 JSON（文件名任意，按结构自动识别）及可选影响评估报告（文件名含 `report` 的 `.md` 文件） | 内网构建或本地开发零代码替换 |
 | `src/generated/referenceBundle.json`、`mirofishBundle.json` | 自动生成 | 随本地数据和 Router 版本 | 由 `npm run data:sync` 生成，Git 忽略 | 用构建流水线发布版本化的业务数据投影 |
-| `public/data/countries.geojson` | 自动生成 | 随官方边界快照 | 同步脚本复制，Git 忽略 | 随静态资源发布并缓存 |
+| `public/data/countries.geojson`、`country-shapes.json` | 自动生成 | 随官方边界快照 | 保留原始 GeoJSON，地图加载仅含几何数据的 JSON，Git 忽略 | 随静态资源发布并缓存 |
 | `public/data/graph/*`、`public/data/mirofish/*`、`public/data/index.json` | 自动生成 | 随 Router 编译图与 MiroFish 数据 | 同步脚本导出，Git 忽略 | 支持静态部署下直接覆盖 `dist/data/mirofish/*.json` |
 
 ## 更新流程

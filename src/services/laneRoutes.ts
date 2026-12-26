@@ -13,22 +13,33 @@ export function anchorGraphNode(anchor: Anchor | undefined): GraphNode | undefin
     name_zh: anchor.name.zh, name_en: anchor.name.en }
 }
 
-export function laneRouteNodes(nodes: GraphNode[]) {
+function buildGraphNodeIndex(nodes: GraphNode[]) {
   const ids = nodeIdMap(nodes)
-  const graph = new Map(nodes.map(node => [node.id, node]))
+  const byId: ReadonlyMap<string, GraphNode> = new Map(nodes.map(node => [node.id, node]))
   const point = (id: string): GraphNode | undefined => {
     const anchor = Object.hasOwn(anchors, id) ? anchors[id] : undefined
     if (anchor?.kind === 'country') return
-    const node = graph.get(ids.router(id))
+    const node = byId.get(ids.router(id))
     if (node) return node
     return anchorGraphNode(anchor)
   }
-  return { ...ids, point }
+  return { ...ids, point, byId }
 }
 
-type LaneNodes = ReturnType<typeof laneRouteNodes>
+export type GraphNodeIndex = ReturnType<typeof buildGraphNodeIndex>
 
-export function laneEndpoints(lane: ReferenceLane, nodes: LaneNodes) {
+// Catalogs and search additions use immutable snapshots. A new array gets a new index.
+const indexes = new WeakMap<GraphNode[], GraphNodeIndex>()
+export function laneRouteNodes(nodes: GraphNode[]): GraphNodeIndex {
+  let index = indexes.get(nodes)
+  if (!index) {
+    index = buildGraphNodeIndex(nodes)
+    indexes.set(nodes, index)
+  }
+  return index
+}
+
+export function laneEndpoints(lane: ReferenceLane, nodes: GraphNodeIndex) {
   return { from: nodes.router(endpointAnchor(lane.origin)), to: nodes.router(endpointAnchor(lane.destination)) }
 }
 
@@ -37,7 +48,7 @@ export function geographicRoute(route: MapRoute): route is MapRoute & Route {
     && route.legs.every(leg => !leg.detourEstimated && leg.kind !== 'estimate' && (leg.geometry?.length ?? 0) > 1)
 }
 
-export function compareLane(lane: ReferenceLane, nodes: LaneNodes, avoid: string[] = []) {
+export function compareLane(lane: ReferenceLane, nodes: GraphNodeIndex, avoid: string[] = []) {
   const { from, to } = laneEndpoints(lane, nodes)
   return multimodalDataService.compare({ from, to, modes: routingModes, via: [], avoid })
 }
@@ -53,14 +64,16 @@ function catalogSchematic(mode: Mode, stops: GraphNode[]): MapRoute {
 
 export function catalogRoutes(
   lane: ReferenceLane,
-  nodes: LaneNodes,
+  nodes: GraphNodeIndex,
   candidates: Route[] = [],
   precomputed?: Record<string, PrecomputedLaneRoute>,
+  role?: RouteRole,
 ): MapRoute[] {
   const { from, to } = laneEndpoints(lane, nodes)
   return Object.entries(lane.modes).flatMap(([key, data]) => {
     const mode = key as Mode
-    return data.paths.map(path => {
+    const paths = role ? data.paths.filter(path => path.role === role) : data.paths
+    return paths.map(path => {
       const pre = precomputed?.[path.id]
       if (pre && pre.legs.length > 0) {
         return {
@@ -92,7 +105,7 @@ export function catalogRoutes(
   })
 }
 
-export function candidateAnchors(route: Route, nodes: LaneNodes): string[] {
+export function candidateAnchors(route: Route, nodes: GraphNodeIndex): string[] {
   // The router orders represented passages alongside the gateways in nodeSequence.
   return [...new Set([...route.nodeSequence, ...route.chokepoints.map(cp => cp.id)].map(nodes.reference))]
 }
@@ -135,7 +148,7 @@ export function extractPathResourceSlots(
   path: ReferencePath,
   lane: ReferenceLane,
   mode: Mode,
-  nodes: LaneNodes,
+  nodes: GraphNodeIndex,
 ): {
   gateways: { anchorId: string; kind: string }[]
   segments: { key: string; fromId: string; toId: string; mode: SegmentTransportMode }[]
@@ -202,16 +215,22 @@ export function withRole(lane: ReferenceLane, route: Route, role: RouteRole): Ma
   return { ...route, routeId: `router:${lane.id}:${role}:${route.routeId}`, laneId: lane.id, routeRole: role }
 }
 
-export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph: GraphNode[]) {
-  const nodes = laneRouteNodes(graph)
+export async function loadRiskLaneRoutes(lanes: ReferenceLane[], graph?: GraphNode[]) {
   const precomputed = await multimodalDataService.laneGeometries()
+  // Only a primary path without geometry needs the full graph to draw its schematic.
+  const needsGraph = lanes.some(lane =>
+    Object.values(lane.modes).some(mode =>
+      mode.paths.some(path => path.role === 'primary' && !precomputed[path.id]?.legs.length),
+    ),
+  )
+  const nodes = laneRouteNodes(graph ?? (needsGraph ? await multimodalDataService.nodes() : []))
   const seen = new Set<string>()
   const picked: MapRoute[] = []
 
   for (const lane of lanes) {
-    const routes = catalogRoutes(lane, nodes, [], precomputed)
+    const routes = catalogRoutes(lane, nodes, [], precomputed, 'primary')
     for (const route of routes) {
-      if (route.routeRole !== 'primary' || route.legs.length === 0) continue
+      if (route.legs.length === 0) continue
       const sig = `${lane.id}:${routeSignature(route)}`
       if (seen.has(sig)) continue
       seen.add(sig)

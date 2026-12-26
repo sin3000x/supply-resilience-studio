@@ -6,8 +6,6 @@ import { bundledLanes } from './laneCatalogStorage'
 import type {
   Anchor,
   Channel,
-  Exposure,
-  LaneImpact,
   NewsSource,
   NodeStrategy,
   ReferenceLane,
@@ -33,7 +31,7 @@ export const reference = bundle.meta
 export const avoidanceIds: string[] = scenario.avoidanceIds
 export const [hormuz, mandeb, suez, fir] = avoidanceIds
 export const channels: Channel[] = ['maritime', 'policy', 'weather', 'market']
-export const exposureRank: Record<Exposure, number> = { must: 4, main: 3, shared: 2, alt_only: 1 }
+export { exposureRank, uniqueLanes } from './riskSelection'
 export const stampLabel = (stamp: string) => stamp.slice(5, 16).replace('T', ' ') + ' UTC'
 export const severity = (score: number) => (score >= 85 ? 'critical' : score >= 75 ? 'high' : 'guarded')
 
@@ -60,7 +58,6 @@ export const laneLabel = (id: string, lang: 'zh' | 'en', catalog: ReferenceLane[
 }
 export const selectedImpacts = (ids: string[], activeEvents: RiskEvent[] = events) =>
   deriveSelectedImpacts(activeEvents, ids)
-export const uniqueLanes = (items: LaneImpact[]) => [...new Set(items.map(item => item.id))]
 export const warehouses: WarehouseBaseline[] = scenario.warehouses as unknown as WarehouseBaseline[]
 export const strategies: NodeStrategy[] = scenario.strategies as unknown as NodeStrategy[]
 
