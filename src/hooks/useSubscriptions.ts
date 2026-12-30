@@ -1,9 +1,16 @@
 import { useState } from 'react'
+import fallbackSubscriptions from '../../data/mock/risk/subscriptions.json'
 import scenarioBundle from '../generated/scenarioBundle.json'
 import type { Subscription } from '../services/keywordFilter'
 
-const defaults = scenarioBundle.subscriptions as Subscription[]
-const key = 'resilflow:subscriptions:' + scenarioBundle.subscriptionsRevision
+const bundle = scenarioBundle as {
+  subscriptions?: Subscription[]
+  subscriptionsRevision?: string
+}
+const defaults: Subscription[] = Array.isArray(bundle.subscriptions)
+  ? bundle.subscriptions
+  : (fallbackSubscriptions as Subscription[])
+const key = 'resilflow:subscriptions:' + (bundle.subscriptionsRevision ?? 'default')
 
 function read(): Subscription[] {
   try {
