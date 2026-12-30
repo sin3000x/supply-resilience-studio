@@ -40,11 +40,18 @@ it('selects complete groups independently, applying dotenv mode and shell preced
     scenario: join(root, 'data/local/scenario.json'),
     watchlist: join(root, 'data/mock/risk/watchlist.json'),
     sources: join(root, 'data/mock/risk/newsSources.json'),
+    subscriptions: join(root, 'data/mock/risk/subscriptions.json'),
   })
   expect(config.mirofishDir).toBe(join(root, 'data/local/mirofish'))
   const prod = loadStudioConfig(root, 'production')
   expect(prod.files.watchlist).toBe(join(root, 'data/local/risk/watchlist.json'))
   expect(prod.files.sources).toBe(join(root, 'data/local/risk/newsSources.json'))
+  expect(prod.files.subscriptions).toBe(join(root, 'data/mock/risk/subscriptions.json'))
+  mkdirSync(join(root, 'data/local/risk'), { recursive: true })
+  writeFileSync(join(root, 'data/local/risk/subscriptions.json'), '[]')
+  expect(loadStudioConfig(root, 'production').files.subscriptions).toBe(
+    join(root, 'data/local/risk/subscriptions.json'),
+  )
   vi.stubEnv('RISK_SOURCE', 'mock')
   expect(loadStudioConfig(root, 'production').files.watchlist).toBe(config.files.watchlist)
 })
