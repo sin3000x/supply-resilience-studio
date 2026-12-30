@@ -1,0 +1,58 @@
+import { useState } from 'react'
+import scenarioBundle from '../generated/scenarioBundle.json'
+import type { Subscription } from '../services/keywordFilter'
+
+const defaults = scenarioBundle.subscriptions as Subscription[]
+const key = 'resilflow:subscriptions:' + scenarioBundle.subscriptionsRevision
+
+function read(): Subscription[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+    const terms = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.trim())
+    if (
+      Array.isArray(saved) &&
+      saved.every(
+        (r) =>
+          r &&
+          typeof r.name === 'string' &&
+          typeof r.id === 'string' &&
+          typeof r.enabled === 'boolean' &&
+          Array.isArray(r.groups) &&
+          r.groups.every(terms) &&
+          terms(r.exclude),
+      )
+    )
+      return saved
+  } catch {
+    /* Storage can be disabled in private sessions. */
+  }
+  return defaults
+}
+
+export function useSubscriptions() {
+  const [rules, setRules] = useState(read)
+  const [storageError, setStorageError] = useState(false)
+  const isModified = JSON.stringify(rules) !== JSON.stringify(defaults)
+
+  function update(next: Subscription[]) {
+    setRules(next)
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+      setStorageError(false)
+    } catch {
+      setStorageError(true)
+    }
+  }
+
+  function reset() {
+    setRules(defaults)
+    try {
+      localStorage.removeItem(key)
+      setStorageError(false)
+    } catch {
+      setStorageError(true)
+    }
+  }
+
+  return { rules, update, reset, isModified, storageError }
+}

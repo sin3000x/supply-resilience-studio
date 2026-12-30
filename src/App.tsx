@@ -342,7 +342,6 @@ export default function App() {
             goNext={() => go(2)}
             openLane={openAffectedLane}
             setSources={(sources) => patch({ sources })}
-            setWatchlist={(watchlist) => patch({ watchlist })}
           />
         </div>
         {visited.includes(2) && (

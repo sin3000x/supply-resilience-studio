@@ -1,3 +1,5 @@
+import type { MatchReason } from '../../services/keywordFilter'
+import { MatchReasons } from './MatchReasons'
 import { EventText } from './EventText'
 import { useLayoutEffect, useRef } from 'react'
 import { ChevronDown, ChevronUp, MapPin, Waves, ShieldAlert, Wind, ChartNoAxesCombined } from 'lucide-react'
@@ -12,6 +14,8 @@ export const iconByChannel = { maritime: Waves, policy: ShieldAlert, weather: Wi
 export type EventPanel = 'score' | 'evidence' | 'lanes'
 
 export function CompactEventCard({
+  reasons,
+  showRuleName,
   event,
   lanes,
   language,
@@ -28,6 +32,8 @@ export function CompactEventCard({
   detailsOpen = false,
   onToggleDetails,
 }: {
+  reasons?: MatchReason[]
+  showRuleName?: boolean
   event: RiskEvent
   lanes: ReferenceLane[]
   language: AppState['language']
@@ -144,6 +150,7 @@ export function CompactEventCard({
             </button>
           </div>
         </div>
+        <MatchReasons reasons={reasons} showRuleName={showRuleName} />
         {avoidanceOptions && <div className="event-association">{avoidanceOptions}</div>}
       </article>
     )
@@ -201,6 +208,7 @@ export function CompactEventCard({
         <p className="rail-event-summary"><EventText>{event.summary[language]}</EventText></p>
       </div>
 
+      <MatchReasons reasons={reasons} showRuleName={showRuleName} />
       <div className="event-association">
         {event.direction === 'positive' && <span>保障资源 {event.entityIds?.length ?? 0} 个节点 · {event.impact?.duration_days ?? '未指定'} 天</span>}
         {event.impact?.demand_delta_pct != null && <span>需求变化 {event.impact.demand_delta_pct}%</span>}

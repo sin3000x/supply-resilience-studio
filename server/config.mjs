@@ -61,6 +61,9 @@ export function resolveStudioConfig(root, env) {
       customAnchors: join(catalog, 'custom-anchors.json'),
       watchlist: join(risk, 'watchlist.json'),
       sources: join(risk, 'newsSources.json'),
+      subscriptions: existsSync(join(risk, 'subscriptions.json'))
+        ? join(risk, 'subscriptions.json')
+        : join(data, 'mock', 'risk', 'subscriptions.json'),
       scenario: join(data, sources.scenario, 'scenario.json'),
     },
   }

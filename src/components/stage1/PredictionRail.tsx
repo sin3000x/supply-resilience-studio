@@ -1,9 +1,12 @@
+import type { MatchReason } from '../../services/keywordFilter'
+import { MatchReasons } from './MatchReasons'
+import type { usePredictionFeed } from '../../hooks/usePredictionFeed'
+import type { MarketGroup } from '../../services/keywordFilter'
 import { MarketHistoryChart, MiniTrend } from './MarketHistoryChart'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { RefreshCw, ChevronRight, HelpCircle } from 'lucide-react'
-import { topics, signals, type PredictionFeed, type Quote, type Topic } from '../../contracts/predictions'
+import { topics, signals, type Quote, type Topic } from '../../contracts/predictions'
 import {
-  groupQuotes,
   matchTopic,
   midpoint,
   conditionLabel,
@@ -22,7 +25,8 @@ function pct(value: number | null) {
 }
 function sidePct(value: number | null, quote: Quote, side: 'bid' | 'ask') {
   if (value === null) return '—'
-  if (midpoint(quote) === null && ((side === 'bid' && value <= 0) || (side === 'ask' && value >= 1))) return '—'
+  if (midpoint(quote) === null && ((side === 'bid' && value <= 0) || (side === 'ask' && value >= 1)))
+    return '—'
   return pct(value)
 }
 function isWideSpread(q: Quote) {
@@ -58,55 +62,32 @@ function compactTime(iso: string) {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 5)
 }
-export function PredictionRail({ state, focus }: { state: AppState; focus: (topic: Topic | null) => void }) {
-  const [feed, setFeed] = useState<PredictionFeed>()
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [revision, setRevision] = useState(0)
+export function PredictionRail({
+  reasons,
+  showRuleName,
+  state,
+  focus,
+  market,
+  visible,
+}: {
+  state: AppState
+  focus: (topic: Topic | null) => void
+  market: ReturnType<typeof usePredictionFeed>
+  reasons: Map<string, MatchReason[]>
+  showRuleName?: boolean
+  visible: MarketGroup[]
+}) {
+  const { feed, loading, error, refresh } = market
   const [detail, setDetail] = useState<string>()
   const [showHelp, setShowHelp] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    let busy = false
-    async function update() {
-      if (busy) return
-      busy = true
-      setLoading(true)
-      try {
-        const res = await fetch('/api/prediction-markets', {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(32000)]),
-        })
-        if (!res.ok) throw Error()
-        const data: PredictionFeed = await res.json()
-        if (!Array.isArray(data.quotes)) throw Error()
-        if (!controller.signal.aborted) {
-          setFeed(data)
-          setError(false)
-        }
-      } catch {
-        if (!controller.signal.aborted) setError(true)
-      } finally {
-        busy = false
-        if (!controller.signal.aborted) setLoading(false)
-      }
-    }
-    void update()
-    const timer = setInterval(() => {
-      if (!document.hidden) void update()
-    }, 65000)
-    return () => {
-      controller.abort()
-      clearInterval(timer)
-    }
-  }, [revision])
   const groups = useMemo(
     () =>
-      groupQuotes(feed?.quotes ?? []).map((g) => ({
+      visible.map((g) => ({
         ...g,
         previews: previewQuotes(g.list),
         ...matchTopic(g.topic, state.ontology, state.lanes, anchors),
       })),
-    [feed, state.ontology, state.lanes],
+    [visible, state.ontology, state.lanes],
   )
   const selected = groups.find((g) => g.key === detail)
   const title = (g: (typeof groups)[number]) => topics[g.topic] + ' · ' + signals[g.signal]
@@ -132,12 +113,7 @@ export function PredictionRail({ state, focus }: { state: AppState; focus: (topi
             >
               <HelpCircle size={12} /> 口径
             </button>
-            <button
-              type="button"
-              className="rail-head-btn"
-              disabled={loading}
-              onClick={() => setRevision((r) => r + 1)}
-            >
+            <button type="button" className="rail-head-btn" disabled={loading} onClick={refresh}>
               <RefreshCw size={12} /> {loading ? '更新中' : '刷新'}
             </button>
           </div>
@@ -160,7 +136,8 @@ export function PredictionRail({ state, focus }: { state: AppState; focus: (topi
             请检查网络和服务端代理。{feed.errors.join('、')}
           </details>
         )}
-        {feed && !feed.errors.length && !groups.length && <p>当前未发现符合条件的开放合约。</p>}
+        {!!feed?.quotes.length && !groups.length && <p>当前报价中没有命中订阅条件的信号。</p>}
+        {feed && !feed.errors.length && !feed.quotes.length && <p>当前未发现符合条件的开放合约。</p>}
         {groups.map((g) => (
           <button
             className="pm-card"
@@ -184,7 +161,9 @@ export function PredictionRail({ state, focus }: { state: AppState; focus: (topi
               </span>
             </div>
             {g.previews.length === 2 && !sameWeeklyCondition(g.previews[0], g.previews[1]) && (
-              <small className="pm-different">{g.signal === 'weekly' ? '两平台条件不同' : '各平台独立结算'}</small>
+              <small className="pm-different">
+                {g.signal === 'weekly' ? '两平台条件不同' : '各平台独立结算'}
+              </small>
             )}
             <div className="pm-lines">
               {g.previews.map((q) => (
@@ -203,6 +182,7 @@ export function PredictionRail({ state, focus }: { state: AppState; focus: (topi
                 </div>
               ))}
             </div>
+            <MatchReasons reasons={reasons.get(g.key)} showRuleName={showRuleName} />
             <div className="pm-card-foot">
               <span className="pm-foot-impact">
                 {g.rows.length ? '关联 ' + g.rows.length + ' 条线路' : '暂无关联线路'}
@@ -239,8 +219,12 @@ export function PredictionRail({ state, focus }: { state: AppState; focus: (topi
                       <span>{laneLabel(l.id, state.language, state.lanes)}</span>
                       <small>
                         {l.label === '多种路径'
-                          ? l.entries.map((e) => modeTitle(e.mode, state.language) + ' · ' + e.label).join(' / ')
-                          : l.entries.map((e) => modeTitle(e.mode, state.language)).join('、') + ' · ' + l.label}
+                          ? l.entries
+                              .map((e) => modeTitle(e.mode, state.language) + ' · ' + e.label)
+                              .join(' / ')
+                          : l.entries.map((e) => modeTitle(e.mode, state.language)).join('、') +
+                            ' · ' +
+                            l.label}
                       </small>
                     </div>
                   ))}

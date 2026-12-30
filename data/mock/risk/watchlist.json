@@ -14,15 +14,26 @@
   {
     "id": "redsea",
     "label": {
-      "zh": "红海与曼德海峡",
-      "en": "Red Sea & Bab-el-Mandeb"
+      "zh": "红海",
+      "en": "Red Sea"
+    },
+    "terms": [
+      "红海",
+      "red sea"
+    ]
+  },
+  {
+    "id": "mandeb",
+    "label": {
+      "zh": "曼德海峡",
+      "en": "Bab-el-Mandeb"
     },
     "anchor": "chokepoint:bab-el-mandeb",
     "terms": [
-      "red sea",
+      "曼德海峡",
       "bab-el-mandeb",
-      "红海",
-      "曼德"
+      "曼德",
+      "mandeb"
     ]
   },
   {
@@ -38,73 +49,178 @@
     ]
   },
   {
-    "id": "jebel",
+    "id": "malacca",
     "label": {
-      "zh": "杰贝阿里 / 迪拜",
-      "en": "Jebel Ali & Dubai"
+      "zh": "马六甲海峡",
+      "en": "Strait of Malacca"
     },
-    "anchor": "port:AEJEA",
+    "anchor": "chokepoint:strait-of-malacca",
     "terms": [
-      "jebel",
-      "dubai",
-      "杰贝阿里",
-      "迪拜"
+      "马六甲海峡",
+      "strait of malacca",
+      "马六甲",
+      "malacca"
     ]
   },
   {
-    "id": "jeddah",
+    "id": "iran",
     "label": {
-      "zh": "吉达 / 利雅得",
-      "en": "Jeddah & Riyadh"
+      "zh": "伊朗空域",
+      "en": "Iranian Airspace"
     },
-    "anchor": "port:SAJED",
+    "anchor": "airspace:iran",
     "terms": [
-      "jeddah",
-      "riyadh",
-      "吉达",
-      "利雅得"
+      "伊朗空域",
+      "iranian airspace",
+      "iran airspace"
     ]
   },
   {
-    "id": "durban",
+    "id": "saudi",
     "label": {
-      "zh": "德班港 / 好望角",
-      "en": "Durban & Cape"
+      "zh": "沙特空域",
+      "en": "Saudi Airspace"
     },
-    "anchor": "port:ZADUR",
+    "anchor": "airspace:saudi-arabia",
     "terms": [
-      "durban",
-      "cape",
-      "德班",
-      "好望角"
+      "沙特空域",
+      "saudi airspace",
+      "沙特阿拉伯空域",
+      "saudi arabian airspace"
+    ]
+  },
+  {
+    "id": "israel",
+    "label": {
+      "zh": "以色列空域",
+      "en": "Israeli Airspace"
+    },
+    "anchor": "airspace:israel",
+    "terms": [
+      "以色列空域",
+      "israeli airspace",
+      "israel airspace"
+    ]
+  },
+  {
+    "id": "airspace",
+    "label": {
+      "zh": "空域",
+      "en": "Airspace"
+    },
+    "anchor": "airspace:middle-east",
+    "terms": [
+      "空域",
+      "airspace",
+      "fir"
     ]
   },
   {
     "id": "airfreight",
     "label": {
-      "zh": "中东空域与空运",
-      "en": "ME FIR & Air Cargo"
+      "zh": "空运",
+      "en": "Air Cargo"
     },
-    "anchor": "airspace:middle-east",
     "terms": [
-      "fir",
+      "空运",
+      "air cargo",
       "airfreight",
-      "空域",
       "全货机"
+    ]
+  },
+  {
+    "id": "jebel",
+    "label": {
+      "zh": "杰贝阿里",
+      "en": "Jebel Ali"
+    },
+    "anchor": "port:AEJEA",
+    "terms": [
+      "杰贝阿里",
+      "jebel ali",
+      "jebel"
+    ]
+  },
+  {
+    "id": "dubai",
+    "label": {
+      "zh": "迪拜",
+      "en": "Dubai"
+    },
+    "terms": [
+      "迪拜",
+      "dubai"
+    ]
+  },
+  {
+    "id": "jeddah",
+    "label": {
+      "zh": "吉达",
+      "en": "Jeddah"
+    },
+    "anchor": "port:SAJED",
+    "terms": [
+      "吉达",
+      "jeddah"
+    ]
+  },
+  {
+    "id": "riyadh",
+    "label": {
+      "zh": "利雅得",
+      "en": "Riyadh"
+    },
+    "terms": [
+      "利雅得",
+      "riyadh"
+    ]
+  },
+  {
+    "id": "durban",
+    "label": {
+      "zh": "德班港",
+      "en": "Durban"
+    },
+    "anchor": "port:ZADUR",
+    "terms": [
+      "德班港",
+      "durban",
+      "德班"
+    ]
+  },
+  {
+    "id": "cape",
+    "label": {
+      "zh": "好望角",
+      "en": "Cape of Good Hope"
+    },
+    "anchor": "chokepoint:cape-of-good-hope",
+    "terms": [
+      "好望角",
+      "cape of good hope"
     ]
   },
   {
     "id": "eastafrica",
     "label": {
-      "zh": "东非与塞拉莱",
-      "en": "East Africa & Salalah"
+      "zh": "东非",
+      "en": "East Africa"
+    },
+    "terms": [
+      "东非",
+      "east africa"
+    ]
+  },
+  {
+    "id": "salalah",
+    "label": {
+      "zh": "塞拉莱",
+      "en": "Salalah"
     },
     "anchor": "port:OMSLL",
     "terms": [
-      "salalah",
-      "east africa",
       "塞拉莱",
-      "东非"
+      "salalah"
     ]
   }
 ]

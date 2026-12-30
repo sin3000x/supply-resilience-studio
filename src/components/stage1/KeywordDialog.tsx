@@ -1,0 +1,348 @@
+import { Fragment, useState } from 'react'
+import { Plus, Trash2, X } from 'lucide-react'
+import { translator } from '../../i18n'
+import { createId } from '../../id'
+import { evaluate, type SearchIndex, type Subscription } from '../../services/keywordFilter'
+import type { useSubscriptions } from '../../hooks/useSubscriptions'
+import { Modal, Toggle } from '../ui'
+import './subscriptions.css'
+
+function RuleExpression({ rule }: { rule: Subscription }) {
+  return (
+    <div className="sub-expr">
+      {rule.groups.map((group, gi) => (
+        <div key={gi} className="sub-expr-group">
+          {gi > 0 && <span className="sub-op sub-op-and">且</span>}
+          {group.map((word, wi) => (
+            <Fragment key={word}>
+              {wi > 0 && <span className="sub-op">或</span>}
+              <span className="sub-term">{word}</span>
+            </Fragment>
+          ))}
+        </div>
+      ))}
+      {rule.exclude.length > 0 && (
+        <div className="sub-expr-group">
+          <span className="sub-op sub-op-exclude">排除</span>
+          {rule.exclude.map((word) => (
+            <span key={word} className="sub-term sub-term-exclude">
+              {word}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const split = (value: string) =>
+  value
+    .split(/[,，、;；\n]+/)
+    .map((w) => w.trim())
+    .filter(Boolean)
+function unique(words: string[]) {
+  return [...new Map(words.map((w) => [w.toLowerCase(), w])).values()]
+}
+function Terms({
+  label,
+  words,
+  change,
+  remove,
+}: {
+  label: string
+  words: string[]
+  change: (words: string[]) => void
+  remove?: () => void
+}) {
+  // The last item is the editable token, so preview and Save also see uncommitted text.
+  const tokens = words.slice(0, -1)
+  const input = words.at(-1) ?? ''
+  function commit() {
+    if (input.trim()) change([...unique([...tokens, ...split(input)]), ''])
+  }
+  return (
+    <div className="sub-terms">
+      <span>{label}</span>
+      <div className="sub-input">
+        {tokens.map((word, i) => (
+          <button
+            key={word}
+            type="button"
+            aria-label={'移除' + word}
+            onClick={() => change(words.filter((_, j) => i !== j))}
+          >
+            {word}
+            <X size={12} />
+          </button>
+        ))}
+        <input
+          aria-label={label}
+          list="subscription-words"
+          placeholder="输入关键词，回车添加"
+          value={input}
+          onChange={(e) => {
+            const text = e.target.value
+            if (/[,，、;；]/.test(text)) change([...unique([...tokens, ...split(text)]), ''])
+            else change([...tokens, text])
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commit()
+            }
+            if (e.key === 'Backspace' && !input && tokens.length) change([...tokens.slice(0, -1), ''])
+          }}
+          onBlur={commit}
+        />
+      </div>
+      {remove && (
+        <button className="icon-button mini" aria-label="删除条件组" onClick={remove}>
+          <X size={15} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function KeywordDialog({
+  subscriptions,
+  close,
+  index,
+  result,
+  unavailable,
+  partial,
+  suggestions,
+  t,
+}: {
+  subscriptions: ReturnType<typeof useSubscriptions>
+  close: () => void
+  index: SearchIndex
+  result: ReturnType<typeof evaluate>
+  unavailable: boolean
+  partial: boolean
+  suggestions: string[]
+  t: ReturnType<typeof translator>
+}) {
+  const { rules, update, reset, isModified, storageError } = subscriptions
+  const [draft, setDraft] = useState<Subscription>()
+  const [deleting, setDeleting] = useState<string>()
+  const edit = (rule: Subscription) => {
+    setDeleting(undefined)
+    setDraft({ ...rule, groups: rule.groups.map((g) => [...g, '']), exclude: [...rule.exclude, ''] })
+  }
+  const clean = (g: string[]) => unique(g.flatMap(split))
+  const preview = draft && {
+    ...draft,
+    name: draft.name.trim(),
+    groups: draft.groups.map(clean),
+    exclude: clean(draft.exclude),
+  }
+  const counts = preview && evaluate(index, [preview]).counts.get(preview.id)
+  const duplicate =
+    preview && rules.some((r) => r.id !== preview.id && r.name.toLowerCase() === preview.name.toLowerCase())
+  const valid = preview && preview.name && !duplicate && preview.groups.every((g) => g.length)
+  const editing = rules.some((r) => r.id === draft?.id)
+  const status = storageError
+    ? '浏览器存储不可用，修改仅在当前页面有效'
+    : unavailable
+      ? partial
+        ? '行情获取失败，市场数量暂不可用'
+        : '正在获取市场行情…'
+      : partial
+        ? '行情不完整，市场数量仅统计已获取的信号'
+        : ''
+  const marketCount = (n: number) => (unavailable ? '—' : n)
+  return (
+    <Modal
+      title={draft ? (editing ? '编辑订阅' : '新建订阅') : t('watchlist')}
+      close={close}
+      t={t}
+      className="subscription-modal"
+    >
+      {draft && preview && counts ? (
+        <>
+          <datalist id="subscription-words">
+            {suggestions.map((word) => (
+              <option key={word} value={word} />
+            ))}
+          </datalist>
+          <label className="sub-name">
+            订阅名称
+            <input
+              autoFocus
+              value={draft.name}
+              placeholder="例如，中东军事冲突"
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            />
+          </label>
+          {duplicate && <p role="alert">已有同名订阅，请更换名称。</p>}
+          {draft.groups.map((group, i) => (
+            <div key={i}>
+              {i > 0 && <div className="sub-and">且</div>}
+              <Terms
+                label="包含任一"
+                words={group}
+                change={(words) =>
+                  setDraft(
+                    (prev) => prev && { ...prev, groups: prev.groups.map((g, j) => (i === j ? words : g)) },
+                  )
+                }
+                remove={
+                  draft.groups.length > 1
+                    ? () => setDraft({ ...draft, groups: draft.groups.filter((_, j) => i !== j) })
+                    : undefined
+                }
+              />
+            </div>
+          ))}
+          <button
+            className="text-button sub-add"
+            onClick={() => setDraft({ ...draft, groups: [...draft.groups, ['']] })}
+          >
+            <Plus size={14} />
+            添加条件组
+          </button>
+          <Terms
+            label="排除任一"
+            words={draft.exclude}
+            change={(exclude) => setDraft({ ...draft, exclude })}
+          />
+          <div className="sub-actions">
+            <label className="sub-toggle">
+              <Toggle
+                label="启用订阅"
+                checked={draft.enabled}
+                onChange={() => setDraft({ ...draft, enabled: !draft.enabled })}
+              />
+              <span>启用订阅</span>
+            </label>
+            {preview.groups.every((g) => g.length) && (
+              <span className="sub-live-count" aria-live="polite">
+                命中 {counts.events} 事件 · {marketCount(counts.markets)} 市场
+              </span>
+            )}
+            <button className="button" onClick={() => setDraft(undefined)}>
+              取消
+            </button>
+            <button
+              className="button primary"
+              disabled={!valid}
+              onClick={() => {
+                update(editing ? rules.map((r) => (r.id === preview.id ? preview : r)) : [preview, ...rules])
+                setDraft(undefined)
+              }}
+            >
+              保存订阅
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="sub-toolbar">
+            <span>
+              {rules.some((r) => r.enabled)
+                ? `已启用 ${rules.filter((r) => r.enabled).length}/${rules.length}`
+                : `${rules.length} 条订阅`}
+            </span>
+            <button
+              className="button primary"
+              onClick={() => edit({ id: createId(), name: '', enabled: true, groups: [[]], exclude: [] })}
+            >
+              <Plus size={15} />
+              新建订阅
+            </button>
+          </div>
+          <div className="sub-row sub-header">
+            <span>启用</span>
+            <span>订阅与条件</span>
+            <span>事件</span>
+            <span>市场</span>
+            <span />
+          </div>
+          {rules.map((rule) => {
+            const stats = result.counts.get(rule.id)!
+            return (
+              <div key={rule.id} className={`sub-row ${rule.enabled ? '' : 'is-disabled'}`}>
+                <Toggle
+                  label={rule.name}
+                  checked={rule.enabled}
+                  onChange={() => update(rules.map((r) => (r === rule ? { ...r, enabled: !r.enabled } : r)))}
+                />
+                <div className="sub-rule-body">
+                  <strong>{rule.name}</strong>
+                  <RuleExpression rule={rule} />
+                </div>
+                <span>{stats.events}</span>
+                <span>{marketCount(stats.markets)}</span>
+                <div className="sub-row-actions">
+                  {deleting === rule.id ? (
+                    <>
+                      <button className="text-button" onClick={() => setDeleting(undefined)}>
+                        取消
+                      </button>
+                      <button
+                        className="sub-delete"
+                        onClick={() => {
+                          update(rules.filter((r) => r !== rule))
+                          setDeleting(undefined)
+                        }}
+                      >
+                        确认删除
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="text-button"
+                        aria-label={'编辑' + rule.name}
+                        onClick={() => edit(rule)}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        className="icon-button mini"
+                        aria-label={'删除' + rule.name}
+                        onClick={() => setDeleting(rule.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+          {!rules.length && <p className="sub-help">暂无订阅</p>}
+          <div className="sub-actions">
+            <span>
+              {rules.some((r) => r.enabled)
+                ? `已命中 ${result.events.size} 事件 · ${marketCount(result.markets.size)} 市场`
+                : '未启用筛选'}
+            </span>
+            {isModified && (
+              <button
+                type="button"
+                className="text-button sub-reset"
+                onClick={() => {
+                  setDeleting(undefined)
+                  reset()
+                }}
+              >
+                恢复默认
+              </button>
+            )}
+            <button className="button primary" onClick={close}>
+              完成
+            </button>
+          </div>
+        </>
+      )}
+      {status && (
+        <p className="sub-help" role="status">
+          {status}
+        </p>
+      )}
+    </Modal>
+  )
+}

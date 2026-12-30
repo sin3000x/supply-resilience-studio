@@ -11,9 +11,13 @@ export function studioBundles(studio, { sources: selected, files: inputs, mirofi
   const anchorBytes = readFileSync(join(official, 'anchors.json'))
   const regionBytes = readFileSync(join(official, 'regions.json'))
 
-  const { sites, lanes, customAnchors, watchlist, sources, scenario } = Object.fromEntries(
+  const { sites, lanes, customAnchors, watchlist, sources, subscriptions, scenario } = Object.fromEntries(
     Object.entries(inputs).map(([role, path]) => [role, readBusinessFile(role, path)]),
   )
+  const subscriptionsRevision = createHash('sha256')
+    .update(JSON.stringify(subscriptions))
+    .digest('hex')
+    .slice(0, 8)
   const laneRevision = createHash('sha256')
     .update(JSON.stringify([selected.catalog, sites, lanes, customAnchors]))
     .digest('hex')
@@ -32,6 +36,8 @@ export function studioBundles(studio, { sources: selected, files: inputs, mirofi
     eventGraph,
     watchlist,
     sources,
+    subscriptions,
+    subscriptionsRevision,
   })
   const anchorsById = new Map(JSON.parse(anchorBytes).map((anchor) => [anchor.id, anchor]))
   for (const anchor of customAnchors) {

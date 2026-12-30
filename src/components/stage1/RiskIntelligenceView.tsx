@@ -1,6 +1,6 @@
 import { PredictionRail } from './PredictionRail'
 import type { Topic } from '../../contracts/predictions'
-import { matchTopic, marketPathMatches } from '../../services/predictions'
+import { groupQuotes, matchTopic, marketPathMatches } from '../../services/predictions'
 import { RiskTimeline } from './RiskTimeline'
 import { eventWindow, eventsInRange } from '../../services/riskTimeline'
 import { EventText } from './EventText'
@@ -28,8 +28,11 @@ import { eventDateKey } from '../../services/riskIntelligenceService'
 import { avoidanceCounts, replaceVisibleSelection } from '../../services/riskSelection'
 import { groupRiskEventsForMap } from '../../services/riskMapMarkers'
 import { pair, translator } from '../../i18n'
-import { createId } from '../../id'
-import type { AppState, RiskFeedWindow, RiskEvent, Coordinates, NewsSource, SourceCategory, WatchlistKeyword } from '../../types'
+import { KeywordDialog } from './KeywordDialog'
+import { usePredictionFeed } from '../../hooks/usePredictionFeed'
+import { useSubscriptions } from '../../hooks/useSubscriptions'
+import { buildSearchIndex, evaluate } from '../../services/keywordFilter'
+import type { AppState, RiskFeedWindow, RiskEvent, Coordinates, NewsSource, SourceCategory } from '../../types'
 import { Badge, Modal, Tabs, Toggle } from '../ui'
 import { countPathsByLeg, isDistributionLeg } from '../../map/legUsage'
 import { MultimodalMapCanvas, type MapOverlay, type MapRoute } from '../MultimodalMapCanvas'
@@ -70,7 +73,6 @@ export function RiskIntelligenceView({
   goNext,
   openLane,
   setSources,
-  setWatchlist,
   openAtlas,
 }: {
   state: AppState
@@ -80,7 +82,6 @@ export function RiskIntelligenceView({
   goNext: () => void
   openLane: (laneId: string, mode?: RouteMode) => void
   setSources: (sources: NewsSource[]) => void
-  setWatchlist: (watchlist: WatchlistKeyword[]) => void
   openAtlas: () => void
 }) {
   const { language, events, selectedEventIds, sources, watchlist } = state
@@ -100,10 +101,11 @@ export function RiskIntelligenceView({
   const [period, setPeriod] = useState<RiskFeedWindow | null>(null)
   const [sourceOpen, setSourceOpen] = useState(false)
   const [sourceCategory, setSourceCategory] = useState<'all' | SourceCategory>('all')
-  const [query, setQuery] = useState('')
-  const [keywordInput, setKeywordInput] = useState('')
-  const [activeKeyword, setActiveKeyword] = useState<string | null>(null)
-  const [keywordFilterOnly, setKeywordFilterOnly] = useState(false)
+  const subscriptions = useSubscriptions()
+  const { rules } = subscriptions
+  const enabledRules = rules.filter(rule => rule.enabled)
+  const keywordFilterOnly = enabledRules.length > 0
+  const disableSubscriptions = () => subscriptions.update(rules.map(rule => ({ ...rule, enabled: false })))
   const [hovered, setHovered] = useState<string | null>(null)
   const [hoveredLane, setHoveredLane] = useState<string | null>(null)
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null)
@@ -120,18 +122,19 @@ export function RiskIntelligenceView({
 
   const extent = useMemo(() => eventWindow(events), [events])
   const range = period && extent && period.start >= extent.start && period.end <= extent.end ? period : extent
-  const { enabledKeywords, keyword, isKeywordNarrowed, keywordEvents } = useMemo(() => {
-    const enabledKeywords = watchlist.filter(item => item.enabled)
-    const enabledEventIds = new Set(enabledKeywords.flatMap(item => item.eventIds))
-    const keyword = enabledKeywords.find(item => item.id === activeKeyword)
-    const isKeywordNarrowed = Boolean(keyword) || (keywordFilterOnly && enabledKeywords.length < watchlist.length)
-    const keywordEvents = events.filter(event =>
-      keyword ? keyword.eventIds.includes(event.id) : !keywordFilterOnly || enabledEventIds.has(event.id),
-    )
-    return { enabledKeywords, keyword, isKeywordNarrowed, keywordEvents }
-  }, [watchlist, activeKeyword, keywordFilterOnly, events])
-  const scopedEvents = useMemo(() => eventsInRange(keywordEvents, range), [keywordEvents, range])
   const marketOpen = railView === 'market'
+  const market = usePredictionFeed(marketOpen || watchlistOpen)
+  const groups = useMemo(() => groupQuotes(market.feed?.quotes ?? []), [market.feed])
+  const index = useMemo(() => buildSearchIndex(events, groups, watchlist), [events, groups, watchlist])
+  const result = useMemo(() => evaluate(index, rules), [index, rules])
+  const expression = enabledRules.map(rule => rule.name).join(' 或 ')
+  const keywordEvents = useMemo(() => keywordFilterOnly
+    ? events.filter(event => result.events.has(event.id))
+    : events, [events, result, keywordFilterOnly])
+  const visibleMarkets = useMemo(() => keywordFilterOnly
+    ? groups.filter(group => result.markets.has(group.key))
+    : groups, [groups, result, keywordFilterOnly])
+  const scopedEvents = useMemo(() => eventsInRange(keywordEvents, range), [keywordEvents, range])
   const matching = useMemo(() => {
     const q = eventQuery.trim().toLowerCase()
     return keywordEvents.filter(event => {
@@ -189,8 +192,7 @@ export function RiskIntelligenceView({
   const clearFilters = () => {
     setChannel('all')
     setPeriod(null)
-    setActiveKeyword(null)
-    setKeywordFilterOnly(false)
+    disableSubscriptions()
     setEventQuery('')
     setSelectedOnly(false)
     setHighOnly(false)
@@ -448,28 +450,6 @@ export function RiskIntelligenceView({
   const toggleExpanded = (id: string, panel: EventPanel) =>
     setExpanded(current => ({ ...current, [id]: current[id] === panel ? undefined : panel }))
 
-  const addKeyword = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const value = keywordInput.trim()
-    if (!value) return
-    const match = watchlist.find(item => Object.values(item.label).some(label => label.toLowerCase() === value.toLowerCase()))
-    if (match) {
-      setKeywordFilterOnly(true)
-      setActiveKeyword(match.id)
-      if (!match.enabled) setWatchlist(watchlist.map(item => item.id === match.id ? { ...item, enabled: true } : item))
-    } else {
-      const eventIds = events
-        .filter(item => [...Object.values(item.title), ...Object.values(item.summary), ...item.evidence.map(e => e.headline)]
-          .some(text => text.toLowerCase().includes(value.toLowerCase())))
-        .map(item => item.id)
-      const id = createId()
-      setWatchlist([...watchlist, { id, label: pair(value, value), enabled: true, count: eventIds.length, eventIds }])
-      setKeywordFilterOnly(true)
-      setActiveKeyword(id)
-    }
-    setKeywordInput('')
-  }
-
   const addSource = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -488,8 +468,8 @@ export function RiskIntelligenceView({
           <h1>{zh ? '中东非供应链风险' : 'MEA supply chain risk'}</h1>
         </div>
         <div className="risk-feed-tools" role="group" aria-label="信号与订阅">
-          <button type="button" className={isKeywordNarrowed ? 'active' : ''} onClick={() => setWatchlistOpen(true)}>
-            <Hash size={19} />{t('watchlist')}<span>{enabledKeywords.length}/{watchlist.length}</span>
+          <button type="button" className={keywordFilterOnly ? 'active' : ''} onClick={() => setWatchlistOpen(true)}>
+            <Hash size={19} />{t('watchlist')}<span>{enabledRules.length}/{rules.length}</span>
           </button>
           <button type="button" onClick={() => setSourceOpen(true)}>
             <Settings2 size={19} />{t('sources')}<span>{enabledSources.size}</span>
@@ -534,7 +514,14 @@ export function RiskIntelligenceView({
               <span>{t('market')}</span>
             </button>
           </div>
-          {marketOpen ? <PredictionRail state={state} focus={setMarketFocus} /> : <>
+          {keywordFilterOnly && <div className="subscription-filter">
+            <button title={expression} onClick={() => setWatchlistOpen(true)}>
+              <Hash size={13} />
+              <span>{expression}</span>
+            </button>
+            <button className="icon-button mini" aria-label="关闭订阅筛选" onClick={() => disableSubscriptions()}><X size={13}/></button>
+          </div>}
+          {marketOpen ? <PredictionRail state={state} focus={setMarketFocus} market={market} visible={visibleMarkets} reasons={result.markets} showRuleName={enabledRules.length > 1} /> : <>
           <div className="rail-channels">
             <div className="rail-channel-tabs">
               {([
@@ -556,29 +543,6 @@ export function RiskIntelligenceView({
                   </button>
                 )
               })}
-              {keyword ? (
-                <button
-                  type="button"
-                  className="chip rail-channel-chip active"
-                  onClick={() => setActiveKeyword(null)}
-                  title={t('remove')}
-                >
-                  <Hash size={12} />
-                  <span>{keyword.label[language]}</span>
-                  <X size={12} />
-                </button>
-              ) : keywordFilterOnly && enabledKeywords.length < watchlist.length ? (
-                <button
-                  type="button"
-                  className="chip rail-channel-chip active"
-                  onClick={() => setKeywordFilterOnly(false)}
-                  title={t('keywordFilterAll')}
-                >
-                  <Hash size={12} />
-                  <span>{t('watchlist')} {enabledKeywords.length}/{watchlist.length}</span>
-                  <X size={12} />
-                </button>
-              ) : null}
             </div>
             <div className="rail-channel-actions">
               <button className="rail-head-btn" aria-haspopup="dialog" onClick={() => setScoreModelOpen(true)}>
@@ -677,6 +641,8 @@ export function RiskIntelligenceView({
                 {(!i || eventDateKey(filtered[i - 1].date) !== eventDateKey(event.date)) &&
                   <div className="rail-day">{eventDateKey(event.date)}<span>{dayCounts.get(eventDateKey(event.date))} 条</span></div>}
                 <CompactEventCard
+                  reasons={result.events.get(event.id)}
+                  showRuleName={enabledRules.length > 1}
                   event={event}
                   lanes={state.lanes}
                   language={language}
@@ -941,83 +907,10 @@ export function RiskIntelligenceView({
       )}
 
       {watchlistOpen && (
-        <Modal title={t('watchlist')} close={() => setWatchlistOpen(false)} t={t}>
-          <p className="muted modal-help">{t('keywordFilterHelp')}</p>
-          <div className="keyword-filter-bar">
-            <div className="keyword-filter-bar-left">
-              <Toggle
-                label={t('keywordFilterEnabled')}
-                checked={keywordFilterOnly}
-                onChange={() => {
-                  setKeywordFilterOnly(prev => !prev)
-                  if (keywordFilterOnly) setActiveKeyword(null)
-                }}
-              />
-              <span>{keywordFilterOnly ? t('keywordFilterEnabled') : t('keywordFilterAll')}</span>
-            </div>
-            <div className="keyword-filter-bar-right">
-              <span className="code tnum">{enabledKeywords.length}/{watchlist.length}</span>
-              {enabledKeywords.length < watchlist.length && (
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => setWatchlist(watchlist.map(entry => ({ ...entry, enabled: true })))}
-                >
-                  {pair('全部启用', 'Enable all')[language]}
-                </button>
-              )}
-            </div>
-          </div>
-          <label className="search-field">
-            <Search size={14} />
-            <input placeholder={t('searchKeywords')} value={query} onChange={event => setQuery(event.target.value)} />
-          </label>
-          <form className="keyword-form" onSubmit={addKeyword}>
-            <input value={keywordInput} placeholder={t('addKeyword')} onChange={event => setKeywordInput(event.target.value)} required />
-            <button className="button primary"><Plus size={14} />{t('add')}</button>
-          </form>
-          <div className="watchlist modal-watchlist">
-            <ul>
-              {watchlist.filter(item => Object.values(item.label).some(label => label.toLowerCase().includes(query.toLowerCase()))).map(item => (
-                <li key={item.id} className={`${activeKeyword === item.id ? 'active' : ''} ${item.enabled ? '' : 'disabled'}`}>
-                  <button
-                    className="watch-filter"
-                    onClick={() => {
-                      const next = activeKeyword === item.id ? null : item.id
-                      if (next) setKeywordFilterOnly(true)
-                      setActiveKeyword(next)
-                      setWatchlistOpen(false)
-                    }}
-                    disabled={!item.enabled}
-                    aria-pressed={activeKeyword === item.id}
-                  >
-                    <Hash size={12} />
-                    <span>{item.label[language]}</span>
-                    <small className="tnum" title={t('riskSignals')}>{item.count}</small>
-                  </button>
-                  <Toggle
-                    label={item.label[language]}
-                    checked={item.enabled}
-                    onChange={() => {
-                      setWatchlist(watchlist.map(entry => entry.id === item.id ? { ...entry, enabled: !entry.enabled } : entry))
-                      if (activeKeyword === item.id) setActiveKeyword(null)
-                    }}
-                  />
-                  <button
-                    className="icon-button mini remove-keyword"
-                    aria-label={`${t('remove')} ${item.label[language]}`}
-                    onClick={() => {
-                      setWatchlist(watchlist.filter(entry => entry.id !== item.id))
-                      if (activeKeyword === item.id) setActiveKeyword(null)
-                    }}
-                  >
-                    <X size={12} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Modal>
+        <KeywordDialog subscriptions={subscriptions} close={() => setWatchlistOpen(false)} t={t}
+          index={index} result={result} suggestions={watchlist.map(item => item.label[language])}
+          unavailable={!market.feed || (!groups.length && !!market.feed.errors.length)}
+          partial={market.error || !!market.feed?.errors.length} />
       )}
 
       {sourceOpen && (
