@@ -7,9 +7,12 @@ const names: Record<Topic, RegExp> = {
   mandeb: /曼德海峡|曼德海峽|\bmandeb\b/i,
   suez: /苏伊士运河|蘇伊士運河|\bsuez canal\b/i,
   malacca: /马六甲|麻六甲|\bmalacca\b/i,
+  panama: /巴拿马运河|巴拿馬運河|\bpanama canal\b/i,
   iran: /伊朗空域|iran(?:ian)? airspace|tehran fir|airspace (iran|ir)\b/i,
   saudi: /沙特空域|沙特阿拉伯空域|saudi(?: arabian?)? airspace|airspace (saudi|sa)\b/i,
   israel: /以色列空域|israeli? airspace|airspace (israel|il)\b/i,
+  energy: /哈尔克岛|东西输油管|原油|\bkharg\b|\beast-west pipeline\b/i,
+  ceasefire: /中东地缘停火|\bceasefire\b/i,
 }
 // Catalog identifiers and Marine Regions IDs are stable across graph imports.
 const locations: Record<Topic, [string, number?]> = {
@@ -17,9 +20,12 @@ const locations: Record<Topic, [string, number?]> = {
   mandeb: ['chokepoint:bab-el-mandeb', 9080],
   suez: ['chokepoint:suez-canal', 4277],
   malacca: ['chokepoint:strait-of-malacca', 4275],
+  panama: ['chokepoint:panama-canal', 4282],
   iran: ['airspace:iran'],
   saudi: ['airspace:saudi-arabia'],
   israel: ['airspace:israel'],
+  energy: ['region:middle-east-energy'],
+  ceasefire: ['region:middle-east-ceasefire'],
 }
 
 export function matchTopic(

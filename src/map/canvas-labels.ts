@@ -39,10 +39,18 @@ export function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene
     const isHub = marker.kind === 'hub'
     const isRisk = marker.kind === 'risk'
     const highlighted = Boolean(marker.selected || marker.id === scene.hovered)
-    ctx.font = isHub ? '500 11.5px system-ui, sans-serif' : isRisk ? '600 12.5px system-ui, sans-serif' : '600 12px system-ui, sans-serif'
-    const padLeft = isRisk ? 12 : 5
-    const h = isHub ? 16 : isRisk ? 21 : 19
-    const w = ctx.measureText(text).width + padLeft + 5
+    const focusNode = highlighted && !isRisk
+    ctx.font = focusNode
+      ? '700 12.5px system-ui, sans-serif'
+      : isHub
+        ? '500 11.5px system-ui, sans-serif'
+        : isRisk
+          ? '600 12.5px system-ui, sans-serif'
+          : '600 12px system-ui, sans-serif'
+    const padLeft = isRisk ? 12 : focusNode ? 8 : 5
+    const padRight = focusNode ? 8 : 5
+    const h = focusNode ? 22 : isHub ? 16 : isRisk ? 21 : 19
+    const w = ctx.measureText(text).width + padLeft + padRight
     const box = placeGraphLabel(marker,w,h,scene,placed,markerBoxes)
     if (!box) continue
     marker.labelBox = box
@@ -54,9 +62,9 @@ export function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene
       ctx.beginPath()
       ctx.moveTo(x+(target[0]-x)*marker.radius/distance,y+(target[1]-y)*marker.radius/distance)
       ctx.lineTo(...target)
-      ctx.lineWidth = isRisk ? 1 : .75
-      ctx.strokeStyle = isRisk ? toneColor : scene.tokens.mapLabel
-      if (isHub) ctx.globalAlpha = .5
+      ctx.lineWidth = focusNode ? 1.8 : isRisk ? 1 : .75
+      ctx.strokeStyle = isRisk || focusNode ? toneColor : scene.tokens.mapLabel
+      if (isHub && !focusNode) ctx.globalAlpha = .5
       ctx.stroke()
       ctx.globalAlpha = 1
     }
@@ -71,6 +79,15 @@ export function drawLabels(ctx:CanvasRenderingContext2D, markers:Marker[], scene
       ctx.fillStyle = toneColor
       ctx.fillRect(box.x + 4,box.y + 4,3,box.h - 8)
       ctx.fillStyle = scene.tokens.label
+    } else if (focusNode) {
+      ctx.fillStyle = toneColor
+      ctx.beginPath()
+      ctx.roundRect(box.x,box.y,box.w,box.h,6)
+      ctx.fill()
+      ctx.strokeStyle = scene.tokens.glass
+      ctx.lineWidth = 1.6
+      ctx.stroke()
+      ctx.fillStyle = '#ffffff'
     } else if (isHub) {
       ctx.globalAlpha = .72
       ctx.fillStyle = scene.tokens.glass

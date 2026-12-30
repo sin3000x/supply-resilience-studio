@@ -1,8 +1,15 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Plus, Search, Trash2, X } from 'lucide-react'
+import { signals, topics } from '../../contracts/predictions'
 import { translator } from '../../i18n'
 import { createId } from '../../id'
-import { evaluate, resolveMatchedEvents, type SearchIndex, type Subscription } from '../../services/keywordFilter'
+import {
+  evaluate,
+  resolveMatchedEvents,
+  type MarketGroup,
+  type SearchIndex,
+  type Subscription,
+} from '../../services/keywordFilter'
 import { severity } from '../../services/scenarioCatalog'
 import type { useSubscriptions } from '../../hooks/useSubscriptions'
 import type { Language, RiskEvent } from '../../types'
@@ -113,6 +120,7 @@ export function KeywordDialog({
   index,
   result,
   events,
+  markets = [],
   language,
   initialTab = 'rules',
   unavailable,
@@ -125,21 +133,27 @@ export function KeywordDialog({
   index: SearchIndex
   result: ReturnType<typeof evaluate>
   events: RiskEvent[]
+  markets?: MarketGroup[]
   language: Language
-  initialTab?: 'rules' | 'unmatched'
+  initialTab?: 'rules' | 'unmatched' | 'unmatchedMarkets'
   unavailable: boolean
   partial: boolean
   suggestions: string[]
   t: ReturnType<typeof translator>
 }) {
   const { rules, includeCritical, update, setIncludeCritical, reset, isModified, storageError } = subscriptions
-  const [tab, setTab] = useState<'rules' | 'unmatched'>(initialTab)
+  const [tab, setTab] = useState<'rules' | 'unmatched' | 'unmatchedMarkets'>(initialTab)
   const [unmatchedQuery, setUnmatchedQuery] = useState('')
+  const [unmatchedMarketQuery, setUnmatchedMarketQuery] = useState('')
   const [draft, setDraft] = useState<Subscription>()
   const [deleting, setDeleting] = useState<string>()
   const { matchedEvents, unmatchedEvents, criticalFallbackCount } = useMemo(
     () => resolveMatchedEvents(events, result, includeCritical),
     [events, result, includeCritical],
+  )
+  const unmatchedMarkets = useMemo(
+    () => markets.filter((group) => !result.markets.has(group.key)),
+    [markets, result.markets],
   )
   const filteredUnmatched = useMemo(() => {
     const q = unmatchedQuery.trim().toLowerCase()
@@ -151,6 +165,17 @@ export function KeywordDialog({
         event.date.toLowerCase().includes(q),
     )
   }, [unmatchedEvents, unmatchedQuery, language])
+  const filteredUnmatchedMarkets = useMemo(() => {
+    const q = unmatchedMarketQuery.trim().toLowerCase()
+    if (!q) return unmatchedMarkets
+    return unmatchedMarkets.filter(
+      (group) =>
+        topics[group.topic].toLowerCase().includes(q) ||
+        signals[group.signal].toLowerCase().includes(q) ||
+        group.window.toLowerCase().includes(q) ||
+        group.list.some((item) => item.title.toLowerCase().includes(q) || item.platform.toLowerCase().includes(q)),
+    )
+  }, [unmatchedMarkets, unmatchedMarketQuery])
   const edit = (rule: Subscription) => {
     setDeleting(undefined)
     setTab('rules')
@@ -281,6 +306,10 @@ export function KeywordDialog({
                   id: 'unmatched',
                   label: `未命中事件 (${unmatchedEvents.length})`,
                 },
+                {
+                  id: 'unmatchedMarkets',
+                  label: unavailable ? '未命中市场' : `未命中市场 (${unmatchedMarkets.length})`,
+                },
               ]}
             />
             <button
@@ -373,7 +402,9 @@ export function KeywordDialog({
               <div className="sub-actions">
                 <span>
                   {rules.some((r) => r.enabled) || includeCritical
-                    ? `已命中 ${matchedEvents.length}/${events.length} 事件 · ${marketCount(result.markets.size)} 市场`
+                    ? `已命中 ${matchedEvents.length}/${events.length} 事件 · ${
+                        unavailable ? '—' : `${result.markets.size}/${markets.length}`
+                      } 市场`
                     : `未启用任何订阅，左侧将展示 0 条事件（共 ${events.length} 条未命中）`}
                 </span>
                 {isModified && (
@@ -393,7 +424,7 @@ export function KeywordDialog({
                 </button>
               </div>
             </>
-          ) : (
+          ) : tab === 'unmatched' ? (
             <>
               {unmatchedEvents.length > 5 && (
                 <div className="sub-unmatched-search">
@@ -469,6 +500,104 @@ export function KeywordDialog({
               <div className="sub-actions">
                 <span>
                   共 {unmatchedEvents.length}/{events.length} 条事件未被当前启用规则命中
+                </span>
+                <button type="button" className="button" onClick={() => setTab('rules')}>
+                  返回规则调整
+                </button>
+                <button className="button primary" onClick={close}>
+                  完成
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {unmatchedMarkets.length > 5 && (
+                <div className="sub-unmatched-search">
+                  <Search size={14} />
+                  <input
+                    type="search"
+                    value={unmatchedMarketQuery}
+                    onChange={(e) => setUnmatchedMarketQuery(e.target.value)}
+                    placeholder="搜索未命中市场信号的主题、类型或合约标题…"
+                    aria-label="搜索未命中市场信号"
+                  />
+                  {unmatchedMarketQuery && (
+                    <button
+                      type="button"
+                      className="icon-button mini"
+                      aria-label="清空搜索"
+                      onClick={() => setUnmatchedMarketQuery('')}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+              )}
+              {unavailable ? (
+                <p className="sub-help">正在获取预测市场报价或行情暂不可用，请稍后查看。</p>
+              ) : filteredUnmatchedMarkets.length ? (
+                <div className="sub-unmatched-list">
+                  {filteredUnmatchedMarkets.map((group) => {
+                    const excluded = result.excludedMarkets.get(group.key) ?? []
+                    const disabled = result.disabledMarkets.get(group.key) ?? []
+                    const platforms = [...new Set(group.list.map((item) => item.platform))].join(' / ')
+                    return (
+                      <article key={group.key} className="sub-unmatched-item">
+                        <div className="sub-unmatched-head">
+                          <strong>
+                            {topics[group.topic]} · {signals[group.signal]}
+                          </strong>
+                          <span className="sub-unmatched-meta">
+                            {group.window && <span className="tnum">{group.window}</span>}
+                            <Badge>{group.list.length} 份合约</Badge>
+                          </span>
+                        </div>
+                        <p className="sub-unmatched-summary">
+                          {platforms} · {group.list[0]?.title}
+                        </p>
+                        <div className="sub-unmatched-reasons">
+                          {excluded.map((item) => (
+                            <span key={`ex-${item.name}`} className="sub-reason-pill is-excluded">
+                              被「{item.name}」排除：{item.words.join('、')}
+                            </span>
+                          ))}
+                          {disabled.map((item) => (
+                            <span key={`dis-${item.name}`} className="sub-reason-pill is-disabled-rule">
+                              已停用规则「{item.name}」可命中（{item.words.join('、')}）
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() => enableRuleByName(item.name)}
+                              >
+                                启用
+                              </button>
+                            </span>
+                          ))}
+                          {!excluded.length && !disabled.length && (
+                            <span className="sub-reason-pill">
+                              无规则命中，可在订阅中补充「{topics[group.topic]}」或「{signals[group.signal]}」等关键词
+                            </span>
+                          )}
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="sub-help">
+                  {unmatchedMarkets.length
+                    ? '没有匹配的未命中市场信号。'
+                    : '当前启用的订阅规则已覆盖全部已接入的预测市场信号。'}
+                </p>
+              )}
+              <p className="sub-help">
+                预测市场当前固定采集 Polymarket 与 Kalshi 的 10 类关键航道、空域与地缘能源主题合约，关键词订阅会在已采集信号中做实时过滤。
+              </p>
+              <div className="sub-actions">
+                <span>
+                  {unavailable
+                    ? '市场信号加载中'
+                    : `共 ${unmatchedMarkets.length}/${markets.length} 项市场信号未被当前启用规则命中`}
                 </span>
                 <button type="button" className="button" onClick={() => setTab('rules')}>
                   返回规则调整

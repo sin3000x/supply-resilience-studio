@@ -1,6 +1,6 @@
 import { historyPoints, yesToken } from '../../../scripts/market-history'
 import { expect, test, vi } from 'vitest'
-import { collectFeed, predictionStore, fromKalshi, fromPoly } from '../../../scripts/prediction-api'
+import { collectFeed, predictionStore, fromKalshi, fromPoly, parsePolySearch } from '../../../scripts/prediction-api'
 import {
   conditionLabel,
   dailyLabel,
@@ -240,4 +240,106 @@ test('uses the same complete hours for the card and detail change', () => {
   }
   expect(dailyLabel(data)).toBe('+4 pp')
   expect(dailyLabel({ ...data, points: data.points.slice(1) })).toBe('不足 24h')
+})
+
+test('classifies expanded maritime, energy and ceasefire black-swan contracts', () => {
+  const mk = (slug: string, id: string, groupItemTitle = 'January 31, 2027') => ({
+    slug,
+    closed: false,
+    markets: [
+      {
+        id,
+        closed: false,
+        acceptingOrders: true,
+        question: slug + '?',
+        description: 'from December 28, 2026 to January 3, 2027',
+        groupItemTitle,
+        bestBid: 0.4,
+        bestAsk: 0.45,
+        volume24hr: 1200,
+        endDate: '2027-02-01T04:59:00Z',
+      },
+    ],
+  })
+  const parsed = fromPoly(
+    [
+      mk('ship-traffic-through-the-panama-canal-week-of-december-28', 'p1', '180+'),
+      mk('houthis-successfully-target-shipping-by-20261229', 'p2'),
+      mk('us-announces-end-of-iranian-blockade-by-2027', 'p3'),
+      mk('kharg-island-no-longer-under-iranian-control-by-march-31', 'p4'),
+      mk('military-action-against-saudi-oil-pipeline-east-west-by-2027', 'p5'),
+      mk('us-iran-effective-ceasefire-continues-through-2027', 'p6'),
+    ],
+    now,
+  )
+  expect(parsed.map((q) => [q.topic, q.signal])).toEqual([
+    ['panama', 'weekly'],
+    ['mandeb', 'attack'],
+    ['hormuz', 'blockade_end'],
+    ['energy', 'kharg'],
+    ['energy', 'pipeline'],
+    ['ceasefire', 'us_iran'],
+  ])
+})
+
+test('parsePolySearch selects highest-volume active market per event and sorts descending', () => {
+  const items = parsePolySearch(
+    [
+      {
+        slug: 'evt-low',
+        title: 'Low Volume Event',
+        closed: false,
+        markets: [
+          {
+            id: 'a',
+            closed: false,
+            acceptingOrders: true,
+            question: 'Low?',
+            description: '',
+            groupItemTitle: 'Jan 31',
+            bestBid: 0.2,
+            bestAsk: 0.25,
+            volume24hr: 100,
+            endDate: '2027-02-01T00:00:00Z',
+          },
+        ],
+      },
+      {
+        slug: 'evt-high',
+        title: 'High Volume Event',
+        closed: false,
+        markets: [
+          {
+            id: 'b1',
+            closed: false,
+            acceptingOrders: true,
+            question: 'High sub 1?',
+            description: '',
+            groupItemTitle: 'Jan 31',
+            bestBid: 0.5,
+            bestAsk: 0.52,
+            volume24hr: 500,
+            endDate: '2027-02-01T00:00:00Z',
+          },
+          {
+            id: 'b2',
+            closed: false,
+            acceptingOrders: true,
+            question: 'High sub 2?',
+            description: '',
+            groupItemTitle: 'Mar 31',
+            bestBid: 0.7,
+            bestAsk: 0.72,
+            volume24hr: 8000,
+            endDate: '2027-04-01T00:00:00Z',
+          },
+        ],
+      },
+    ],
+    now,
+  )
+  expect(items.map((x) => [x.slug, x.id, x.volume24h])).toEqual([
+    ['evt-high', 'b2', 8000],
+    ['evt-low', 'a', 100],
+  ])
 })

@@ -212,7 +212,7 @@ export function MultimodalMapCanvas({
     const [centerMx,centerMy] = toMercator(focus.point)
     setView({centerMx,centerMy,zoom:focus.zoom ?? Math.max(8,view.current.zoom)})
   },[focus,setView])
-  const animate = markers.some(marker=>marker.kind==='risk')
+  const animate = markers.some(marker=>marker.kind==='risk' || marker.selected || marker.id === hoveredId)
   useEffect(()=>{
     if (!animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const observer = new IntersectionObserver(([entry])=>{

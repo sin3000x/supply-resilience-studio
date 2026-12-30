@@ -569,10 +569,12 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
   for (const marker of paintOrder) {
     const {pointPx:[x,y],radius,count} = marker
     const highlighted = marker.selected || marker.id === scene.hovered
+    const focusNode = highlighted && marker.kind !== 'risk'
+    const drawRadius = focusNode ? radius + 2.5 : radius
     const color = marker.tone ? tokens.tones[marker.tone] : marker.node?.type === 'airport' ? tokens.modes.air : marker.node?.type === 'port' ? tokens.modes.sea : tokens.accent
     ctx.fillStyle = marker.kind === 'hub' ? tokens.glass : color
     ctx.strokeStyle = marker.kind === 'hub' ? tokens.mapLabel : tokens.ocean
-    ctx.lineWidth = marker.kind === 'risk' ? 1.8 : marker.kind === 'hub' ? 1.6 : 1.5
+    ctx.lineWidth = marker.kind === 'risk' ? 1.8 : focusNode ? 2.2 : marker.kind === 'hub' ? 1.6 : 1.5
     if (marker.kind === 'risk') {
       const phase = (scene.time % 2100) / 2100
       ctx.globalAlpha = (1 - phase) * .44
@@ -580,23 +582,48 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       ctx.arc(x,y,8 + phase * (highlighted ? 14 : 9),0,Math.PI * 2)
       ctx.fill()
       ctx.globalAlpha = 1
+    } else if (focusNode) {
+      const phase = (scene.time % 1800) / 1800
+      const pulseRadius = drawRadius + 6 + phase * 22
+      ctx.fillStyle = color
+      ctx.globalAlpha = (1 - phase) * 0.28
+      ctx.beginPath()
+      ctx.arc(x, y, pulseRadius, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = color
+      ctx.lineWidth = 2
+      ctx.globalAlpha = (1 - phase) * 0.85
+      ctx.stroke()
+      ctx.globalAlpha = 0.22
+      ctx.beginPath()
+      ctx.arc(x, y, drawRadius + 9, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = color
+      ctx.lineWidth = 2.6
+      ctx.beginPath()
+      ctx.arc(x, y, drawRadius + 5.5, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.fillStyle = marker.kind === 'hub' ? tokens.glass : color
+      ctx.strokeStyle = marker.kind === 'hub' ? tokens.mapLabel : tokens.ocean
+      ctx.lineWidth = 2.2
     }
-    if (highlighted) {
+    if (highlighted && !focusNode) {
       ctx.strokeStyle = color
       ctx.beginPath()
-      ctx.arc(x,y,radius+4,0,Math.PI*2)
+      ctx.arc(x,y,drawRadius+4,0,Math.PI*2)
       ctx.stroke()
       ctx.strokeStyle = marker.kind === 'hub' ? tokens.mapLabel : tokens.ocean
     }
     ctx.beginPath()
-    if (marker.kind === 'warehouse') ctx.rect(x-radius,y-radius,radius*2,radius*2)
+    if (marker.kind === 'warehouse') ctx.rect(x-drawRadius,y-drawRadius,drawRadius*2,drawRadius*2)
     else if (marker.kind === 'choke') {
-      ctx.moveTo(x,y-radius-1)
-      ctx.lineTo(x+radius+1,y)
-      ctx.lineTo(x,y+radius+1)
-      ctx.lineTo(x-radius-1,y)
+      ctx.moveTo(x,y-drawRadius-1)
+      ctx.lineTo(x+drawRadius+1,y)
+      ctx.lineTo(x,y+drawRadius+1)
+      ctx.lineTo(x-drawRadius-1,y)
       ctx.closePath()
-    } else ctx.arc(x,y,radius,0,Math.PI * 2)
+    } else ctx.arc(x,y,drawRadius,0,Math.PI * 2)
     if (marker.kind === 'candidate' && !highlighted) {
       ctx.setLineDash([2,2])
       ctx.strokeStyle = color

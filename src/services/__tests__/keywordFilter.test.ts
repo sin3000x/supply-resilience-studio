@@ -120,6 +120,8 @@ test('resolveMatchedEvents includes unmatched critical events only when includeC
     markets: new Map(),
     disabledEvents: new Map(),
     excludedEvents: new Map(),
+    disabledMarkets: new Map(),
+    excludedMarkets: new Map(),
     counts: new Map(),
   }
   const withCritical = resolveMatchedEvents(sample, evalResult, true)
@@ -132,4 +134,52 @@ test('resolveMatchedEvents includes unmatched critical events only when includeC
   expect(strict.matchedEvents.map((e) => e.id)).toEqual(['hit'])
   expect(strict.unmatchedEvents.map((e) => e.id)).toEqual(['crit-miss', 'crit-pos', 'high-miss'])
   expect(strict.criticalFallbackCount).toBe(0)
+})
+
+test('matches market aliases, platforms and tracks disabled or excluded markets', () => {
+  const quotes: Quote[] = [
+    {
+      topic: 'mandeb',
+      signal: 'weekly',
+      platform: 'Polymarket',
+      id: 'm1',
+      window: '2026-12-28 – 2027-01-03',
+      condition: '≥10 次',
+      title: 'Bab el Mandeb weekly transits',
+      rule: '',
+      url: '',
+      bid: 0.4,
+      ask: 0.5,
+      volume: 100,
+    },
+    {
+      topic: 'hormuz',
+      signal: 'zero',
+      platform: 'Kalshi',
+      id: 'h1',
+      window: '2027-01-15 前',
+      condition: '2027-01-15 前',
+      title: '0 ships transit Hormuz',
+      rule: '',
+      url: '',
+      bid: 0.2,
+      ask: 0.3,
+      volume: 50,
+    },
+  ]
+  const groups = groupQuotes(quotes)
+  const searchIdx = buildSearchIndex([], groups, [])
+  const rules: Subscription[] = [
+    { id: 'r1', name: '红海航运', enabled: true, groups: [['红海'], ['海运']], exclude: [] },
+    { id: 'r2', name: '波斯湾封锁', enabled: false, groups: [['波斯湾'], ['封锁']], exclude: [] },
+    { id: 'r3', name: '排除Kalshi', enabled: true, groups: [['霍尔木兹']], exclude: ['Kalshi'] },
+  ]
+  const res = evaluate(searchIdx, rules)
+  const mandebKey = groups.find((g) => g.topic === 'mandeb')!.key
+  const hormuzKey = groups.find((g) => g.topic === 'hormuz')!.key
+
+  expect(res.markets.get(mandebKey)).toEqual([{ name: '红海航运', words: ['红海', '海运'] }])
+  expect(res.markets.has(hormuzKey)).toBe(false)
+  expect(res.disabledMarkets.get(hormuzKey)).toEqual([{ name: '波斯湾封锁', words: ['波斯湾', '封锁'] }])
+  expect(res.excludedMarkets.get(hormuzKey)).toEqual([{ name: '排除Kalshi', words: ['Kalshi'] }])
 })

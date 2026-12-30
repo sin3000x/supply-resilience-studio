@@ -1,6 +1,6 @@
 import { PredictionRail } from './PredictionRail'
 import type { Topic } from '../../contracts/predictions'
-import { groupQuotes, matchTopic, marketPathMatches } from '../../services/predictions'
+import { groupQuotes, matchTopic } from '../../services/predictions'
 import { RiskTimeline } from './RiskTimeline'
 import { eventWindow, eventsInRange } from '../../services/riskTimeline'
 import { EventText } from './EventText'
@@ -98,8 +98,8 @@ export function RiskIntelligenceView({
   const [marketFocus, setMarketFocus] = useState<Topic | null>(null)
   const [channel, setChannel] = useState<'all' | 'news' | 'weather'>('all')
   const [watchlistOpen, setWatchlistOpen] = useState(false)
-  const [watchlistTab, setWatchlistTab] = useState<'rules' | 'unmatched'>('rules')
-  const openWatchlist = (tab: 'rules' | 'unmatched' = 'rules') => {
+  const [watchlistTab, setWatchlistTab] = useState<'rules' | 'unmatched' | 'unmatchedMarkets'>('rules')
+  const openWatchlist = (tab: 'rules' | 'unmatched' | 'unmatchedMarkets' = 'rules') => {
     setWatchlistTab(tab)
     setWatchlistOpen(true)
   }
@@ -156,6 +156,14 @@ export function RiskIntelligenceView({
     () => groups.filter(group => result.markets.has(group.key)),
     [groups, result],
   )
+  const unmatchedMarkets = useMemo(
+    () => groups.filter(group => !result.markets.has(group.key)),
+    [groups, result],
+  )
+  const activeSubscriptionExpression = marketOpen
+    ? (enabledRules.length ? enabledRules.map(rule => rule.name).join(' 或 ') : '未启用关键词订阅')
+    : expression
+  const hasActiveSubscription = marketOpen ? keywordFilterOnly : hasEventSubscription
   const scopedEvents = useMemo(() => eventsInRange(keywordEvents, range), [keywordEvents, range])
   const matching = useMemo(() => {
     const q = eventQuery.trim().toLowerCase()
@@ -251,9 +259,7 @@ export function RiskIntelligenceView({
     () => marketOpen && marketFocus ? matchTopic(marketFocus, state.ontology, state.lanes, anchors) : null,
     [marketOpen, marketFocus, state.ontology, state.lanes],
   )
-  const marketLinks = marketMatch?.links ?? null
   const marketAnchor = marketMatch?.anchor
-  const marketBackupOnly = Boolean(marketLinks?.length && marketLinks.every(link => link.label === '仅备选'))
   const hoveredMapId = useMemo(() => {
     if (marketMatch) return marketMatch.anchor?.id ?? null
     if (!hovered) return null
@@ -261,19 +267,17 @@ export function RiskIntelligenceView({
     const owner = riskGroups.find(group => group.events.some(event => event.id === hovered))
     return owner?.id ?? hovered
   }, [hovered, riskGroups, marketMatch])
-  const focused = useMemo(() => (marketLinks ?? hoveredEvents.flatMap(event => event.lanes))
-    .filter(item => currentMode === 'all' || item.mode === currentMode), [hoveredEvents, currentMode, marketLinks])
+  const focused = useMemo(() => hoveredEvents.flatMap(event => event.lanes)
+    .filter(item => currentMode === 'all' || item.mode === currentMode), [hoveredEvents, currentMode])
   const selectedRouteObj = visibleRoutes.find(route => route.routeId === selectedRoute)
   const focusedLaneId = selectedRouteObj?.laneId ?? selectedLaneId
-  const hasFocus = Boolean((focused.length && !marketBackupOnly) || hoveredLane || selectedLaneId || selectedRoute)
+  const hasFocus = Boolean(focused.length || hoveredLane || selectedLaneId || selectedRoute)
   const legUsage = useMemo(() => countPathsByLeg(visibleRoutes), [visibleRoutes])
   const routes = useMemo<MapRoute[]>(() => visibleRoutes.map(route => {
     const id = route.laneId!
     const matches = (item: { id: string; mode: string }) => item.id === id && item.mode === route.mode
     const impacted = affected.some(matches)
-    const eventFocus = marketLinks
-      ? marketLinks.some(link => matches(link) && marketPathMatches(link, route))
-      : focused.some(matches)
+    const eventFocus = focused.some(matches)
     const isFocused = selectedRoute
       ? (route.routeId === selectedRoute || eventFocus || hoveredLane === id)
       : (eventFocus || hoveredLane === id || selectedLaneId === id)
@@ -290,7 +294,7 @@ export function RiskIntelligenceView({
           ? 'highlight'
           : 'context',
     }
-  }), [visibleRoutes, legUsage, selectedRoute, focused, marketLinks, affected, hoveredLane, selectedLaneId, hasFocus, activeLanes, language, state.lanes])
+  }), [visibleRoutes, legUsage, selectedRoute, focused, affected, hoveredLane, selectedLaneId, hasFocus, activeLanes, language, state.lanes])
 
   const laneChips = useMemo(() => {
     const seen = new Set<string>()
@@ -536,30 +540,56 @@ export function RiskIntelligenceView({
               <span>{t('market')}</span>
             </button>
           </div>
-          <div className={`subscription-filter ${hasEventSubscription ? '' : 'is-empty'}`}>
+          <div className={`subscription-filter ${hasActiveSubscription ? '' : 'is-empty'}`}>
             <button
               title={
-                keywordFilterOnly && includeCritical
-                  ? `${expression}（含危急事件默认纳入）`
-                  : expression
+                !marketOpen && keywordFilterOnly && includeCritical
+                  ? `${activeSubscriptionExpression}（含危急事件默认纳入）`
+                  : activeSubscriptionExpression
               }
               onClick={() => openWatchlist('rules')}
             >
               <Hash size={13} />
-              <span>{expression}</span>
+              <span>{activeSubscriptionExpression}</span>
             </button>
-            {unmatchedEvents.length > 0 && (
-              <button
-                type="button"
-                className="subscription-unmatched-btn"
-                onClick={() => openWatchlist('unmatched')}
-                title="查看未被当前订阅规则命中的事件，用于优化关键词组合"
-              >
-                未命中 {unmatchedEvents.length}
-              </button>
+            {marketOpen ? (
+              market.feed && unmatchedMarkets.length > 0 && (
+                <button
+                  type="button"
+                  className="subscription-unmatched-btn"
+                  onClick={() => openWatchlist('unmatchedMarkets')}
+                  title="查看未被当前订阅规则命中的预测市场信号"
+                >
+                  未命中 {unmatchedMarkets.length}
+                </button>
+              )
+            ) : (
+              unmatchedEvents.length > 0 && (
+                <button
+                  type="button"
+                  className="subscription-unmatched-btn"
+                  onClick={() => openWatchlist('unmatched')}
+                  title="查看未被当前订阅规则命中的事件，用于优化关键词组合"
+                >
+                  未命中 {unmatchedEvents.length}
+                </button>
+              )
             )}
           </div>
-          {marketOpen ? <PredictionRail state={state} focus={setMarketFocus} market={market} visible={visibleMarkets} reasons={result.markets} showRuleName={enabledRules.length > 1} subscriptionsEnabled={keywordFilterOnly} /> : <>
+          {marketOpen ? (
+            <PredictionRail
+              state={state}
+              focus={setMarketFocus}
+              market={market}
+              visible={visibleMarkets}
+              totalGroups={groups.length}
+              unmatchedCount={unmatchedMarkets.length}
+              onOpenWatchlist={openWatchlist}
+              reasons={result.markets}
+              showRuleName={enabledRules.length > 1}
+              subscriptionsEnabled={keywordFilterOnly}
+            />
+          ) : <>
           <div className="rail-channels">
             <div className="rail-channel-tabs">
               {([
@@ -735,7 +765,6 @@ export function RiskIntelligenceView({
               <div className="section-title">
                 <Globe2 size={16} className="section-head-icon" />
                 <h2>{pair('风险地图', 'Situation Map & Impacted Existing Lanes')[language]}</h2>
-                {marketBackupOnly && <small className="pm-map-note">仅关联备选路径，地图展示主路径</small>}
                 {(context?.error || Object.values(errors).some(Boolean)) && (
                   <small role="status">{zh ? '部分地图数据加载失败' : 'Some map data failed to load'}</small>
                 )}
@@ -968,7 +997,7 @@ export function RiskIntelligenceView({
 
       {watchlistOpen && (
         <KeywordDialog subscriptions={subscriptions} close={() => setWatchlistOpen(false)} t={t}
-          index={index} result={result} events={events} language={language} initialTab={watchlistTab}
+          index={index} result={result} events={events} markets={groups} language={language} initialTab={watchlistTab}
           suggestions={watchlist.map(item => item.label[language])}
           unavailable={!market.feed || (!groups.length && !!market.feed.errors.length)}
           partial={market.error || !!market.feed?.errors.length} />
