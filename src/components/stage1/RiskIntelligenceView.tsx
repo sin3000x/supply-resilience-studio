@@ -8,7 +8,7 @@ import { activeBranch, formatDelay, simulationTracks } from '../../services/simu
 import { usePopover } from '../../hooks/usePopover'
 import { CompactEventCard, type EventPanel } from './CompactEventCard'
 import { useRiskSelection } from '../../hooks/useRiskSelection'
-import { Fragment, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
   Calculator,
@@ -31,7 +31,7 @@ import { pair, translator } from '../../i18n'
 import { KeywordDialog } from './KeywordDialog'
 import { usePredictionFeed } from '../../hooks/usePredictionFeed'
 import { useSubscriptions } from '../../hooks/useSubscriptions'
-import { buildSearchIndex, evaluate } from '../../services/keywordFilter'
+import { buildSearchIndex, evaluate, resolveMatchedEvents } from '../../services/keywordFilter'
 import type { AppState, RiskFeedWindow, RiskEvent, Coordinates, NewsSource, SourceCategory } from '../../types'
 import { Badge, Modal, Tabs, Toggle } from '../ui'
 import { countPathsByLeg, isDistributionLeg } from '../../map/legUsage'
@@ -107,9 +107,10 @@ export function RiskIntelligenceView({
   const [sourceOpen, setSourceOpen] = useState(false)
   const [sourceCategory, setSourceCategory] = useState<'all' | SourceCategory>('all')
   const subscriptions = useSubscriptions()
-  const { rules } = subscriptions
+  const { rules, includeCritical } = subscriptions
   const enabledRules = rules.filter(rule => rule.enabled)
   const keywordFilterOnly = enabledRules.length > 0
+  const hasEventSubscription = keywordFilterOnly || includeCritical
   const [hovered, setHovered] = useState<string | null>(null)
   const [hoveredLane, setHoveredLane] = useState<string | null>(null)
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null)
@@ -131,15 +132,26 @@ export function RiskIntelligenceView({
   const groups = useMemo(() => groupQuotes(market.feed?.quotes ?? []), [market.feed])
   const index = useMemo(() => buildSearchIndex(events, groups, watchlist), [events, groups, watchlist])
   const result = useMemo(() => evaluate(index, rules), [index, rules])
-  const expression = enabledRules.map(rule => rule.name).join(' 或 ')
-  const keywordEvents = useMemo(
-    () => events.filter(event => result.events.has(event.id)),
-    [events, result],
+  const expression = enabledRules.length
+    ? enabledRules.map(rule => rule.name).join(' 或 ')
+    : includeCritical
+      ? '仅危急事件（≥85）'
+      : '未启用关键词订阅'
+  const {
+    matchedEvents: keywordEvents,
+    unmatchedEvents,
+    reasonsByEvent,
+  } = useMemo(
+    () => resolveMatchedEvents(events, result, includeCritical),
+    [events, result, includeCritical],
   )
-  const unmatchedEvents = useMemo(
-    () => events.filter(event => !result.events.has(event.id)),
-    [events, result],
-  )
+  useEffect(() => {
+    const allowed = new Set(keywordEvents.map(event => event.id))
+    const pruned = selectedEventIds.filter(id => allowed.has(id))
+    if (pruned.length !== selectedEventIds.length) {
+      setEventIds(pruned)
+    }
+  }, [keywordEvents, selectedEventIds, setEventIds])
   const visibleMarkets = useMemo(
     () => groups.filter(group => result.markets.has(group.key)),
     [groups, result],
@@ -524,10 +536,17 @@ export function RiskIntelligenceView({
               <span>{t('market')}</span>
             </button>
           </div>
-          <div className={`subscription-filter ${keywordFilterOnly ? '' : 'is-empty'}`}>
-            <button title={keywordFilterOnly ? expression : '未启用关键词订阅'} onClick={() => openWatchlist('rules')}>
+          <div className={`subscription-filter ${hasEventSubscription ? '' : 'is-empty'}`}>
+            <button
+              title={
+                keywordFilterOnly && includeCritical
+                  ? `${expression}（含危急事件默认纳入）`
+                  : expression
+              }
+              onClick={() => openWatchlist('rules')}
+            >
               <Hash size={13} />
-              <span>{keywordFilterOnly ? expression : '未启用关键词订阅'}</span>
+              <span>{expression}</span>
             </button>
             {unmatchedEvents.length > 0 && (
               <button
@@ -649,7 +668,7 @@ export function RiskIntelligenceView({
             <div className="rail-filter-note" role="status">
               <span>{hiddenCount
                 ? zh ? `筛选外的 ${hiddenCount} 个已选事件仍参与推演` : `${hiddenCount} hidden selections still apply`
-                : !keywordFilterOnly
+                : !hasEventSubscription
                   ? '未启用任何关键词订阅'
                   : !keywordEvents.length
                     ? '当前订阅规则未命中任何事件'
@@ -674,7 +693,7 @@ export function RiskIntelligenceView({
                 {(!i || eventDateKey(filtered[i - 1].date) !== eventDateKey(event.date)) &&
                   <div className="rail-day">{eventDateKey(event.date)}<span>{dayCounts.get(eventDateKey(event.date))} 条</span></div>}
                 <CompactEventCard
-                  reasons={result.events.get(event.id)}
+                  reasons={reasonsByEvent.get(event.id)}
                   showRuleName={enabledRules.length > 1}
                   event={event}
                   lanes={state.lanes}
@@ -697,7 +716,7 @@ export function RiskIntelligenceView({
             ) : (
               hiddenCount > 0 && (
                 <div className="empty">
-                  {!keywordFilterOnly
+                  {!hasEventSubscription
                     ? '未启用关键词订阅，已隐藏全部事件。'
                     : !keywordEvents.length
                       ? '当前订阅规则未命中任何事件。'

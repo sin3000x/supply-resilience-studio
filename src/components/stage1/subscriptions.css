@@ -1,6 +1,18 @@
+.subscription-modal {
+  width: min(840px, calc(100vw - 48px));
+}
 .subscription-modal .modal-inner {
-  font-size: 13px;
+  font-size: 15px;
+  gap: 14px;
   grid-template-columns: minmax(0, 1fr);
+}
+.subscription-modal .tabs.compact button {
+  font-size: 14px;
+  padding: 7px 14px;
+}
+.subscription-modal .button,
+.subscription-modal .text-button {
+  font-size: 14px;
 }
 .sub-toolbar,
 .sub-actions,
@@ -45,19 +57,23 @@
 }
 .sub-live-count {
   color: var(--primary-text);
-  font-size: 12.5px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .sub-row {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 44px 52px 96px;
+  grid-template-columns: 46px minmax(0, 1fr) 52px 58px 104px;
   align-items: center;
-  gap: 10px;
-  padding: 2px 6px 12px;
+  gap: 12px;
+  padding: 4px 8px 14px;
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
   transition: opacity 0.15s;
+}
+.sub-rule-body strong {
+  font-size: 15px;
+  line-height: 1.4;
 }
 .sub-row.is-disabled .sub-rule-body,
 .sub-row.is-disabled > span {
@@ -84,20 +100,20 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  margin-top: 5px;
-  font-size: 12px;
-  line-height: 1.4;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 .sub-expr-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 .sub-term {
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 2px 8px;
+  border-radius: 5px;
   background: var(--elevated);
   color: var(--text);
   font-weight: 500;
@@ -108,7 +124,7 @@
 }
 .sub-op {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 .sub-op-and {
   color: var(--primary-text);
@@ -120,11 +136,37 @@
   font-weight: 600;
 }
 .sub-header {
-  padding: 8px 6px;
+  padding: 9px 8px;
   border: none;
   border-radius: 6px;
   background: var(--elevated);
   color: var(--muted);
+  font-size: 13.5px;
+}
+.sub-critical-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--elevated));
+}
+.sub-critical-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.sub-critical-body strong {
+  font-size: 14.5px;
+  color: var(--text);
+}
+.sub-critical-body span {
+  font-size: 13px;
+  color: var(--secondary);
+  line-height: 1.4;
 }
 .sub-header > span:nth-child(2) {
   text-align: left;
@@ -142,10 +184,14 @@
   flex: 1;
   min-width: 0;
 }
+.sub-name input {
+  font-size: 14.5px;
+}
 .sub-terms > span,
 .sub-and {
-  width: 56px;
+  width: 68px;
   text-align: center;
+  font-size: 14px;
 }
 .sub-and {
   color: var(--primary-text);
@@ -155,7 +201,7 @@
 .sub-input {
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 6px;
   flex-wrap: wrap;
 }
@@ -167,21 +213,23 @@
   outline: none;
   box-shadow: none;
   flex: 1;
-  min-width: 112px;
+  min-width: 120px;
   padding: 4px;
   background: transparent;
+  font-size: 14.5px;
 }
 .sub-input button {
-  padding: 4px 8px;
+  padding: 4px 10px;
   background: var(--primary-tint);
   color: var(--primary-text);
   border-radius: 5px;
+  font-size: 13.5px;
   overflow-wrap: anywhere;
   max-width: 100%;
 }
 .sub-add {
   justify-self: start;
-  margin-left: 64px;
+  margin-left: 76px;
 }
 .match-reasons {
   display: flex;
@@ -217,7 +265,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
   background: var(--canvas);
@@ -230,21 +278,21 @@
   outline: none;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: 14.5px;
 }
 .sub-unmatched-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: min(46vh, 420px);
+  gap: 10px;
+  max-height: min(52vh, 480px);
   overflow-y: auto;
   padding-right: 2px;
 }
 .sub-unmatched-item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 7px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--elevated);
@@ -253,11 +301,11 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 .sub-unmatched-head strong {
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 15px;
+  line-height: 1.45;
   color: var(--text);
 }
 .sub-unmatched-meta {
@@ -266,13 +314,13 @@
   gap: 6px;
   flex: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .sub-unmatched-summary {
   margin: 0;
   color: var(--secondary);
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.55;
 }
 .sub-unmatched-reasons {
   display: flex;
@@ -284,13 +332,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 5px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.35;
+  font-size: 13px;
+  line-height: 1.4;
 }
 .sub-reason-pill.is-excluded {
   color: var(--critical);
@@ -304,5 +352,5 @@
 }
 .sub-reason-pill .text-button {
   padding: 0;
-  font-size: 11.5px;
+  font-size: 13px;
 }

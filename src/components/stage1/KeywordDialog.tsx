@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { Plus, Search, Trash2, X } from 'lucide-react'
 import { translator } from '../../i18n'
 import { createId } from '../../id'
-import { evaluate, type SearchIndex, type Subscription } from '../../services/keywordFilter'
+import { evaluate, resolveMatchedEvents, type SearchIndex, type Subscription } from '../../services/keywordFilter'
 import { severity } from '../../services/scenarioCatalog'
 import type { useSubscriptions } from '../../hooks/useSubscriptions'
 import type { Language, RiskEvent } from '../../types'
@@ -132,14 +132,14 @@ export function KeywordDialog({
   suggestions: string[]
   t: ReturnType<typeof translator>
 }) {
-  const { rules, update, reset, isModified, storageError } = subscriptions
+  const { rules, includeCritical, update, setIncludeCritical, reset, isModified, storageError } = subscriptions
   const [tab, setTab] = useState<'rules' | 'unmatched'>(initialTab)
   const [unmatchedQuery, setUnmatchedQuery] = useState('')
   const [draft, setDraft] = useState<Subscription>()
   const [deleting, setDeleting] = useState<string>()
-  const unmatchedEvents = useMemo(
-    () => events.filter((event) => !result.events.has(event.id)),
-    [events, result.events],
+  const { matchedEvents, unmatchedEvents, criticalFallbackCount } = useMemo(
+    () => resolveMatchedEvents(events, result, includeCritical),
+    [events, result, includeCritical],
   )
   const filteredUnmatched = useMemo(() => {
     const q = unmatchedQuery.trim().toLowerCase()
@@ -293,6 +293,22 @@ export function KeywordDialog({
           </div>
           {tab === 'rules' ? (
             <>
+              <div className="sub-critical-row">
+                <Toggle
+                  label="默认纳入危急事件"
+                  checked={includeCritical}
+                  onChange={() => setIncludeCritical(!includeCritical)}
+                />
+                <div className="sub-critical-body">
+                  <strong>默认纳入危急事件（评分 ≥85）</strong>
+                  <span>未命中下方关键词的危急级负向事件也会自动进入监测流，避免遗漏高危突发信号</span>
+                </div>
+                {includeCritical && (
+                  <Badge tone={criticalFallbackCount > 0 ? 'high' : 'good'}>
+                    {criticalFallbackCount > 0 ? `兜底纳入 ${criticalFallbackCount} 条` : '已全部被规则命中'}
+                  </Badge>
+                )}
+              </div>
               <div className="sub-row sub-header">
                 <span>启用</span>
                 <span>订阅与条件</span>
@@ -356,8 +372,8 @@ export function KeywordDialog({
               {!rules.length && <p className="sub-help">暂无订阅，所有事件均不会展示。</p>}
               <div className="sub-actions">
                 <span>
-                  {rules.some((r) => r.enabled)
-                    ? `已命中 ${result.events.size}/${events.length} 事件 · ${marketCount(result.markets.size)} 市场`
+                  {rules.some((r) => r.enabled) || includeCritical
+                    ? `已命中 ${matchedEvents.length}/${events.length} 事件 · ${marketCount(result.markets.size)} 市场`
                     : `未启用任何订阅，左侧将展示 0 条事件（共 ${events.length} 条未命中）`}
                 </span>
                 {isModified && (

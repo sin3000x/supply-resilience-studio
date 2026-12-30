@@ -1,4 +1,5 @@
 import { signals, topics, type Topic } from '../contracts/predictions'
+import { isCriticalEvent } from './scenarioCatalog'
 import type { RiskEvent, WatchlistKeyword } from '../types'
 import type { groupQuotes } from './predictions'
 
@@ -99,6 +100,36 @@ export function evaluate(index: SearchIndex, rules: Subscription[]) {
     }
   }
   return { events, markets, disabledEvents, excludedEvents, counts }
+}
+
+export const CRITICAL_FALLBACK_REASON: MatchReason = {
+  name: '危急默认纳入',
+  words: ['危急事件 ≥85'],
+}
+
+export function resolveMatchedEvents(
+  events: RiskEvent[],
+  result: ReturnType<typeof evaluate>,
+  includeCritical: boolean,
+) {
+  const matchedEvents: RiskEvent[] = []
+  const unmatchedEvents: RiskEvent[] = []
+  const reasonsByEvent = new Map<string, MatchReason[]>()
+  let criticalFallbackCount = 0
+  for (const event of events) {
+    const ruleReasons = result.events.get(event.id)
+    if (ruleReasons?.length) {
+      matchedEvents.push(event)
+      reasonsByEvent.set(event.id, ruleReasons)
+    } else if (includeCritical && isCriticalEvent(event)) {
+      matchedEvents.push(event)
+      reasonsByEvent.set(event.id, [CRITICAL_FALLBACK_REASON])
+      criticalFallbackCount++
+    } else {
+      unmatchedEvents.push(event)
+    }
+  }
+  return { matchedEvents, unmatchedEvents, reasonsByEvent, criticalFallbackCount }
 }
 
 export function expression(rule: Subscription) {

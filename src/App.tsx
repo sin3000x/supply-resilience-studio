@@ -5,6 +5,8 @@ import { RiskIntelligenceView } from './components/stage1/RiskIntelligenceView'
 import { buildCopilotReply, CopilotPanel } from './components/CopilotPanel'
 import { readBrowserLanes, readProjectLanes } from './services/laneCatalogStorage'
 import { isCriticalEvent, topLanes } from './services/scenarioCatalog'
+import { buildSearchIndex, evaluate, resolveMatchedEvents } from './services/keywordFilter'
+import { readIncludeCritical, readSavedSubscriptions } from './hooks/useSubscriptions'
 import { avoidanceCounts, deriveRiskSelection, reconcileAvoidance } from './services/riskSelection'
 import { useSimulation } from './hooks/useSimulation'
 import { multimodalDataService } from './services/multimodalDataService'
@@ -30,7 +32,12 @@ function initialState(): AppState {
   const savedBrief = readPreference('scenarioBrief')
   const lanes = readBrowserLanes()
   const feed = riskIntelligenceService.getSnapshot(lanes)
-  const initialEvents = feed.events.filter(isCriticalEvent).map((event) => event.id)
+  const initialEval = evaluate(
+    buildSearchIndex(feed.events, [], feed.watchlist),
+    readSavedSubscriptions(),
+  )
+  const { matchedEvents } = resolveMatchedEvents(feed.events, initialEval, readIncludeCritical())
+  const initialEvents = matchedEvents.filter(isCriticalEvent).map((event) => event.id)
   return {
     stage: 1,
     language: readPreference('language') === 'en' ? 'en' : 'zh',
