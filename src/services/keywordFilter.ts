@@ -63,28 +63,42 @@ export type SearchIndex = ReturnType<typeof buildSearchIndex>
 export function evaluate(index: SearchIndex, rules: Subscription[]) {
   const events = new Map<string, MatchReason[]>()
   const markets = new Map<string, MatchReason[]>()
+  const disabledEvents = new Map<string, MatchReason[]>()
+  const excludedEvents = new Map<string, MatchReason[]>()
   const counts = new Map<string, { events: number; markets: number }>()
   for (const rule of rules) {
     const stats = { events: 0, markets: 0 }
     counts.set(rule.id, stats)
     if (!rule.groups.length || rule.groups.some((g) => !g.length)) continue
     const groups = rule.groups.map((g) => g.map((word) => ({ word, term: normalize(word) })))
-    const exclude = rule.exclude.map(normalize)
+    const exclude = rule.exclude.map((word) => ({ word, term: normalize(word) }))
     for (const kind of ['events', 'markets'] as const) {
       const target = kind === 'events' ? events : markets
       for (const { id, fields } of index[kind]) {
         const has = (term: string) => !!term && fields.some((field) => field.includes(term))
-        if (exclude.some(has)) continue
         const hits = groups.map((g) => g.filter((x) => has(x.term)))
         if (hits.some((g) => !g.length)) continue
+        const excludedHits = exclude.filter((x) => has(x.term))
+        if (excludedHits.length) {
+          if (rule.enabled && kind === 'events') {
+            const words = [...new Set(excludedHits.map((x) => x.word))]
+            excludedEvents.set(id, [...(excludedEvents.get(id) ?? []), { name: rule.name, words }])
+          }
+          continue
+        }
         stats[kind]++
-        if (!rule.enabled) continue
         const words = [...new Set(hits.flat().map((x) => x.word))]
+        if (!rule.enabled) {
+          if (kind === 'events') {
+            disabledEvents.set(id, [...(disabledEvents.get(id) ?? []), { name: rule.name, words }])
+          }
+          continue
+        }
         target.set(id, [...(target.get(id) ?? []), { name: rule.name, words }])
       }
     }
   }
-  return { events, markets, counts }
+  return { events, markets, disabledEvents, excludedEvents, counts }
 }
 
 export function expression(rule: Subscription) {

@@ -65,6 +65,7 @@ function compactTime(iso: string) {
 export function PredictionRail({
   reasons,
   showRuleName,
+  subscriptionsEnabled = true,
   state,
   focus,
   market,
@@ -75,6 +76,7 @@ export function PredictionRail({
   market: ReturnType<typeof usePredictionFeed>
   reasons: Map<string, MatchReason[]>
   showRuleName?: boolean
+  subscriptionsEnabled?: boolean
   visible: MarketGroup[]
 }) {
   const { feed, loading, error, refresh } = market
@@ -136,7 +138,13 @@ export function PredictionRail({
             请检查网络和服务端代理。{feed.errors.join('、')}
           </details>
         )}
-        {!!feed?.quotes.length && !groups.length && <p>当前报价中没有命中订阅条件的信号。</p>}
+        {!!feed?.quotes.length && !groups.length && (
+          <p>
+            {subscriptionsEnabled
+              ? '当前报价中没有命中订阅条件的信号。'
+              : '未启用任何关键词订阅，已隐藏全部预测市场信号。'}
+          </p>
+        )}
         {feed && !feed.errors.length && !feed.quotes.length && <p>当前未发现符合条件的开放合约。</p>}
         {groups.map((g) => (
           <button

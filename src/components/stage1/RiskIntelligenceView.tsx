@@ -98,6 +98,11 @@ export function RiskIntelligenceView({
   const [marketFocus, setMarketFocus] = useState<Topic | null>(null)
   const [channel, setChannel] = useState<'all' | 'news' | 'weather'>('all')
   const [watchlistOpen, setWatchlistOpen] = useState(false)
+  const [watchlistTab, setWatchlistTab] = useState<'rules' | 'unmatched'>('rules')
+  const openWatchlist = (tab: 'rules' | 'unmatched' = 'rules') => {
+    setWatchlistTab(tab)
+    setWatchlistOpen(true)
+  }
   const [period, setPeriod] = useState<RiskFeedWindow | null>(null)
   const [sourceOpen, setSourceOpen] = useState(false)
   const [sourceCategory, setSourceCategory] = useState<'all' | SourceCategory>('all')
@@ -105,7 +110,6 @@ export function RiskIntelligenceView({
   const { rules } = subscriptions
   const enabledRules = rules.filter(rule => rule.enabled)
   const keywordFilterOnly = enabledRules.length > 0
-  const disableSubscriptions = () => subscriptions.update(rules.map(rule => ({ ...rule, enabled: false })))
   const [hovered, setHovered] = useState<string | null>(null)
   const [hoveredLane, setHoveredLane] = useState<string | null>(null)
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null)
@@ -128,12 +132,18 @@ export function RiskIntelligenceView({
   const index = useMemo(() => buildSearchIndex(events, groups, watchlist), [events, groups, watchlist])
   const result = useMemo(() => evaluate(index, rules), [index, rules])
   const expression = enabledRules.map(rule => rule.name).join(' 或 ')
-  const keywordEvents = useMemo(() => keywordFilterOnly
-    ? events.filter(event => result.events.has(event.id))
-    : events, [events, result, keywordFilterOnly])
-  const visibleMarkets = useMemo(() => keywordFilterOnly
-    ? groups.filter(group => result.markets.has(group.key))
-    : groups, [groups, result, keywordFilterOnly])
+  const keywordEvents = useMemo(
+    () => events.filter(event => result.events.has(event.id)),
+    [events, result],
+  )
+  const unmatchedEvents = useMemo(
+    () => events.filter(event => !result.events.has(event.id)),
+    [events, result],
+  )
+  const visibleMarkets = useMemo(
+    () => groups.filter(group => result.markets.has(group.key)),
+    [groups, result],
+  )
   const scopedEvents = useMemo(() => eventsInRange(keywordEvents, range), [keywordEvents, range])
   const matching = useMemo(() => {
     const q = eventQuery.trim().toLowerCase()
@@ -189,10 +199,10 @@ export function RiskIntelligenceView({
   const selectVisible = (items: typeof filtered) =>
     setEventIds(replaceVisibleSelection(selectedEventIds, filtered, items))
 
+  const hasRailFilters = channel !== 'all' || period !== null || Boolean(eventQuery.trim()) || selectedOnly || highOnly
   const clearFilters = () => {
     setChannel('all')
     setPeriod(null)
-    disableSubscriptions()
     setEventQuery('')
     setSelectedOnly(false)
     setHighOnly(false)
@@ -468,7 +478,7 @@ export function RiskIntelligenceView({
           <h1>{zh ? '中东非供应链风险' : 'MEA supply chain risk'}</h1>
         </div>
         <div className="risk-feed-tools" role="group" aria-label="信号与订阅">
-          <button type="button" className={keywordFilterOnly ? 'active' : ''} onClick={() => setWatchlistOpen(true)}>
+          <button type="button" className={keywordFilterOnly ? 'active' : ''} onClick={() => openWatchlist('rules')}>
             <Hash size={19} />{t('watchlist')}<span>{enabledRules.length}/{rules.length}</span>
           </button>
           <button type="button" onClick={() => setSourceOpen(true)}>
@@ -514,14 +524,23 @@ export function RiskIntelligenceView({
               <span>{t('market')}</span>
             </button>
           </div>
-          {keywordFilterOnly && <div className="subscription-filter">
-            <button title={expression} onClick={() => setWatchlistOpen(true)}>
+          <div className={`subscription-filter ${keywordFilterOnly ? '' : 'is-empty'}`}>
+            <button title={keywordFilterOnly ? expression : '未启用关键词订阅'} onClick={() => openWatchlist('rules')}>
               <Hash size={13} />
-              <span>{expression}</span>
+              <span>{keywordFilterOnly ? expression : '未启用关键词订阅'}</span>
             </button>
-            <button className="icon-button mini" aria-label="关闭订阅筛选" onClick={() => disableSubscriptions()}><X size={13}/></button>
-          </div>}
-          {marketOpen ? <PredictionRail state={state} focus={setMarketFocus} market={market} visible={visibleMarkets} reasons={result.markets} showRuleName={enabledRules.length > 1} /> : <>
+            {unmatchedEvents.length > 0 && (
+              <button
+                type="button"
+                className="subscription-unmatched-btn"
+                onClick={() => openWatchlist('unmatched')}
+                title="查看未被当前订阅规则命中的事件，用于优化关键词组合"
+              >
+                未命中 {unmatchedEvents.length}
+              </button>
+            )}
+          </div>
+          {marketOpen ? <PredictionRail state={state} focus={setMarketFocus} market={market} visible={visibleMarkets} reasons={result.markets} showRuleName={enabledRules.length > 1} subscriptionsEnabled={keywordFilterOnly} /> : <>
           <div className="rail-channels">
             <div className="rail-channel-tabs">
               {([
@@ -630,8 +649,22 @@ export function RiskIntelligenceView({
             <div className="rail-filter-note" role="status">
               <span>{hiddenCount
                 ? zh ? `筛选外的 ${hiddenCount} 个已选事件仍参与推演` : `${hiddenCount} hidden selections still apply`
-                : t('noEvents')}</span>
-              <button className="text-button" onClick={clearFilters}>{zh ? '清除筛选' : 'Clear filters'}</button>
+                : !keywordFilterOnly
+                  ? '未启用任何关键词订阅'
+                  : !keywordEvents.length
+                    ? '当前订阅规则未命中任何事件'
+                    : t('noEvents')}</span>
+              <span className="rail-filter-note-actions">
+                {hasRailFilters && (
+                  <button className="text-button" onClick={clearFilters}>{zh ? '清除筛选' : 'Clear filters'}</button>
+                )}
+                {!keywordEvents.length && (
+                  <button className="text-button" onClick={() => openWatchlist('rules')}>配置订阅</button>
+                )}
+                {unmatchedEvents.length > 0 && (!keywordEvents.length || !hasRailFilters) && (
+                  <button className="text-button" onClick={() => openWatchlist('unmatched')}>查看未命中</button>
+                )}
+              </span>
             </div>
           )}
           <div className="rail-event-list">
@@ -662,7 +695,15 @@ export function RiskIntelligenceView({
               </Fragment>
               ))
             ) : (
-              hiddenCount > 0 && <div className="empty">{t('noEvents')}</div>
+              hiddenCount > 0 && (
+                <div className="empty">
+                  {!keywordFilterOnly
+                    ? '未启用关键词订阅，已隐藏全部事件。'
+                    : !keywordEvents.length
+                      ? '当前订阅规则未命中任何事件。'
+                      : t('noEvents')}
+                </div>
+              )
             )}
           </div>
           </>}
@@ -908,7 +949,8 @@ export function RiskIntelligenceView({
 
       {watchlistOpen && (
         <KeywordDialog subscriptions={subscriptions} close={() => setWatchlistOpen(false)} t={t}
-          index={index} result={result} suggestions={watchlist.map(item => item.label[language])}
+          index={index} result={result} events={events} language={language} initialTab={watchlistTab}
+          suggestions={watchlist.map(item => item.label[language])}
           unavailable={!market.feed || (!groups.length && !!market.feed.errors.length)}
           partial={market.error || !!market.feed?.errors.length} />
       )}

@@ -1,10 +1,12 @@
-import { Fragment, useState } from 'react'
-import { Plus, Trash2, X } from 'lucide-react'
+import { Fragment, useMemo, useState } from 'react'
+import { Plus, Search, Trash2, X } from 'lucide-react'
 import { translator } from '../../i18n'
 import { createId } from '../../id'
 import { evaluate, type SearchIndex, type Subscription } from '../../services/keywordFilter'
+import { severity } from '../../services/scenarioCatalog'
 import type { useSubscriptions } from '../../hooks/useSubscriptions'
-import { Modal, Toggle } from '../ui'
+import type { Language, RiskEvent } from '../../types'
+import { Badge, Modal, Tabs, Toggle } from '../ui'
 import './subscriptions.css'
 
 function RuleExpression({ rule }: { rule: Subscription }) {
@@ -110,6 +112,9 @@ export function KeywordDialog({
   close,
   index,
   result,
+  events,
+  language,
+  initialTab = 'rules',
   unavailable,
   partial,
   suggestions,
@@ -119,17 +124,40 @@ export function KeywordDialog({
   close: () => void
   index: SearchIndex
   result: ReturnType<typeof evaluate>
+  events: RiskEvent[]
+  language: Language
+  initialTab?: 'rules' | 'unmatched'
   unavailable: boolean
   partial: boolean
   suggestions: string[]
   t: ReturnType<typeof translator>
 }) {
   const { rules, update, reset, isModified, storageError } = subscriptions
+  const [tab, setTab] = useState<'rules' | 'unmatched'>(initialTab)
+  const [unmatchedQuery, setUnmatchedQuery] = useState('')
   const [draft, setDraft] = useState<Subscription>()
   const [deleting, setDeleting] = useState<string>()
+  const unmatchedEvents = useMemo(
+    () => events.filter((event) => !result.events.has(event.id)),
+    [events, result.events],
+  )
+  const filteredUnmatched = useMemo(() => {
+    const q = unmatchedQuery.trim().toLowerCase()
+    if (!q) return unmatchedEvents
+    return unmatchedEvents.filter(
+      (event) =>
+        event.title[language].toLowerCase().includes(q) ||
+        event.summary[language].toLowerCase().includes(q) ||
+        event.date.toLowerCase().includes(q),
+    )
+  }, [unmatchedEvents, unmatchedQuery, language])
   const edit = (rule: Subscription) => {
     setDeleting(undefined)
+    setTab('rules')
     setDraft({ ...rule, groups: rule.groups.map((g) => [...g, '']), exclude: [...rule.exclude, ''] })
+  }
+  const enableRuleByName = (name: string) => {
+    update(rules.map((r) => (r.name === name ? { ...r, enabled: true } : r)))
   }
   const clean = (g: string[]) => unique(g.flatMap(split))
   const preview = draft && {
@@ -240,11 +268,21 @@ export function KeywordDialog({
       ) : (
         <>
           <div className="sub-toolbar">
-            <span>
-              {rules.some((r) => r.enabled)
-                ? `已启用 ${rules.filter((r) => r.enabled).length}/${rules.length}`
-                : `${rules.length} 条订阅`}
-            </span>
+            <Tabs
+              className="compact"
+              value={tab}
+              onChange={setTab}
+              items={[
+                {
+                  id: 'rules',
+                  label: `订阅规则 (${rules.filter((r) => r.enabled).length}/${rules.length})`,
+                },
+                {
+                  id: 'unmatched',
+                  label: `未命中事件 (${unmatchedEvents.length})`,
+                },
+              ]}
+            />
             <button
               className="button primary"
               onClick={() => edit({ id: createId(), name: '', enabled: true, groups: [[]], exclude: [] })}
@@ -253,89 +291,178 @@ export function KeywordDialog({
               新建订阅
             </button>
           </div>
-          <div className="sub-row sub-header">
-            <span>启用</span>
-            <span>订阅与条件</span>
-            <span>事件</span>
-            <span>市场</span>
-            <span />
-          </div>
-          {rules.map((rule) => {
-            const stats = result.counts.get(rule.id)!
-            return (
-              <div key={rule.id} className={`sub-row ${rule.enabled ? '' : 'is-disabled'}`}>
-                <Toggle
-                  label={rule.name}
-                  checked={rule.enabled}
-                  onChange={() => update(rules.map((r) => (r === rule ? { ...r, enabled: !r.enabled } : r)))}
-                />
-                <div className="sub-rule-body">
-                  <strong>{rule.name}</strong>
-                  <RuleExpression rule={rule} />
-                </div>
-                <span>{stats.events}</span>
-                <span>{marketCount(stats.markets)}</span>
-                <div className="sub-row-actions">
-                  {deleting === rule.id ? (
-                    <>
-                      <button className="text-button" onClick={() => setDeleting(undefined)}>
-                        取消
-                      </button>
-                      <button
-                        className="sub-delete"
-                        onClick={() => {
-                          update(rules.filter((r) => r !== rule))
-                          setDeleting(undefined)
-                        }}
-                      >
-                        确认删除
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className="text-button"
-                        aria-label={'编辑' + rule.name}
-                        onClick={() => edit(rule)}
-                      >
-                        编辑
-                      </button>
-                      <button
-                        className="icon-button mini"
-                        aria-label={'删除' + rule.name}
-                        onClick={() => setDeleting(rule.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </>
+          {tab === 'rules' ? (
+            <>
+              <div className="sub-row sub-header">
+                <span>启用</span>
+                <span>订阅与条件</span>
+                <span>事件</span>
+                <span>市场</span>
+                <span />
+              </div>
+              {rules.map((rule) => {
+                const stats = result.counts.get(rule.id)!
+                return (
+                  <div key={rule.id} className={`sub-row ${rule.enabled ? '' : 'is-disabled'}`}>
+                    <Toggle
+                      label={rule.name}
+                      checked={rule.enabled}
+                      onChange={() => update(rules.map((r) => (r === rule ? { ...r, enabled: !r.enabled } : r)))}
+                    />
+                    <div className="sub-rule-body">
+                      <strong>{rule.name}</strong>
+                      <RuleExpression rule={rule} />
+                    </div>
+                    <span>{stats.events}</span>
+                    <span>{marketCount(stats.markets)}</span>
+                    <div className="sub-row-actions">
+                      {deleting === rule.id ? (
+                        <>
+                          <button className="text-button" onClick={() => setDeleting(undefined)}>
+                            取消
+                          </button>
+                          <button
+                            className="sub-delete"
+                            onClick={() => {
+                              update(rules.filter((r) => r !== rule))
+                              setDeleting(undefined)
+                            }}
+                          >
+                            确认删除
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            className="text-button"
+                            aria-label={'编辑' + rule.name}
+                            onClick={() => edit(rule)}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            className="icon-button mini"
+                            aria-label={'删除' + rule.name}
+                            onClick={() => setDeleting(rule.id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+              {!rules.length && <p className="sub-help">暂无订阅，所有事件均不会展示。</p>}
+              <div className="sub-actions">
+                <span>
+                  {rules.some((r) => r.enabled)
+                    ? `已命中 ${result.events.size}/${events.length} 事件 · ${marketCount(result.markets.size)} 市场`
+                    : `未启用任何订阅，左侧将展示 0 条事件（共 ${events.length} 条未命中）`}
+                </span>
+                {isModified && (
+                  <button
+                    type="button"
+                    className="text-button sub-reset"
+                    onClick={() => {
+                      setDeleting(undefined)
+                      reset()
+                    }}
+                  >
+                    恢复默认
+                  </button>
+                )}
+                <button className="button primary" onClick={close}>
+                  完成
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {unmatchedEvents.length > 5 && (
+                <div className="sub-unmatched-search">
+                  <Search size={14} />
+                  <input
+                    type="search"
+                    value={unmatchedQuery}
+                    onChange={(e) => setUnmatchedQuery(e.target.value)}
+                    placeholder="搜索未命中事件的标题或摘要，辅助补充关键词…"
+                    aria-label="搜索未命中事件"
+                  />
+                  {unmatchedQuery && (
+                    <button
+                      type="button"
+                      className="icon-button mini"
+                      aria-label="清空搜索"
+                      onClick={() => setUnmatchedQuery('')}
+                    >
+                      <X size={13} />
+                    </button>
                   )}
                 </div>
+              )}
+              {filteredUnmatched.length ? (
+                <div className="sub-unmatched-list">
+                  {filteredUnmatched.map((event) => {
+                    const excluded = result.excludedEvents.get(event.id) ?? []
+                    const disabled = result.disabledEvents.get(event.id) ?? []
+                    const scoreTone = event.direction === 'positive' ? 'good' : severity(event.score)
+                    return (
+                      <article key={event.id} className="sub-unmatched-item">
+                        <div className="sub-unmatched-head">
+                          <strong>{event.title[language]}</strong>
+                          <span className="sub-unmatched-meta">
+                            <span className="tnum">{event.date.slice(0, 10)}</span>
+                            <Badge tone={scoreTone}>{event.score}</Badge>
+                          </span>
+                        </div>
+                        <p className="sub-unmatched-summary">{event.summary[language]}</p>
+                        <div className="sub-unmatched-reasons">
+                          {excluded.map((item) => (
+                            <span key={`ex-${item.name}`} className="sub-reason-pill is-excluded">
+                              被「{item.name}」排除：{item.words.join('、')}
+                            </span>
+                          ))}
+                          {disabled.map((item) => (
+                            <span key={`dis-${item.name}`} className="sub-reason-pill is-disabled-rule">
+                              已停用规则「{item.name}」可命中（{item.words.join('、')}）
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() => enableRuleByName(item.name)}
+                              >
+                                启用
+                              </button>
+                            </span>
+                          ))}
+                          {!excluded.length && !disabled.length && (
+                            <span className="sub-reason-pill">无规则命中，可编辑现有规则或新建订阅补充关键词</span>
+                          )}
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="sub-help">
+                  {unmatchedEvents.length
+                    ? '没有匹配的未命中事件。'
+                    : '当前启用的订阅规则已覆盖全部事件。'}
+                </p>
+              )}
+              <div className="sub-actions">
+                <span>
+                  共 {unmatchedEvents.length}/{events.length} 条事件未被当前启用规则命中
+                </span>
+                <button type="button" className="button" onClick={() => setTab('rules')}>
+                  返回规则调整
+                </button>
+                <button className="button primary" onClick={close}>
+                  完成
+                </button>
               </div>
-            )
-          })}
-          {!rules.length && <p className="sub-help">暂无订阅</p>}
-          <div className="sub-actions">
-            <span>
-              {rules.some((r) => r.enabled)
-                ? `已命中 ${result.events.size} 事件 · ${marketCount(result.markets.size)} 市场`
-                : '未启用筛选'}
-            </span>
-            {isModified && (
-              <button
-                type="button"
-                className="text-button sub-reset"
-                onClick={() => {
-                  setDeleting(undefined)
-                  reset()
-                }}
-              >
-                恢复默认
-              </button>
-            )}
-            <button className="button primary" onClick={close}>
-              完成
-            </button>
-          </div>
+            </>
+          )}
         </>
       )}
       {status && (

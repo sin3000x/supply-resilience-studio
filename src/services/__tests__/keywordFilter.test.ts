@@ -39,6 +39,9 @@ test('unions enabled rules without losing reasons or hiding disabled previews', 
   ])
   expect(disabled.events.size).toBe(0)
   expect(disabled.counts.get('a')?.events).toBe(2)
+  expect(disabled.disabledEvents.get('0')).toEqual([{ name: '中东冲突', words: ['中东', '战争'] }])
+  expect(disabled.disabledEvents.get('1')).toEqual([{ name: '中东冲突', words: ['伊朗', '空袭'] }])
+  expect(result.excludedEvents.get('2')).toEqual([{ name: '中东冲突', words: ['演习'] }])
 })
 test('counts grouped contracts once and searches topic, signal and title', () => {
   const quote: Quote = {
