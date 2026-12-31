@@ -101,3 +101,27 @@ it('compares mixed business backups against the same chain even without precompu
   expect(backups.find(b => b.route.gatewayChain === 'air')?.systemComparisonRoute).toBe(air)
   expect(evaluate([air]).find(b => b.route.gatewayChain === 'air-sea')?.systemComparisonScope).toBe('overall')
 })
+
+it('keeps selection and pairing visible during preview and identifies the timed corridor member', () => {
+  const routes = ['a', 'b', 'c', 'd', 'e'].map((routeId) =>
+    makeRoute({ routeId, nodeSequence: ['from', routeId === 'd' ? 'b' : routeId, 'to'] }),
+  )
+  const options = {
+    language: 'zh' as const,
+    focusedId: 'a',
+    selectedId: 'a',
+    pairedRouteId: 'd',
+    hoveredRouteId: 'c',
+    badgeByRouteId: new Map(routes.map((r, i) => [r.routeId, `S${i + 1}`])),
+    colorBy: 'source' as const,
+    focusMode: true,
+  }
+  const result = groupRouteCorridors(routes, options)
+  expect(result.membersByRep.get('d')).toEqual(['b', 'd'])
+  expect(result.renderedMapRoutes.map(r => r.muted)).toEqual([false, false, false, true])
+  expect(result.renderedMapRoutes[1].routeBadgeDetail).toBe('对照 S4 18.0天')
+  const preview = groupRouteCorridors(routes, { ...options, hoveredRouteId: 'b' })
+  expect(preview.renderedMapRoutes[1].routeBadgeDetail).toBe('对照 S4 18.0天')
+  const all = groupRouteCorridors(routes, { ...options, focusMode: false })
+  expect(all.renderedMapRoutes.some(r => r.muted || r.pairedFocus)).toBe(false)
+})

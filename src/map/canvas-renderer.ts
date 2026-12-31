@@ -373,6 +373,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
         : route.soft
           ? (isAirLeg ? [4, 4] : isRailLeg ? [3, 3.5] : [])
           : route.routeRole ? (isSecondary ? [2, 4] : isAlt ? [6, 4] : []) : route.modeled ? [2,5] : style.dash
+      if (isSourced && selected) widthPx += 1.2
       const alpha = isSourced
         ? (selected || isHovered ? 1 : route.pairedFocus ? .92 : route.muted ? (isDisrupted ? .48 : .26) : isBusiness ? .92 : .88)
         : route.soft
@@ -485,7 +486,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
           if (!existing || visibleMid.length > existing.segLen) {
             const showDetail = isFocusOrPaired && Boolean(route.routeBadgeDetail)
             const text = showDetail ? `${route.routeBadge} · ${route.routeBadgeDetail}` : route.routeBadge
-            const priority = isHovered ? 5 : selected ? 4 : route.pairedFocus ? 3 : isBusiness ? 2 : 1
+            const priority = selected ? 5 : isHovered ? 4 : route.pairedFocus ? 3 : isBusiness ? 2 : 1
             badgeCandidates.set(route.routeId, {
               route,
               badge: route.routeBadge,
@@ -673,6 +674,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     for (const item of [...badgeCandidates.values()].sort((a, b) => b.priority - a.priority)) {
+      if (item.priority < 3 && placedBadges.length >= 5) break
       const w = Math.max(24, ctx.measureText(item.text).width + 12)
       const h = 19
       let slot: Box | undefined

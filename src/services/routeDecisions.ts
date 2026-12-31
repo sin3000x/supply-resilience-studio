@@ -38,21 +38,22 @@ export function planKey(query:Pick<RouteQuery,'from'|'to'>, lanes:ReferenceLane[
 export const planLabel = (query:RouteQuery, language:Language, lanes:ReferenceLane[] = bundledLanes) => laneLabel(planKey(query,lanes),language,lanes)
 export const decisionSignature = (route:CompareRoute) => routeSignature(route)
 
-export function routeTitle(route:CompareRoute) {
+export function routeNodeLabel(route: CompareRoute, id: string, language: Language) {
+  const node = route.waypoints.find(point => point.id === id) ?? route.chokepoints.find(point => point.id === id)
+  return node ? (language === 'zh' ? node.name_zh || node.name_en : node.name_en || node.name_zh) || id : id
+}
+
+export function routeTitle(route: CompareRoute) {
   const { stops } = transportChain(route)
-  const gateway = route.viaHub?.id ?? (stops.slice(1, -1).join(' → ') ||
-    [route.originGateway?.id, route.destGateway?.id].filter(Boolean).join(' → '))
-  if (route.businessMeta) {
-    const chain = gateway || [route.nodeSequence[0], route.nodeSequence.at(-1)].filter(Boolean).join(' → ')
-    return pair(
-      [routeRoleLabel(route.businessMeta.role, 'zh'), routeModeTitle(route, 'zh'), chain].filter(Boolean).join(' · '),
-      [routeRoleLabel(route.businessMeta.role, 'en'), routeModeTitle(route, 'en'), chain].filter(Boolean).join(' · '),
-    )
-  }
-  return pair(
-    [routeModeTitle(route,'zh'), gateway].filter(Boolean).join(' · '),
-    [routeModeTitle(route,'en'), gateway].filter(Boolean).join(' · '),
-  )
+  let ids = route.viaHub ? [route.viaHub.id] : stops.slice(1, -1)
+  if (!ids.length) ids = [route.originGateway?.id, route.destGateway?.id].filter((id): id is string => !!id)
+  if (!ids.length && route.businessMeta) ids = route.nodeSequence.filter((_, i, list) => !i || i === list.length - 1)
+  const title = (lang: Language) => [
+    route.businessMeta && routeRoleLabel(route.businessMeta.role, lang),
+    routeModeTitle(route, lang),
+    ids.map(id => routeNodeLabel(route, id, lang)).join(' → '),
+  ].filter(Boolean).join(' · ')
+  return pair(title('zh'), title('en'))
 }
 
 export function matchesRouteQuery(route: CompareRoute, query: RouteQuery) {

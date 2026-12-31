@@ -23,6 +23,10 @@ type CompareModel = ReturnType<typeof buildCompareModel>
 export { scoreBusinessLegs } from './businessRouteMetrics'
 
 export type BusinessBlocker = BusinessRouteMeta['blockedBy'][number]
+export function resourcesPending(rr: BusinessResourceReadiness) {
+  return rr.filledCustoms < rr.totalGateways || rr.filledSegments < rr.totalSegments
+}
+
 export type BusinessResourceReadiness = BusinessRouteMeta['resourceReadiness']
 
 export interface EvaluatedBusinessRoute {

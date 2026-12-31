@@ -92,10 +92,16 @@ export function useRoutePlanning(state: AppState) {
   const businessRoutes = useMemo(() => businessEval.backups.map((item) => item.route), [businessEval.backups])
   const badgeByRouteId = useMemo(() => {
     const map = new Map<string, string>()
-    businessRoutes.forEach((route, i) => map.set(route.routeId, `B${i + 1}`))
+    // Keep catalog numbers even when filtering hides earlier backups.
+    let number = 0
+    for (const mode of Object.values(businessEval.lane?.modes ?? {})) {
+      for (const path of mode?.paths ?? []) {
+        if (path.role !== 'primary') map.set(`biz::${path.id}`, `B${++number}`)
+      }
+    }
     systemRoutes.forEach((route, i) => map.set(route.routeId, `S${i + 1}`))
     return map
-  }, [businessRoutes, systemRoutes])
+  }, [businessEval.lane, systemRoutes])
   return {
     objective,
     setObjective,

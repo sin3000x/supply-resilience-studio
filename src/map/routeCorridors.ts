@@ -76,16 +76,19 @@ export function groupRouteCorridors(
   const membersByRep = new Map<string, string[]>()
   const merged: MapRoute[] = []
   for (const members of groups.values()) {
+    // A preview must not replace the metrics of a pinned corridor member.
     const rep =
-      members.find((r) => hoveredRouteId && r.routeId === hoveredRouteId) ??
+      members.find((r) => r.routeId === focusedId) ??
+      members.find((r) => focusMode && r.routeId === pairedRouteId) ??
       members.find((r) => r.routeId === selectedId) ??
+      members.find((r) => r.routeId === hoveredRouteId) ??
       members[0]
     const memberIds = members.map((r) => r.routeId)
     membersByRep.set(rep.routeId, memberIds)
     for (const id of memberIds) repByMember.set(id, rep.routeId)
     const isBusiness = Boolean(rep.businessMeta)
     const isFocused = Boolean(focusedId && memberIds.includes(focusedId))
-    const isPaired = Boolean(pairedRouteId && memberIds.includes(pairedRouteId) && !isFocused)
+    const isPaired = Boolean(focusMode && pairedRouteId && memberIds.includes(pairedRouteId) && !isFocused)
     const modeText = routeModeTitle(rep, language)
     const daysText = `${rep.metrics.transitDays.toFixed(1)}${zh ? '天' : 'd'}`
     const combinedBadge = members
@@ -96,10 +99,18 @@ export function groupRouteCorridors(
       ...rep,
       routeSource: isBusiness ? 'business' : 'system',
       routeBadge: combinedBadge || undefined,
-      routeBadgeDetail: `${modeText} ${daysText}`,
+      routeBadgeDetail: [
+        isPaired && (zh ? '对照' : 'Pair'),
+        members.length > 1 ? badgeByRouteId.get(rep.routeId) : modeText,
+        daysText,
+      ]
+        .filter(Boolean)
+        .join(' '),
       colorBySource: colorBy === 'source',
       pairedFocus: isPaired,
-      muted: Boolean(focusMode && focusedId && !isFocused && !isPaired),
+      muted: Boolean(
+        focusMode && focusedId && !isFocused && !isPaired && !memberIds.includes(hoveredRouteId ?? ''),
+      ),
     })
   }
   const hoveredSet = new Set<string>()
@@ -109,5 +120,10 @@ export function groupRouteCorridors(
     if (ids) ids.forEach((id) => hoveredSet.add(id))
     else hoveredSet.add(hoveredRouteId)
   }
-  return { renderedMapRoutes: merged, repIdByMemberId: repByMember, hoveredRouteIds: hoveredSet }
+  return {
+    membersByRep,
+    renderedMapRoutes: merged,
+    repIdByMemberId: repByMember,
+    hoveredRouteIds: hoveredSet,
+  }
 }

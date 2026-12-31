@@ -779,11 +779,15 @@ small{font-size:13px}
 .route-code-badge.business{background:var(--good-fill);color:#fff}
 .route-code-badge.business-blocked{background:var(--critical);color:#fff}
 .route-code-badge.system{background:var(--map-glass);color:var(--primary-text);border:1.5px solid var(--primary)}
-.selected-route-card{position:absolute;z-index:2;bottom:48px;left:12px;width:min(287px,calc(100% - 70px));max-height:calc(100% - 105px);overflow:auto;padding:9px 10px;box-shadow:var(--shadow);background:var(--map-glass);backdrop-filter:blur(10px)}
+.route-map-layout{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.selected-route-card{width:260px;height:462px;padding:12px;display:flex;flex-direction:column;gap:8px;border-left:1px solid var(--border);background:var(--surface)}
+.route-detail-body{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere}
+.route-detail-title{display:flex;gap:6px;align-items:baseline;line-height:1.45;overflow-wrap:anywhere}
+.route-detail-title strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.route-layer-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:12px;padding:12px;background:var(--surface);border-radius:8px}
+.route-map-legend.map-legend{position:static;max-width:none;border:0;border-top:1px solid var(--border);border-radius:0 0 8px 8px;background:var(--surface)}
+.legend-toggle:disabled{opacity:.5;cursor:default}
 .selected-route-head{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:6px}
-.route-grip{display:flex;align-items:center;gap:5px;cursor:grab;touch-action:none;flex:1;line-height:1.3;user-select:none}
-.route-grip:active{cursor:grabbing}
-.route-grip svg{flex:none;color:var(--muted)}
 .selected-route-head .icon-button{width:25px;height:25px}
 .selected-route-metrics{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:5px;margin:8px 0}
 .selected-route-metrics div{display:grid}
@@ -803,9 +807,13 @@ small{font-size:13px}
 .route-compare-table th,.route-compare-table td{padding:7px 9px;border-top:1px solid var(--border);vertical-align:middle}
 .route-compare-table th{position:sticky;top:0;background:var(--elevated);color:var(--secondary);z-index:1;white-space:nowrap}
 .route-compare-table td>small,.route-compare-table td>strong{display:block}
+.route-compare-table .route-readiness{min-width:108px}
 .route-compare-table small{color:var(--muted)}
 .route-compare-table tbody tr{cursor:pointer}
-.route-compare-table tbody tr:hover,.route-compare-table tr.selected,.route-compare-table tr.hovered{background:var(--primary-tint)}
+.route-compare-table tr.selected,.route-compare-table tr.hovered,.system-link.hovered,.business-h2h-card.hovered{background:var(--primary-tint)}
+.route-compare-table tr.selected td:first-child,.system-link[aria-pressed=true],.business-h2h-card.selected{background:var(--primary-tint);box-shadow:inset 3px 0 var(--primary)}
+.system-link{padding:4px 7px;border-radius:4px}
+.system-link[aria-pressed=true]{outline:1px solid var(--primary)}
 .compare-row-action{display:inline-flex;gap:3px;text-align:left;white-space:nowrap}
 .route-empty{padding:12px}
 .business-eval-banner{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 16px;padding:10px 12px;border-top:1px solid var(--border);background:var(--elevated)}
@@ -813,7 +821,7 @@ small{font-size:13px}
 .business-eval-status p{font-size:13px;margin:0}
 .business-h2h{display:grid;grid-template-columns:repeat(2,minmax(195px,1fr));gap:8px}
 .business-h2h-card{display:grid;gap:2px;text-align:left;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;transition:border-color .15s,background .15s}
-.business-h2h-card:hover:not(:disabled),.business-h2h-card.selected,.business-h2h-card.hovered{border-color:var(--primary);background:var(--primary-tint)}
+.business-h2h-card.selected{border-color:var(--primary);background:var(--primary-tint)}
 .business-h2h-card:disabled{cursor:default;opacity:.75}
 .business-h2h-card small{font-size:12px;color:var(--muted)}
 .business-h2h-card strong{font-size:13px;font-variant-numeric:tabular-nums}

@@ -5,9 +5,15 @@ import { formatDeltaKm, formatKm } from '../../map/compare-model'
 import { routeModeTitle } from '../../map/mode-labels'
 import type { CompareRole, CompareRoute } from '../../map/types'
 import type { Language } from '../../types'
-import { routeTitle } from '../../services/routeDecisions'
+import { routeNodeLabel, routeTitle } from '../../services/routeDecisions'
 import { routeRoleLabel } from '../../services/laneRoutes'
-import { compareMetrics, type BusinessBackupEvaluation, type EvaluatedBusinessRoute, type RouteObjective } from '../../services/businessBackupEvaluation'
+import {
+  resourcesPending,
+  compareMetrics,
+  type BusinessBackupEvaluation,
+  type EvaluatedBusinessRoute,
+  type RouteObjective,
+} from '../../services/businessBackupEvaluation'
 import { translator } from '../../i18n'
 import { Badge, Tabs } from '../ui'
 
@@ -20,28 +26,35 @@ export const roleLabel = (role: CompareRole, language: Language) =>
     detour: ['绕行', 'Detour'],
     'land-sub': ['陆路替代', 'Land alternative'],
     via: ['指定中转', 'Via stops'],
-    unchanged: ['可用', 'Available'],
+    unchanged: ['路径未受阻', 'Available'],
   })[role][language === 'zh' ? 0 : 1]
 
-function verdictBadge(businessEval: BusinessBackupEvaluation, zh: boolean): { tone: 'good' | 'high' | 'critical' | 'guarded' | 'plain'; label: string } {
+function verdictBadge(
+  businessEval: BusinessBackupEvaluation,
+  zh: boolean,
+): { tone: 'good' | 'high' | 'critical' | 'guarded' | 'plain'; label: string } {
   const { verdict, availableBackups, totalBackups, blockedBackups } = businessEval
   switch (verdict) {
     case 'all-backups-available':
       return {
         tone: 'good',
-        label: zh ? `业务备选 ${availableBackups}/${totalBackups} 条全部可用` : `${availableBackups}/${totalBackups} backups available`,
+        label: zh
+          ? `业务备选 ${availableBackups}/${totalBackups} 条均未受阻`
+          : `${availableBackups}/${totalBackups} backups available`,
       }
     case 'partial-backups-available':
       return {
         tone: 'high',
         label: zh
-          ? `业务备选 ${availableBackups}/${totalBackups} 条可用（${blockedBackups} 条受阻）`
+          ? `业务备选 ${availableBackups}/${totalBackups} 条未受阻（${blockedBackups} 条受阻）`
           : `${availableBackups}/${totalBackups} backups available (${blockedBackups} blocked)`,
       }
     case 'all-backups-blocked':
       return {
         tone: 'critical',
-        label: zh ? `业务备选 0/${totalBackups} 条可用（全部受阻）` : `0/${totalBackups} backups available (all blocked)`,
+        label: zh
+          ? `业务备选 0/${totalBackups} 条未受阻（全部受阻）`
+          : `0/${totalBackups} backups available (all blocked)`,
       }
     case 'no-backups':
       return {
@@ -65,25 +78,39 @@ function costComparison(system: CompareRoute, business: CompareRoute, zh: boolea
 function compareConclusion(item: EvaluatedBusinessRoute, zh: boolean, hasModesSelected: boolean) {
   if (item.availability === 'blocked') {
     if (!hasModesSelected && !item.systemComparisonRoute) {
-      return zh ? '业务不可用，勾选方式后对比系统方案' : 'Business blocked; select modes to compare'
+      return zh ? '业务路径受阻，勾选方式后对比系统方案' : 'Business blocked; select modes to compare'
     }
     return item.systemComparisonRoute
-      ? zh ? '业务不可用，仅系统可行' : 'Business blocked; system viable'
-      : zh ? '业务不可用，暂无系统替代' : 'Business blocked; no system route'
+      ? zh
+        ? '业务路径受阻，可参考系统方案'
+        : 'Business blocked; system viable'
+      : zh
+        ? '业务路径受阻，暂无系统替代'
+        : 'Business blocked; no system route'
   }
   if (!item.systemComparisonRoute || item.deltaDaysVsSystem === null) {
     return !hasModesSelected
-      ? zh ? '勾选左侧方式后对比' : 'Select modes to compare'
-      : zh ? '暂无系统对照方案' : 'No system comparison'
+      ? zh
+        ? '勾选左侧方式后对比'
+        : 'Select modes to compare'
+      : zh
+        ? '暂无系统对照方案'
+        : 'No system comparison'
   }
   // deltaDaysVsSystem = business - system; positive means system is faster.
   const sysDeltaDays = +(-item.deltaDaysVsSystem).toFixed(1)
   const dayText =
     Math.abs(sysDeltaDays) < 0.05
-      ? zh ? '时效相当' : 'Same transit time'
+      ? zh
+        ? '时效相当'
+        : 'Same transit time'
       : sysDeltaDays < 0
-        ? zh ? `系统快 ${Math.abs(sysDeltaDays)} 天` : `System ${Math.abs(sysDeltaDays)}d faster`
-        : zh ? `业务快 ${sysDeltaDays} 天` : `Business ${sysDeltaDays}d faster`
+        ? zh
+          ? `系统快 ${Math.abs(sysDeltaDays)} 天`
+          : `System ${Math.abs(sysDeltaDays)}d faster`
+        : zh
+          ? `业务快 ${sysDeltaDays} 天`
+          : `Business ${sysDeltaDays}d faster`
   const costText = costComparison(item.systemComparisonRoute, item.route, zh)
   return [dayText, costText].filter(Boolean).join(' / ')
 }
@@ -99,15 +126,25 @@ function compareAgainstBestBackup(
   const dayDiff = +(sysRoute.metrics.transitDays - bestBackup.route.metrics.transitDays).toFixed(1)
   const dayText =
     Math.abs(dayDiff) < 0.05
-      ? zh ? '时效相当' : 'Same transit time'
+      ? zh
+        ? '时效相当'
+        : 'Same transit time'
       : dayDiff < 0
-        ? zh ? `快 ${Math.abs(dayDiff)} 天` : `${Math.abs(dayDiff)}d faster`
-        : zh ? `慢 ${dayDiff} 天` : `${dayDiff}d slower`
+        ? zh
+          ? `快 ${Math.abs(dayDiff)} 天`
+          : `${Math.abs(dayDiff)}d faster`
+        : zh
+          ? `慢 ${dayDiff} 天`
+          : `${dayDiff}d slower`
   const costText = costComparison(sysRoute, bestBackup.route, zh)
   return [dayText, costText].filter(Boolean).join(' / ')
 }
 
-function headToHeadNote(businessEval: BusinessBackupEvaluation, zh: boolean, hasModesSelected: boolean): string {
+function headToHeadNote(
+  businessEval: BusinessBackupEvaluation,
+  zh: boolean,
+  hasModesSelected: boolean,
+): string {
   const { verdict, bestAvailableBackup, bestSystemRoute } = businessEval
   if (verdict === 'all-backups-blocked') {
     return hasModesSelected
@@ -129,13 +166,21 @@ function headToHeadNote(businessEval: BusinessBackupEvaluation, zh: boolean, has
       : 'This origin-destination pair is not in the business lane catalog.'
   }
   if (bestAvailableBackup && bestSystemRoute) {
-    const dayDiff = +(bestAvailableBackup.route.metrics.transitDays - bestSystemRoute.metrics.transitDays).toFixed(1)
+    const dayDiff = +(
+      bestAvailableBackup.route.metrics.transitDays - bestSystemRoute.metrics.transitDays
+    ).toFixed(1)
     const timePhrase =
       Math.abs(dayDiff) < 0.05
-        ? zh ? '两者预计时效相当' : 'Similar transit time'
+        ? zh
+          ? '两者预计时效相当'
+          : 'Similar transit time'
         : dayDiff > 0
-          ? zh ? `系统推荐快 ${dayDiff} 天` : `System best is ${dayDiff}d faster`
-          : zh ? `业务备选快 ${Math.abs(dayDiff)} 天` : `Business backup is ${Math.abs(dayDiff)}d faster`
+          ? zh
+            ? `系统推荐快 ${dayDiff} 天`
+            : `System best is ${dayDiff}d faster`
+          : zh
+            ? `业务备选快 ${Math.abs(dayDiff)} 天`
+            : `Business backup is ${Math.abs(dayDiff)}d faster`
     const costPhrase = costComparison(bestSystemRoute, bestAvailableBackup.route, zh)
     return [timePhrase, costPhrase].filter(Boolean).join(' · ')
   }
@@ -149,6 +194,7 @@ export function RouteComparison({
   updating,
   hasModesSelected = true,
   language,
+  pairedId,
   active,
   select,
   tab: controlledTab,
@@ -164,6 +210,7 @@ export function RouteComparison({
   updating: boolean
   hasModesSelected?: boolean
   language: Language
+  pairedId?: string
   active?: string
   select: (id: string) => void
   tab?: CompareTab
@@ -195,9 +242,10 @@ export function RouteComparison({
       '—'
     )
 
-  const businessRows = [...(businessEval?.backups ?? [])].sort((a, b) =>
-    Number(a.availability === 'blocked') - Number(b.availability === 'blocked') ||
-    compareMetrics(a.route, b.route, objective),
+  const businessRows = [...(businessEval?.backups ?? [])].sort(
+    (a, b) =>
+      Number(a.availability === 'blocked') - Number(b.availability === 'blocked') ||
+      compareMetrics(a.route, b.route, objective),
   )
   const badge = businessEval ? verdictBadge(businessEval, zh) : undefined
 
@@ -223,7 +271,11 @@ export function RouteComparison({
         </div>
       </div>
 
-      {open && updating && <div className="empty" role="status">{zh ? '正在重新计算路线…' : 'Updating routes…'}</div>}
+      {open && updating && (
+        <div className="empty" role="status">
+          {zh ? '正在重新计算路线…' : 'Updating routes…'}
+        </div>
+      )}
       {open && !updating && businessEval && badge && (
         <div className="business-eval-banner">
           <div className="business-eval-status">
@@ -238,11 +290,22 @@ export function RouteComparison({
                 type="button"
                 className={`business-h2h-card${businessEval.bestAvailableBackup && active === businessEval.bestAvailableBackup.route.routeId ? ' selected' : ''}${businessEval.bestAvailableBackup && (hoveredIds?.has(businessEval.bestAvailableBackup.route.routeId) || hoveredId === businessEval.bestAvailableBackup.route.routeId) ? ' hovered' : ''}`}
                 disabled={!businessEval.bestAvailableBackup}
-                onClick={() => businessEval.bestAvailableBackup && select(businessEval.bestAvailableBackup.route.routeId)}
-                onMouseEnter={() => businessEval.bestAvailableBackup && onHover?.(businessEval.bestAvailableBackup.route.routeId)}
+                onClick={() =>
+                  businessEval.bestAvailableBackup && select(businessEval.bestAvailableBackup.route.routeId)
+                }
+                onMouseEnter={() =>
+                  businessEval.bestAvailableBackup &&
+                  onHover?.(businessEval.bestAvailableBackup.route.routeId)
+                }
                 onMouseLeave={() => onHover?.(null)}
               >
-                <small>{zh ? (objective === 'cheapest' ? '业务备选 · 成本最低' : '业务备选 · 时效最快') : 'Best available backup'}</small>
+                <small>
+                  {zh
+                    ? objective === 'cheapest'
+                      ? '业务备选 · 成本最低'
+                      : '业务备选 · 时效最快'
+                    : 'Best available backup'}
+                </small>
                 {businessEval.bestAvailableBackup ? (
                   <>
                     <strong>
@@ -253,11 +316,13 @@ export function RouteComparison({
                       )}
                       {routeRoleLabel(businessEval.bestAvailableBackup.role, language)} ·{' '}
                       {routeModeTitle(businessEval.bestAvailableBackup.route, language)} ·{' '}
-                      {businessEval.bestAvailableBackup.route.metrics.transitDays.toFixed(1)} {zh ? '天' : 'd'}
+                      {businessEval.bestAvailableBackup.route.metrics.transitDays.toFixed(1)}{' '}
+                      {zh ? '天' : 'd'}
                     </strong>
                     <span className="muted">
                       {formatKm(businessEval.bestAvailableBackup.route.metrics.distanceKm)} ·{' '}
-                      {zh ? '成本指数' : 'Cost'} {businessEval.bestAvailableBackup.route.metrics.costIndex.toFixed(2)}
+                      {zh ? '成本指数' : 'Cost'}{' '}
+                      {businessEval.bestAvailableBackup.route.metrics.costIndex.toFixed(2)}
                     </span>
                   </>
                 ) : (
@@ -269,10 +334,14 @@ export function RouteComparison({
                 className={`business-h2h-card${businessEval.bestSystemRoute && active === businessEval.bestSystemRoute.routeId ? ' selected' : ''}${businessEval.bestSystemRoute && (hoveredIds?.has(businessEval.bestSystemRoute.routeId) || hoveredId === businessEval.bestSystemRoute.routeId) ? ' hovered' : ''}`}
                 disabled={!businessEval.bestSystemRoute}
                 onClick={() => businessEval.bestSystemRoute && select(businessEval.bestSystemRoute.routeId)}
-                onMouseEnter={() => businessEval.bestSystemRoute && onHover?.(businessEval.bestSystemRoute.routeId)}
+                onMouseEnter={() =>
+                  businessEval.bestSystemRoute && onHover?.(businessEval.bestSystemRoute.routeId)
+                }
                 onMouseLeave={() => onHover?.(null)}
               >
-                <small>{zh ? '系统推荐' : 'System pick'} · {objectiveLabel}</small>
+                <small>
+                  {zh ? '系统推荐' : 'System pick'} · {objectiveLabel}
+                </small>
                 {businessEval.bestSystemRoute ? (
                   <>
                     <strong>
@@ -285,15 +354,19 @@ export function RouteComparison({
                       {businessEval.bestSystemRoute.metrics.transitDays.toFixed(1)} {zh ? '天' : 'd'}
                     </strong>
                     <span className="muted">
-                      {formatKm(businessEval.bestSystemRoute.metrics.distanceKm)} ·{' '}
-                      {zh ? '成本指数' : 'Cost'} {businessEval.bestSystemRoute.metrics.costIndex.toFixed(2)}
+                      {formatKm(businessEval.bestSystemRoute.metrics.distanceKm)} · {zh ? '成本指数' : 'Cost'}{' '}
+                      {businessEval.bestSystemRoute.metrics.costIndex.toFixed(2)}
                     </span>
                   </>
                 ) : (
                   <strong className="muted">
                     {!hasModesSelected
-                      ? zh ? '未勾选运输方式' : 'No modes selected'
-                      : zh ? '无可用系统路径' : 'None available'}
+                      ? zh
+                        ? '未勾选运输方式'
+                        : 'No modes selected'
+                      : zh
+                        ? '无可用系统路径'
+                        : 'None available'}
                   </strong>
                 )}
               </button>
@@ -321,7 +394,7 @@ export function RouteComparison({
                   <thead>
                     <tr>
                       <th>{zh ? '业务路线' : 'Business route'}</th>
-                      <th>{zh ? '可用性评估' : 'Availability'}</th>
+                      <th>{zh ? '路径与资源' : 'Availability'}</th>
                       <th>{zh ? '业务路线指标' : 'Business metrics'}</th>
                       <th>{zh ? '系统推荐对照' : 'System comparison'}</th>
                       <th>{zh ? '对比结论 (系统 vs 业务)' : 'Conclusion (system vs business)'}</th>
@@ -330,7 +403,9 @@ export function RouteComparison({
                   <tbody>
                     {businessRows.map((item) => {
                       const isSelected = active === item.route.routeId
-                      const isHovered = Boolean(hoveredIds?.has(item.route.routeId) || hoveredId === item.route.routeId)
+                      const isHovered = Boolean(
+                        hoveredIds?.has(item.route.routeId) || hoveredId === item.route.routeId,
+                      )
                       const rr = item.resourceReadiness
                       const sys = item.systemComparisonRoute
                       const bizBadge = badgeByRouteId?.get(item.route.routeId)
@@ -352,6 +427,7 @@ export function RouteComparison({
                                   {bizBadge}
                                 </span>
                               )}
+                              {pairedId === item.route.routeId && <Badge tone="plain">对照</Badge>}
                               <Badge tone="plain">{routeRoleLabel(item.role, language)}</Badge>
                               <button
                                 type="button"
@@ -373,10 +449,16 @@ export function RouteComparison({
                                 : `Customs ${rr.filledCustoms}/${rr.totalGateways} · Capacity ${rr.filledSegments}/${rr.totalSegments}`}
                             </small>
                           </td>
-                          <td>
+                          <td className="route-readiness">
                             <div className="chip-row" style={{ marginBottom: 3 }}>
                               <Badge tone={item.availability === 'available' ? 'good' : 'critical'}>
-                                {item.availability === 'available' ? (zh ? '可用' : 'Available') : (zh ? '不可用' : 'Blocked')}
+                                {item.availability === 'available'
+                                  ? zh
+                                    ? '路径未受阻'
+                                    : 'Available'
+                                  : zh
+                                    ? '路径受阻'
+                                    : 'Blocked'}
                               </Badge>
                               {item.matchedSystemRouteId && (
                                 <Badge tone="violet">{zh ? '与系统路线节点一致' : 'Matches system'}</Badge>
@@ -388,7 +470,7 @@ export function RouteComparison({
                                 {item.blockedBy.map((b) => b.label).join('、')}
                               </small>
                             ) : (
-                              <small>{zh ? '避开全部受阻节点' : 'Avoids all disrupted nodes'}</small>
+                              resourcesPending(rr) && <small>{zh ? '资源待落实' : 'Resources pending'}</small>
                             )}
                           </td>
                           <td>{metrics(item.route)}</td>
@@ -397,7 +479,18 @@ export function RouteComparison({
                               <>
                                 <button
                                   type="button"
-                                  className="text-button compare-row-action"
+                                  className={`text-button compare-row-action system-link${hoveredId === sys.routeId ? ' hovered' : ''}`}
+                                  aria-pressed={active === sys.routeId}
+                                  onMouseEnter={() => onHover?.(sys.routeId)}
+                                  onMouseLeave={(event) => {
+                                    const row = event.currentTarget.closest('tr')
+                                    onHover?.(
+                                      event.relatedTarget instanceof Node &&
+                                        row?.contains(event.relatedTarget)
+                                        ? item.route.routeId
+                                        : null,
+                                    )
+                                  }}
                                   onClick={(event) => {
                                     event.stopPropagation()
                                     select(sys.routeId)
@@ -408,6 +501,7 @@ export function RouteComparison({
                                       {sysBadge}
                                     </span>
                                   )}
+                                  {pairedId === sys.routeId && isSelected && <Badge tone="plain">对照</Badge>}
                                   {routeModeTitle(sys, language)}
                                   <ArrowUpRight size={12} />
                                 </button>
@@ -430,7 +524,9 @@ export function RouteComparison({
                             )}
                           </td>
                           <td>
-                            <span className="business-compare-delta">{compareConclusion(item, zh, hasModesSelected)}</span>
+                            <span className="business-compare-delta">
+                              {compareConclusion(item, zh, hasModesSelected)}
+                            </span>
                             {item.availability === 'available' && item.deltaKmVsSystem !== null && (
                               <small>
                                 {zh ? '里程差 ' : 'Dist delta '}
@@ -462,7 +558,9 @@ export function RouteComparison({
               </p>
             ) : !systemRoutes.length ? (
               <p className="route-empty muted">
-                {zh ? '当前避让条件下没有可用系统推演路径。' : 'No viable system routes match the current avoidance settings.'}
+                {zh
+                  ? '当前避让条件下没有可用系统推演路径。'
+                  : 'No viable system routes match the current avoidance settings.'}
               </p>
             ) : (
               <table className="route-compare-table">
@@ -475,57 +573,62 @@ export function RouteComparison({
                   </tr>
                 </thead>
                 <tbody>
-                  {[...systemRoutes].sort((a, b) => compareMetrics(a, b, objective)).map((route) => {
-                    const matchedBiz = businessEval?.matchedBusinessBySystemRouteId.get(route.routeId)
-                    const sysBadge = badgeByRouteId?.get(route.routeId)
-                    const isHovered = Boolean(hoveredIds?.has(route.routeId) || hoveredId === route.routeId)
-                    return (
-                      <tr
-                        key={route.routeId}
-                        className={`${active === route.routeId ? 'selected ' : ''}${isHovered ? 'hovered' : ''}`}
-                        onClick={() => select(route.routeId)}
-                        onMouseEnter={() => onHover?.(route.routeId)}
-                        onMouseLeave={() => onHover?.(null)}
-                      >
-                        <td>
-                          <button
-                            type="button"
-                            className="text-button compare-row-action"
-                            aria-pressed={active === route.routeId}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              select(route.routeId)
-                            }}
-                          >
-                            {sysBadge && (
-                              <span className="route-code-badge system" style={{ marginRight: 4 }}>
-                                {sysBadge}
-                              </span>
+                  {[...systemRoutes]
+                    .sort((a, b) => compareMetrics(a, b, objective))
+                    .map((route) => {
+                      const matchedBiz = businessEval?.matchedBusinessBySystemRouteId.get(route.routeId)
+                      const sysBadge = badgeByRouteId?.get(route.routeId)
+                      const isHovered = Boolean(hoveredIds?.has(route.routeId) || hoveredId === route.routeId)
+                      return (
+                        <tr
+                          key={route.routeId}
+                          className={`${active === route.routeId ? 'selected ' : ''}${isHovered ? 'hovered' : ''}`}
+                          onClick={() => select(route.routeId)}
+                          onMouseEnter={() => onHover?.(route.routeId)}
+                          onMouseLeave={() => onHover?.(null)}
+                        >
+                          <td>
+                            <button
+                              type="button"
+                              className="text-button compare-row-action"
+                              aria-pressed={active === route.routeId}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                select(route.routeId)
+                              }}
+                            >
+                              {sysBadge && (
+                                <span className="route-code-badge system" style={{ marginRight: 4 }}>
+                                  {sysBadge}
+                                </span>
+                              )}
+                              {routeTitle(route)[language]}
+                              <ArrowUpRight size={12} />
+                            </button>
+                            {pairedId === route.routeId && <Badge tone="plain">对照</Badge>}
+                            <small title={route.nodeSequence.join(' → ')}>
+                              {route.nodeSequence
+                                .map((id) => routeNodeLabel(route, id, language))
+                                .join(' → ')}
+                            </small>
+                            {matchedBiz && (
+                              <div style={{ marginTop: 3 }}>
+                                <Badge tone="violet">{zh ? '匹配业务备选' : 'Matches business backup'}</Badge>
+                              </div>
                             )}
-                            {routeTitle(route)[language]}
-                            <ArrowUpRight size={12} />
-                          </button>
-                          <small>{route.nodeSequence.join(' → ')}</small>
-                          {matchedBiz && (
-                            <div style={{ marginTop: 3 }}>
-                              <Badge tone="violet">
-                                {zh ? '匹配业务备选' : 'Matches business backup'}
-                              </Badge>
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <Badge tone="guarded">{routeModeTitle(route, language)}</Badge>
-                        </td>
-                        <td>{metrics(route)}</td>
-                        <td>
-                          <span className="business-compare-delta">
-                            {compareAgainstBestBackup(route, businessEval?.bestAvailableBackup, zh)}
-                          </span>
-                        </td>
-                      </tr>
-                    )
-                  })}
+                          </td>
+                          <td>
+                            <Badge tone="guarded">{routeModeTitle(route, language)}</Badge>
+                          </td>
+                          <td>{metrics(route)}</td>
+                          <td>
+                            <span className="business-compare-delta">
+                              {compareAgainstBestBackup(route, businessEval?.bestAvailableBackup, zh)}
+                            </span>
+                          </td>
+                        </tr>
+                      )
+                    })}
                 </tbody>
               </table>
             )}
