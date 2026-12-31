@@ -1,8 +1,7 @@
 import { useAtlasRoutes } from './useAtlasRoutes'
 import { useGraphNodes } from '../../hooks/useGraphNodes'
-import { usePopover } from '../../hooks/usePopover'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Globe2, Layers3, Plus, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronRight, Download, Globe2, Plus, X } from 'lucide-react'
 import { MultimodalMapCanvas, type MapRoute } from '../MultimodalMapCanvas'
 import { LaneMaintenancePanel, NewLaneForm, useLaneComparison } from './LaneMaintenancePanel'
 import { NodePicker } from './NodePicker'
@@ -91,7 +90,30 @@ const matches = (node: GraphNode, group: Group) => {
       ].includes(node.type)
   }
 }
-const quickGroups = groups.filter((group) => group !== 'none' && group !== 'all' && group !== 'gateway')
+const primaryGroups: Group[] = ['all', 'port', 'airport', 'city', 'land', 'passage', 'gateway', 'none']
+const gatewaySubGroups: Group[] = ['gateway', 'gateway-water', 'gateway-air', 'gateway-land']
+const shortGroupNames: Record<Group, [string, string]> = {
+  none: ['隐藏节点', 'Hide nodes'],
+  all: ['全部', 'All'],
+  port: ['港口', 'Ports'],
+  airport: ['机场', 'Airports'],
+  city: ['城市', 'Cities'],
+  land: ['陆铁', 'Land & rail'],
+  passage: ['咽喉空域', 'Chokepoints'],
+  gateway: ['口岸', 'Gateways'],
+  'gateway-water': ['水运口岸', 'Maritime'],
+  'gateway-air': ['航空口岸', 'Air'],
+  'gateway-land': ['陆路口岸', 'Land'],
+}
+const shortGroupName = (group: Group, lang: Language) => shortGroupNames[group][lang === 'zh' ? 0 : 1]
+const layerColors: Record<GraphLayer, string> = {
+  sea: 'var(--map-sea)',
+  air: 'var(--map-air)',
+  land: 'var(--map-rail)',
+  road: 'var(--map-road)',
+  airspace: 'var(--map-local)',
+  fir: 'var(--muted)',
+}
 
 export function NetworkAtlasView({
   language,
@@ -119,7 +141,7 @@ export function NetworkAtlasView({
   const [pickedNode, setPickedNode] = useState<GraphNode>()
   const [exploring, setExploring] = useState(false)
   const [group, setGroup] = useState<Group>('all')
-  const [major, setMajor] = useState(false)
+  const [major, setMajor] = useState(true)
   const [showLanes, setShowLanes] = useState(true)
   const [enabled, setEnabled] = useState<GraphLayer[]>([])
   const selected = pickedNode
@@ -131,9 +153,6 @@ export function NetworkAtlasView({
   const [modeFilter, setModeFilter] = useState<Mode | 'all'>('all')
   const [originFilter, setOriginFilter] = useState('')
   const [laneSearch, setLaneSearch] = useState('')
-  const { open: layersOpen, setOpen: setLayersOpen, container: layerControl } = usePopover()
-  const layerPanelId = useId()
-  const layerButton = useRef<HTMLButtonElement>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'project' | 'browser' | 'conflict' | 'error'>()
@@ -229,7 +248,6 @@ export function NetworkAtlasView({
     closeLane()
     setExploring(false)
     setAddOpen(true)
-    setLayersOpen(false)
   }
   const linkLayers: GraphLayer[] = selected
     ? [
@@ -323,7 +341,7 @@ export function NetworkAtlasView({
   const markers = useMemo(() => nodes
     .filter((node) => {
       if (node.id === selectedId) return true
-      if (major && !node.featured) return false
+      if (exploring && major && !node.featured) return false
       if (!exploring || group === 'none') return showLanes && laneHubIds.has(node.id)
       return matches(node, group)
     })
@@ -481,135 +499,61 @@ export function NetworkAtlasView({
               onPick={(node) => select(node, true)}
               onClear={clearNode}
             />
-            <select
-              value={group}
-              onChange={(event) => setGroup(event.target.value as Group)}
-              aria-label={zh ? '节点或口岸类型' : 'Node or gateway type'}
-            >
-              {groups.map((id) => (
-                <option value={id} key={id}>
-                  {nameGroup(id, language)}
-                </option>
-              ))}
-            </select>
-            <div
-              className="atlas-legend"
-              role="group"
-              aria-label={zh ? '快捷节点分类' : 'Quick node categories'}
-            >
-              {quickGroups.map((id) => (
-                <button
-                  type="button"
-                  className="chip"
-                  key={id}
-                  aria-pressed={group === id}
-                  onClick={() => setGroup(group === id ? 'all' : id)}
-                >
-                  <i style={{ background: `var(--map-${groupColors[id]})` }} />
-                  {nameGroup(id, language)}{' '}
-                  <span className="tnum">{counts[id]?.toLocaleString(language)}</span>
-                </button>
-              ))}
-            </div>
           </div>
         )}
         <div className="atlas-toolbar-end">
-          {exploring && (draft || saveStatus) && (
-            <button
-              type="button"
-              className="chip atlas-draft-chip"
-              title={saveMessage}
-              onClick={() => setMode(false)}
-            >
-              {draft
-                ? zh
-                  ? `未保存 · ${changedLanes.size}`
-                  : `Unsaved · ${changedLanes.size}`
-                : zh
-                  ? '保存状态'
-                  : 'Save status'}
-            </button>
-          )}
-          <button type="button" className="button primary" disabled={editorDisabled} onClick={startNewLane}>
-            <Plus size={15} />
-            {zh ? '新增线路' : 'New lane'}
-          </button>
-          <div
-            className="atlas-layer-control"
-            ref={layerControl}
-            onBlur={(event) => {
-              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
-                setLayersOpen(false)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && layersOpen) {
-                setLayersOpen(false)
-                layerButton.current?.focus()
-              }
-            }}
-          >
-            <button
-              ref={layerButton}
-              type="button"
-              className="button"
-              aria-expanded={layersOpen}
-              aria-controls={layerPanelId}
-              onClick={() => setLayersOpen(!layersOpen)}
-            >
-              <Layers3 size={15} />
-              {zh ? '图层与工具' : 'Layers & tools'}
-            </button>
-            <div id={layerPanelId} className="atlas-layers surface" hidden={!layersOpen}>
-              <fieldset>
-                <legend>{zh ? '地图显示' : 'Map display'}</legend>
-                <label className="network-check">
-                  <input
-                    type="checkbox"
-                    checked={major}
-                    onChange={(event) => setMajor(event.target.checked)}
-                  />
-                  {zh ? '仅主要枢纽' : 'Major hubs only'}
-                </label>
-                <label className="network-check">
-                  <input
-                    type="checkbox"
-                    checked={showLanes}
-                    onChange={(event) => setShowLanes(event.target.checked)}
-                  />
-                  {zh ? '现有线路' : 'Existing lanes'}
-                </label>
-              </fieldset>
-              <fieldset>
-                <legend>{zh ? '底图图层' : 'Network layers'}</legend>
-                {atlasLayers.map((layer) => (
-                  <label className="network-check" key={layer}>
-                    <input
-                      type="checkbox"
-                      checked={enabled.includes(layer)}
-                      onChange={(event) =>
-                        setEnabled(
-                          event.target.checked
-                            ? [...enabled, layer]
-                            : enabled.filter((item) => item !== layer),
-                        )
-                      }
-                    />
-                    {layerName(layer, language)}
-                  </label>
-                ))}
-              </fieldset>
-              <div className="atlas-layer-export">
+          {exploring ? (
+            <>
+              {(draft || saveStatus) && (
                 <button
                   type="button"
-                  className="button"
-                  onClick={() => exportLaneCatalog(working)}
-                  disabled={editorDisabled}
+                  className="chip atlas-draft-chip"
+                  title={saveMessage}
+                  onClick={() => setMode(false)}
                 >
-                  {zh ? '导出 lanes.json' : 'Export lanes.json'}
+                  {draft
+                    ? zh
+                      ? `未保存 · ${changedLanes.size}`
+                      : `Unsaved · ${changedLanes.size}`
+                    : zh
+                      ? '保存状态'
+                      : 'Save status'}
                 </button>
-              </div>
-            </div>
-          </div>
+              )}
+              <button
+                type="button"
+                className="chip atlas-toggle-chip"
+                aria-pressed={major}
+                onClick={() => setMajor((prev) => !prev)}
+              >
+                {zh ? '仅主要枢纽' : 'Major hubs'}
+              </button>
+              <button
+                type="button"
+                className="chip atlas-toggle-chip"
+                aria-pressed={showLanes}
+                onClick={() => setShowLanes((prev) => !prev)}
+              >
+                {zh ? '现有线路' : 'Existing lanes'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="button"
+                onClick={() => exportLaneCatalog(working)}
+                disabled={editorDisabled}
+              >
+                <Download size={14} />
+                {zh ? '导出 lanes.json' : 'Export lanes.json'}
+              </button>
+              <button type="button" className="button primary" disabled={editorDisabled} onClick={startNewLane}>
+                <Plus size={15} />
+                {zh ? '新增线路' : 'New lane'}
+              </button>
+            </>
+          )}
         </div>
       </div>
       <div className={`atlas-map-layout${exploring ? '' : ' with-lane-panel'}`}>
@@ -671,39 +615,124 @@ export function NetworkAtlasView({
             )
           }}
         >
-          {visibleRoutes.length > 0 && (
-            <div className="map-legend atlas-route-legend">
-              <span>
-                <i className="legend-line neutral primary" />
-                {zh ? '主路线（实线）' : 'Primary (solid)'}
-              </span>
-              {visibleRoutes.some((route) => route.routeRole === 'alternate') && (
-                <span>
-                  <i className="legend-line neutral" />
-                  {zh ? '主备选（虚线）' : 'Primary alt (dashed)'}
-                </span>
+          {exploring ? (
+            <div className="atlas-hud-top-left">
+              <div
+                className="atlas-pill-bar"
+                role="group"
+                aria-label={zh ? '节点分类' : 'Node categories'}
+              >
+                {primaryGroups.map((id) => {
+                  const isGatewayFamily = id === 'gateway' && group.startsWith('gateway')
+                  const active = group === id || isGatewayFamily
+                  const count = counts[id]
+                  const color = groupColors[id]
+                  return (
+                    <button
+                      type="button"
+                      className="atlas-pill"
+                      key={id}
+                      aria-pressed={active}
+                      title={
+                        count !== undefined && id !== 'none'
+                          ? `${nameGroup(id, language)} (${count.toLocaleString(language)})`
+                          : nameGroup(id, language)
+                      }
+                      onClick={() => setGroup(id === 'all' ? 'all' : active && id !== 'gateway' ? 'all' : id)}
+                    >
+                      {color && <i style={{ background: `var(--map-${color})` }} />}
+                      <span>{shortGroupName(id, language)}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              {group.startsWith('gateway') && (
+                <div
+                  className="atlas-pill-bar atlas-sub-pills"
+                  role="group"
+                  aria-label={zh ? '口岸细分' : 'Gateway types'}
+                >
+                  {gatewaySubGroups.map((id) => {
+                    const color = groupColors[id]
+                    const count = counts[id]
+                    return (
+                      <button
+                        type="button"
+                        className="atlas-pill"
+                        key={id}
+                        aria-pressed={group === id}
+                        title={`${nameGroup(id, language)} (${(count ?? 0).toLocaleString(language)})`}
+                        onClick={() => setGroup(id)}
+                      >
+                        {color && <i style={{ background: `var(--map-${color})` }} />}
+                        <span>{id === 'gateway' ? (zh ? '全部口岸' : 'All gateways') : shortGroupName(id, language)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
               )}
-              {visibleRoutes.some((route) => route.routeRole === 'secondary_alternate') && (
-                <span>
-                  <i className="legend-line neutral" style={{ borderTopStyle: 'dotted' }} />
-                  {zh ? '次备选（点线）' : 'Secondary alt (dotted)'}
-                </span>
-              )}
-              {visibleRoutes.some((route) => route.modeled) && (
-                <span>
-                  <i className="legend-ring" />
-                  {zh ? '锚点示意' : 'Anchor schematic'}
-                </span>
-              )}
-              {visibleModes.length > 0 && <span className="legend-sep" aria-hidden="true" />}
-              {visibleModes.map((mode) => (
-                <span key={mode}>
-                  <i className="legend-line primary" style={{ borderColor: `var(--map-${mode})` }} />
-                  {modeTitle(mode, language)}
-                </span>
-              ))}
             </div>
+          ) : (
+            visibleRoutes.length > 0 && (
+              <div className="map-legend atlas-route-legend">
+                <span>
+                  <i className="legend-line neutral primary" />
+                  {zh ? '主路线（实线）' : 'Primary (solid)'}
+                </span>
+                {visibleRoutes.some((route) => route.routeRole === 'alternate') && (
+                  <span>
+                    <i className="legend-line neutral" />
+                    {zh ? '主备选（虚线）' : 'Primary alt (dashed)'}
+                  </span>
+                )}
+                {visibleRoutes.some((route) => route.routeRole === 'secondary_alternate') && (
+                  <span>
+                    <i className="legend-line neutral" style={{ borderTopStyle: 'dotted' }} />
+                    {zh ? '次备选（点线）' : 'Secondary alt (dotted)'}
+                  </span>
+                )}
+                {visibleRoutes.some((route) => route.modeled) && (
+                  <span>
+                    <i className="legend-ring" />
+                    {zh ? '锚点示意' : 'Anchor schematic'}
+                  </span>
+                )}
+                {visibleModes.length > 0 && <span className="legend-sep" aria-hidden="true" />}
+                {visibleModes.map((mode) => (
+                  <span key={mode}>
+                    <i className="legend-line primary" style={{ borderColor: `var(--map-${mode})` }} />
+                    {modeTitle(mode, language)}
+                  </span>
+                ))}
+              </div>
+            )
           )}
+          <div
+            className="atlas-layer-dock"
+            role="group"
+            aria-label={zh ? '底图图层' : 'Network layers'}
+          >
+            <span className="atlas-dock-label">{zh ? '图层' : 'Layers'}</span>
+            {atlasLayers.map((layer) => {
+              const active = enabled.includes(layer)
+              return (
+                <button
+                  type="button"
+                  key={layer}
+                  className="atlas-pill"
+                  aria-pressed={active}
+                  onClick={() =>
+                    setEnabled(
+                      active ? enabled.filter((item) => item !== layer) : [...enabled, layer],
+                    )
+                  }
+                >
+                  <i style={{ background: layerColors[layer] }} />
+                  <span>{layerName(layer, language)}</span>
+                </button>
+              )
+            })}
+          </div>
           {(() => {
             const layerError = Object.values(errors).find(Boolean)
             const routerDown =
@@ -739,7 +768,10 @@ export function NetworkAtlasView({
             ) : null
           })()}
           {selected && (
-            <article className="network-node-card surface" aria-label={zh ? '节点详情' : 'Node details'}>
+            <article
+              className={`network-node-card surface${exploring ? ' below-pills' : ''}`}
+              aria-label={zh ? '节点详情' : 'Node details'}
+            >
               <div className="map-popup-title">
                 <strong>{nodeName(selected, language)}</strong>
                 <button
