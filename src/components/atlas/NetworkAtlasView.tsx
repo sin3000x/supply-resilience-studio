@@ -5,7 +5,15 @@ import { ChevronRight, Download, Globe2, Plus, X } from 'lucide-react'
 import { MultimodalMapCanvas, type MapRoute } from '../MultimodalMapCanvas'
 import { LaneMaintenancePanel, NewLaneForm, useLaneComparison } from './LaneMaintenancePanel'
 import { NodePicker } from './NodePicker'
-import { atlasLayers, layerName, useGraphLayers } from './graphLayers'
+import {
+  atlasLayers,
+  atlasSources,
+  layerName,
+  layerSources,
+  sourceLabel,
+  useGraphLayers,
+  type AtlasSource,
+} from './graphLayers'
 import { countryDestinationName, endpointAnchor, laneLabel } from '../../services/scenarioCatalog'
 import {
   laneEndpoints,
@@ -113,6 +121,24 @@ const layerColors: Record<GraphLayer, string> = {
   road: 'var(--map-road)',
   airspace: 'var(--map-local)',
   fir: 'var(--muted)',
+}
+const groupSources: Record<Group, AtlasSource[]> = {
+  none: [],
+  all: [atlasSources.unlocode, atlasSources.marnet, atlasSources.ourairports, atlasSources.builtinRef],
+  port: [atlasSources.unlocode, atlasSources.marnet, atlasSources.builtinRef],
+  airport: [atlasSources.ourairports, atlasSources.builtinRef],
+  city: [atlasSources.unlocode, atlasSources.builtinRef],
+  land: [atlasSources.unlocode, atlasSources.builtinRef],
+  passage: [atlasSources.builtinRef],
+  gateway: [atlasSources.unlocode, atlasSources.builtinRef],
+  'gateway-water': [atlasSources.unlocode, atlasSources.marnet, atlasSources.builtinRef],
+  'gateway-air': [atlasSources.ourairports, atlasSources.builtinRef],
+  'gateway-land': [atlasSources.unlocode, atlasSources.builtinRef],
+}
+const formatSourceTooltip = (sources: AtlasSource[], lang: Language) => {
+  if (!sources.length) return ''
+  const text = sources.map((source) => sourceLabel(source, lang)).join(' · ')
+  return lang === 'zh' ? `来源：${text}` : `Source: ${text}`
 }
 
 export function NetworkAtlasView({
@@ -435,6 +461,12 @@ export function NetworkAtlasView({
     () => spaceVisible ? loaded.airspace : loaded.airspace?.filter(space => space.id === selectedId),
     [spaceVisible, loaded.airspace, selectedId],
   )
+  const activeSources = useMemo(() => {
+    const list: AtlasSource[] = []
+    if (exploring) list.push(...groupSources[group])
+    for (const layer of enabled) list.push(...layerSources[layer])
+    return [...new Map(list.map((source) => [source.id, source])).values()]
+  }, [exploring, group, enabled])
   const selectPath = (routeId: string, fromMap = false) => {
     scrollToSelectedRef.current = fromMap
     clearNode()
@@ -517,6 +549,7 @@ export function NetworkAtlasView({
                     key={layer}
                     className="atlas-pill"
                     aria-pressed={active}
+                    title={`${layerName(layer, language)} · ${formatSourceTooltip(layerSources[layer], language)}`}
                     onClick={() =>
                       setEnabled(
                         active ? enabled.filter((item) => item !== layer) : [...enabled, layer],
@@ -604,11 +637,14 @@ export function NetworkAtlasView({
                     className="atlas-pill"
                     key={id}
                     aria-pressed={active}
-                    title={
+                    title={[
                       count !== undefined && id !== 'none'
                         ? `${nameGroup(id, language)} (${count.toLocaleString(language)})`
-                        : nameGroup(id, language)
-                    }
+                        : nameGroup(id, language),
+                      formatSourceTooltip(groupSources[id], language),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                     onClick={() => setGroup(active ? 'none' : id)}
                   >
                     {color && <i style={{ background: `var(--map-${color})` }} />}
@@ -632,6 +668,7 @@ export function NetworkAtlasView({
                     key={layer}
                     className="atlas-pill"
                     aria-pressed={active}
+                    title={`${layerName(layer, language)} · ${formatSourceTooltip(layerSources[layer], language)}`}
                     onClick={() =>
                       setEnabled(
                         active ? enabled.filter((item) => item !== layer) : [...enabled, layer],
@@ -660,7 +697,12 @@ export function NetworkAtlasView({
                       className="atlas-pill"
                       key={id}
                       aria-pressed={group === id}
-                      title={`${nameGroup(id, language)} (${(count ?? 0).toLocaleString(language)})`}
+                      title={[
+                        `${nameGroup(id, language)} (${(count ?? 0).toLocaleString(language)})`,
+                        formatSourceTooltip(groupSources[id], language),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                       onClick={() => setGroup(id)}
                     >
                       {color && <i style={{ background: `var(--map-${color})` }} />}
@@ -799,6 +841,23 @@ export function NetworkAtlasView({
               </div>
             ) : null
           })()}
+          {activeSources.length > 0 && (
+            <div className="atlas-attribution" aria-label={zh ? '数据来源' : 'Data sources'}>
+              <span className="atlas-attribution-label">{zh ? '数据来源' : 'Sources'}</span>
+              {activeSources.map((source, index) => (
+                <span key={source.id} className="atlas-attribution-item">
+                  {index > 0 && <span className="atlas-attribution-sep" aria-hidden="true">·</span>}
+                  {source.url ? (
+                    <a href={source.url} target="_blank" rel="noopener noreferrer" title={source.url}>
+                      {sourceLabel(source, language)}
+                    </a>
+                  ) : (
+                    <span>{sourceLabel(source, language)}</span>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
           {selected && (
             <article className="network-node-card surface" aria-label={zh ? '节点详情' : 'Node details'}>
               <div className="map-popup-title">

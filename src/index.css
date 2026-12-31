@@ -831,6 +831,14 @@ small{font-size:13px}
 .business-stop-chain{display:block;max-width:300px;overflow-wrap:anywhere}
 .business-blocker-list{color:var(--critical);font-weight:500}
 .business-compare-delta{font-weight:600;font-variant-numeric:tabular-nums}
+.system-compare-cell{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.system-compare-metrics{display:grid;grid-template-columns:repeat(3,auto);gap:0 16px;padding-left:2px;font-variant-numeric:tabular-nums}
+.system-compare-metric{display:flex;flex-direction:column;line-height:1.35}
+.system-compare-metric>span{color:var(--text);font-weight:500;font-size:13px;white-space:nowrap}
+.system-compare-metric>.metric-delta{font-size:11.5px;white-space:nowrap}
+.system-compare-metric>.metric-delta.better{color:var(--good);font-weight:600}
+.system-compare-metric>.metric-delta.worse{color:var(--high);font-weight:500}
+.system-compare-metric>.metric-delta.neutral{color:var(--muted)}
 .route-compare-table tr.business-row-blocked{opacity:.82}
 @container (width < 1100px){
   .business-eval-banner{grid-template-columns:minmax(0,1fr)}
@@ -853,6 +861,12 @@ small{font-size:13px}
 .atlas-map-layout.with-lane-panel{grid-template-columns:minmax(0,1fr) clamp(340px,30cqw,400px)}
 .atlas-route-legend{top:10px;bottom:auto;left:10px;max-width:calc(100% - 75px);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:5px 8px;pointer-events:none}
 .atlas-status{top:auto;bottom:10px;left:11px;right:auto;overflow-wrap:anywhere}
+.atlas-attribution{position:absolute;z-index:2;right:10px;bottom:8px;max-width:calc(100% - 24px);display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 8px;border-radius:6px;background:var(--map-glass);backdrop-filter:blur(8px);border:1px solid var(--border);font-size:11.5px;line-height:1.35;color:var(--muted)}
+.atlas-attribution-label{font-weight:600;padding-right:2px}
+.atlas-attribution-item{display:inline-flex;align-items:center;gap:4px}
+.atlas-attribution-sep{opacity:.55}
+.atlas-attribution a{color:var(--secondary);text-decoration:none;border-bottom:1px dotted color-mix(in srgb, var(--secondary) 45%, transparent)}
+.atlas-attribution a:hover{color:var(--primary-text);border-bottom-color:var(--primary)}
 .lane-maintenance{display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;overflow-wrap:anywhere}
 .lane-workspace{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:13px;scrollbar-gutter:stable}
 .lane-heading,.lane-section,.lane-controls{display:grid;min-width:0;gap:9px}
