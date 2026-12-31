@@ -153,8 +153,6 @@ export function RouteComparison({
   select,
   tab: controlledTab,
   onTabChange,
-  overlayBusiness,
-  onOverlayBusinessChange,
   badgeByRouteId,
   hoveredId,
   hoveredIds,
@@ -170,8 +168,6 @@ export function RouteComparison({
   select: (id: string) => void
   tab?: CompareTab
   onTabChange?: (tab: CompareTab) => void
-  overlayBusiness?: boolean
-  onOverlayBusinessChange?: (value: boolean) => void
   badgeByRouteId?: Map<string, string>
   hoveredId?: string | null
   hoveredIds?: Set<string>
@@ -312,16 +308,6 @@ export function RouteComparison({
                   ? `共 ${businessEval.totalBackups} 条业务备选路线`
                   : `${businessEval.totalBackups} business backup routes`}
               </small>
-              {onOverlayBusinessChange && (
-                <label className="network-check">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(overlayBusiness)}
-                    onChange={(event) => onOverlayBusinessChange(event.target.checked)}
-                  />
-                  {zh ? '在地图上叠加显示业务备选路线' : 'Overlay business backup routes on map'}
-                </label>
-              )}
             </div>
           )}
 

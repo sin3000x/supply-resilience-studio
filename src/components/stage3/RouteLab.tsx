@@ -485,6 +485,16 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
                 {zh ? '按方式着色' : 'By mode'}
               </button>
             </div>
+            {businessRoutes.length > 0 && (
+              <label className="network-check" style={{ fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={showBusiness}
+                  onChange={(event) => setShowBusiness(event.target.checked)}
+                />
+                {zh ? '显示业务备选' : 'Show business backups'}
+              </label>
+            )}
             <label className="network-check" style={{ fontSize: 13 }}>
               <input
                 type="checkbox"
@@ -663,8 +673,6 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
             select={select}
             tab={compareTab}
             onTabChange={setCompareTab}
-            overlayBusiness={showBusiness}
-            onOverlayBusinessChange={setShowBusiness}
             badgeByRouteId={badgeByRouteId}
             hoveredId={hoveredRouteId}
             hoveredIds={hoveredRouteIds}
