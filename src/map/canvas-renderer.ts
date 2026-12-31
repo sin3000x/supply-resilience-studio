@@ -20,6 +20,7 @@ export interface MapMarker {
   selected?: boolean
   offset?: Coordinates
   node?: GraphNode
+  compactWaypoint?: boolean
   hideLabel?: boolean
 }
 export interface MapRoute extends Omit<Route<RouteMode>, 'metrics' | 'legs'> {
@@ -570,7 +571,11 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
     const {pointPx:[x,y],radius,count} = marker
     const highlighted = marker.selected || marker.id === scene.hovered
     const focusNode = highlighted && marker.kind !== 'risk'
-    const drawRadius = focusNode ? radius + 2.5 : radius
+    // Keep the original radius for label placement and pointer hit testing.
+    const baseRadius = focusNode ? radius + 2.5 : radius
+    const drawRadius = marker.compactWaypoint && marker.id !== scene.hovered
+      ? baseRadius * 0.65
+      : baseRadius
     const color = marker.tone ? tokens.tones[marker.tone] : marker.node?.type === 'airport' ? tokens.modes.air : marker.node?.type === 'port' ? tokens.modes.sea : tokens.accent
     ctx.fillStyle = marker.kind === 'hub' ? tokens.glass : color
     ctx.strokeStyle = marker.kind === 'hub' ? tokens.mapLabel : tokens.ocean
@@ -582,6 +587,14 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       ctx.arc(x,y,8 + phase * (highlighted ? 14 : 9),0,Math.PI * 2)
       ctx.fill()
       ctx.globalAlpha = 1
+    } else if (focusNode && marker.compactWaypoint) {
+      ctx.beginPath()
+      ctx.arc(x, y, drawRadius + 2.5, 0, Math.PI * 2)
+      ctx.strokeStyle = color
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+      ctx.strokeStyle = tokens.ocean
+      ctx.lineWidth = 1.5
     } else if (focusNode) {
       const phase = (scene.time % 1800) / 1800
       const pulseRadius = drawRadius + 6 + phase * 22

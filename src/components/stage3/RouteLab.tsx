@@ -167,6 +167,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
         node: { ...byId.get(waypoint.id), ...waypoint },
         kind: isBlocked ? 'risk' : waypoint.type === 'chokepoint' ? 'choke' : 'waypoint',
         tone: isBlocked ? 'critical' : waypoint.type === 'chokepoint' ? 'high' : 'guarded',
+        compactWaypoint: !isBlocked && waypoint.type !== 'chokepoint',
         selected: isBlocked || ['origin', 'destination', 'via'].includes(waypoint.role ?? ''),
         content:
           waypoint.id !== ids.router(query.from) && waypoint.id !== ids.router(query.to) ? (
