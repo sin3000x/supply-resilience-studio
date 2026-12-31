@@ -26,6 +26,7 @@ export function currentRouteQuery(state: AppState, laneId = state.laneId): Route
     from:laneId === state.laneId ? state.routeSelection.from ?? from : from,
     to:laneId === state.laneId ? state.routeSelection.to ?? to : to,
     via:laneId === state.laneId ? state.routeSelection.via : [],
+    segmentModes: laneId === state.laneId ? state.routeSelection.segmentModes : undefined,
     modes:state.routeSelection.modes,
     avoid:state.avoidedAnchors,
   }

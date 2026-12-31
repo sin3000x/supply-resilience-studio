@@ -7,7 +7,7 @@ import type { CompareRole, CompareRoute } from '../../map/types'
 import type { Language } from '../../types'
 import { routeTitle } from '../../services/routeDecisions'
 import { routeRoleLabel } from '../../services/laneRoutes'
-import type { BusinessBackupEvaluation, EvaluatedBusinessRoute, RouteObjective } from '../../services/businessBackupEvaluation'
+import { compareMetrics, type BusinessBackupEvaluation, type EvaluatedBusinessRoute, type RouteObjective } from '../../services/businessBackupEvaluation'
 import { translator } from '../../i18n'
 import { Badge, Tabs } from '../ui'
 
@@ -46,7 +46,7 @@ function verdictBadge(businessEval: BusinessBackupEvaluation, zh: boolean): { to
     case 'no-backups':
       return {
         tone: 'guarded',
-        label: zh ? '该 OD 暂无业务备选路线' : 'No business backup routes',
+        label: zh ? '当前条件下无匹配的业务备选路线' : 'No business backup routes',
       }
     default:
       return {
@@ -120,7 +120,7 @@ function headToHeadNote(businessEval: BusinessBackupEvaluation, zh: boolean, has
   }
   if (verdict === 'no-backups') {
     return zh
-      ? '业务尚未维护主备选/次备选路线，建议对比系统推荐路径并评估补录。'
+      ? '没有符合所选运输方式和中转条件的业务备选。'
       : 'No business backup routes are configured for this lane.'
   }
   if (verdict === 'no-lane') {
@@ -195,7 +195,10 @@ export function RouteComparison({
       '—'
     )
 
-  const businessRows = businessEval ? businessEval.backups : []
+  const businessRows = [...(businessEval?.backups ?? [])].sort((a, b) =>
+    Number(a.availability === 'blocked') - Number(b.availability === 'blocked') ||
+    compareMetrics(a.route, b.route, objective),
+  )
   const badge = businessEval ? verdictBadge(businessEval, zh) : undefined
 
   return (
@@ -447,7 +450,7 @@ export function RouteComparison({
                       ? '当前起终点未匹配到业务配置线路，可切换至「系统推演路径」查看算法推荐结果。'
                       : 'No business lane matches this origin and destination.'
                     : zh
-                      ? '该 OD 暂无业务备选路线，可切换至「系统推演路径」查看算法推荐结果。'
+                      ? '当前条件下无匹配的业务备选路线，可切换至「系统推演路径」查看算法推荐结果。'
                       : 'No business backup routes are configured for this lane.'}
                 </p>
               )
@@ -472,7 +475,7 @@ export function RouteComparison({
                   </tr>
                 </thead>
                 <tbody>
-                  {systemRoutes.map((route) => {
+                  {[...systemRoutes].sort((a, b) => compareMetrics(a, b, objective)).map((route) => {
                     const matchedBiz = businessEval?.matchedBusinessBySystemRouteId.get(route.routeId)
                     const sysBadge = badgeByRouteId?.get(route.routeId)
                     const isHovered = Boolean(hoveredIds?.has(route.routeId) || hoveredId === route.routeId)

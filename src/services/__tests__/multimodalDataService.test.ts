@@ -62,3 +62,18 @@ it('isolates endpoints and releases failed requests for retry', async () => {
   await expect(multimodalDataService.routes(query)).resolves.toEqual({ routes: [] })
   expect(fetchMock.mock.calls.map(([url]) => url.split('/v1/')[1])).toEqual(['routes', 'routes/compare', 'routes'])
 })
+
+it('keeps ordered segment modes in both endpoints and separates pending itineraries', async () => {
+  const bodies: RouteQuery[] = []
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)))
+    return Response.json({})
+  })
+  const fixed: RouteQuery = { ...query, via: ['SZX'], modes: ['road', 'air'], segmentModes: ['road', 'air'] }
+  await Promise.all([
+    multimodalDataService.routes(fixed),
+    multimodalDataService.routes({ ...fixed, segmentModes: ['air', 'road'] }),
+    multimodalDataService.compare(fixed),
+  ])
+  expect(bodies.map(body => body.segmentModes)).toEqual([['road', 'air'], ['air', 'road'], ['road', 'air']])
+})

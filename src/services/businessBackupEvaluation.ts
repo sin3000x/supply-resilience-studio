@@ -14,7 +14,6 @@ import type {
   GraphNode,
   MapLeg,
   Route,
-  RouteModelParams,
   RouteParamOverrides,
   RouteQuery,
 } from '../map/types'
@@ -106,6 +105,7 @@ function prepareAvoidance(avoidIds: string[], laneNodes: GraphNodeIndex, spaces:
     routerSet.add(laneNodes.router(id))
     refSet.add(id)
     refSet.add(laneNodes.reference(id))
+    if (/^[A-Z]{2}$/.test(id)) countries.add(id)
     if (id.startsWith('country:')) {
       countries.add(id.slice('country:'.length))
     }
@@ -218,12 +218,32 @@ const ROLE_ORDER: Record<RouteRole, number> = {
   primary: 2,
 }
 
-export type RouteObjective = 'balanced' | 'fastest' | 'cheapest'
+export type RouteObjective = 'fastest' | 'cheapest'
 
 export function compareMetrics(a: CompareRoute, b: CompareRoute, objective: RouteObjective) {
   const time = a.metrics.transitDays - b.metrics.transitDays
   const cost = a.metrics.costIndex - b.metrics.costIndex
   return objective === 'cheapest' ? cost || time : time || cost
+}
+
+// The catalog remains browsable before any modes are selected.
+function matchesItinerary(legs: MapLeg[], query: RouteQuery, nodes: GraphNodeIndex) {
+  const matchesMode = (part: MapLeg[], modes: string[]) => {
+    const trunks = part.filter(leg => leg.mode !== 'road' && leg.mode !== 'local')
+    if (!trunks.length) return modes.includes('road')
+    return trunks.every(leg => modes.includes(leg.mode)) &&
+      (new Set(trunks.map(leg => leg.mode)).size === 1 || modes.includes('road'))
+  }
+  let start = 0
+  for (const [i, id] of [...query.via, query.to].entries()) {
+    const end = i === query.via.length ? legs.length - 1
+      : legs.findIndex((leg, j) => j >= start && nodes.router(leg.to) === nodes.router(id))
+    if (end < start) return false
+    const modes = query.segmentModes ? [query.segmentModes[i]] : query.modes
+    if (modes.length && !matchesMode(legs.slice(start, end + 1), modes)) return false
+    start = end + 1
+  }
+  return true
 }
 
 export function evaluateBusinessLane({
@@ -236,7 +256,6 @@ export function evaluateBusinessLane({
   systemRoutes,
   avoidIds: explicitAvoidIds,
   spaces = [],
-  modelParams,
   overrides,
   language,
 }: {
@@ -249,7 +268,6 @@ export function evaluateBusinessLane({
   systemRoutes?: CompareRoute[]
   avoidIds?: string[]
   spaces?: AirspaceGeometry[]
-  modelParams?: RouteModelParams
   overrides?: RouteParamOverrides
   language: Language
 }): BusinessBackupEvaluation {
@@ -258,10 +276,7 @@ export function evaluateBusinessLane({
   const lane = findMatchingLane(query, lanes, nodes)
 
   const systemDisrupted = systemRoutes ?? comparisonModel?.disruptedRoutes ?? []
-  // Balanced follows the Router's order. Keep route IDs and map labels stable across objectives.
-  const ranked = objective === 'balanced'
-    ? systemDisrupted
-    : [...systemDisrupted].sort((a, b) => compareMetrics(a, b, objective))
+  const ranked = [...systemDisrupted].sort((a, b) => compareMetrics(a, b, objective))
   const bestSystemRoute = ranked[0]
 
   if (!lane) {
@@ -318,11 +333,15 @@ export function evaluateBusinessLane({
           laneNodes.router(s.toId) === laneNodes.router(leg.to))
         return segment ? { ...leg, mode: segment.mode } : leg
       })
+      const itinerary = rendered?.modeled || !legs.length
+        ? slots.segments.map(s => ({ from: s.fromId, to: s.toId, mode: s.mode, kind: 'catalog' }))
+        : legs
+      if (path.role !== 'primary' && !matchesItinerary(itinerary, query, laneNodes)) continue
       const nodeSequence = rendered?.nodeSequence ?? []
       const waypoints = rendered?.waypoints ?? []
       const chokepoints = rendered?.chokepoints ?? []
 
-      const metrics = scoreBusinessLegs(legs, modelParams, overrides, nodesById)
+      const metrics = scoreBusinessLegs(legs, overrides, nodesById)
       const blockedBy = detectPathBlockers(path, legs, chokepoints, nodeSequence, avoidance, language)
       const availability: 'available' | 'blocked' = blockedBy.length > 0 ? 'blocked' : 'available'
 
@@ -380,9 +399,7 @@ export function evaluateBusinessLane({
       }
       baseCompareRoute.signature = routeSignature(baseCompareRoute)
 
-      const chain = transportChain(rendered?.modeled || !legs.length
-        ? { mode, legs: slots.segments.map(s => ({ mode: s.mode, from: s.fromId, to: s.toId })) }
-        : baseCompareRoute).key
+      const chain = transportChain({ mode, legs: itinerary }).key
       baseCompareRoute.gatewayChain = chain
       const gKey = `${chain}|${gatewayKey(baseCompareRoute, laneNodes)}`
       const matchedSys = systemByGatewayKey.get(gKey)

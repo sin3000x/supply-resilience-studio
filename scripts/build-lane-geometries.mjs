@@ -146,7 +146,7 @@ const SEA_CHOKEPOINT_ORDER = new Set([
   'chokepoint:bab-el-mandeb',
 ]);
 
-export function buildLaneGeometries(lanes, anchorsById, graph, sites = []) {
+export function buildLaneGeometries(lanes, anchorsById, graph, sites, scoreItinerary) {
   const siteById = new Map(sites.map(site => [site.id, site]));
   // Build node lookup (by id, refId, refIds, legacyIds)
   const graphNodeById = new Map();
@@ -369,14 +369,7 @@ export function buildLaneGeometries(lanes, anchorsById, graph, sites = []) {
     return nearestRoadVertex(stop.lon, stop.lat, 90);
   }
 
-  function legTransitDays(leg) {
-    const km = leg.distanceKm ?? 0;
-    if (leg.kind === 'distribution') return km / (55 * 24) + 1.0;
-    if (leg.mode === 'sea') return km / (33 * 24) + 1.2;
-    if (leg.mode === 'air') return km / (800 * 24) + 0.8;
-    if (leg.mode === 'rail') return km / (45 * 24) + 1.5;
-    return km / (55 * 24) + 0.3;
-  }
+  const countryOf = id => refToGraphNode.get(id)?.country ?? anchorsById.get(id)?.codes?.unlocode?.slice(0, 2);
 
   const output = {};
   for (const lane of lanes) {
@@ -534,9 +527,7 @@ export function buildLaneGeometries(lanes, anchorsById, graph, sites = []) {
           }
         }
 
-        const totalKm = round1(legs.reduce((sum, leg) => sum + (leg.distanceKm ?? 0), 0));
-        const totalDays = round1(legs.reduce((sum, leg) => sum + legTransitDays(leg), 0));
-        const costIndex = mode === 'air' ? 320 : mode === 'rail' ? 180 : 100;
+        const { distanceKm, transitDays, costIndex } = scoreItinerary(legs, countryOf);
 
         output[path.id] = {
           mode,
@@ -553,8 +544,8 @@ export function buildLaneGeometries(lanes, anchorsById, graph, sites = []) {
             role: idx === 0 ? 'origin' : idx === stops.length - 1 ? 'destination' : 'via',
           })),
           metrics: {
-            distanceKm: totalKm,
-            transitDays: totalDays,
+            distanceKm,
+            transitDays,
             costIndex,
           },
           chokepoints,

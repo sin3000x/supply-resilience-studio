@@ -19,8 +19,14 @@ const countries = readFileSync(join(studio, 'data/official/countries.geojson'));
 const { referenceBundle, scenarioBundle, lanes, sites, anchorsById, mirofish } = studioBundles(studio, config);
 console.log('Studio data sources:', selected);
 
+// Browser and catalog builds run the Router's own dependency-free scoring code.
+const engine = ['params.mjs', 'cost-model.mjs', 'via-router.mjs'].map(name => ({
+  target: join(generated, 'router', name),
+  source: readFileSync(join(config.router, 'src/engine', name)),
+}));
 const hash = createHash('sha256');
 for (const bytes of [
+  ...engine.map(file => file.source),
   readFileSync(fileURLToPath(import.meta.url)),
   readFileSync(fileURLToPath(new URL('./read-data.mjs', import.meta.url))),
   readFileSync(fileURLToPath(new URL('./build-lane-geometries.mjs', import.meta.url))),
@@ -36,7 +42,7 @@ const bundleFile = join(generated, 'referenceBundle.json');
 const scenarioFile = join(generated, 'scenarioBundle.json');
 if (existsSync(indexFile) && existsSync(bundleFile) && existsSync(scenarioFile)) {
   const index = readJson(indexFile);
-  if (index.revision === revision && index.files.every(file => existsSync(join(output, file)))) {
+  if (index.revision === revision && engine.every(file => existsSync(file.target)) && index.files.every(file => existsSync(join(output, file)))) {
     console.log('Router map assets already synchronized.');
     process.exit(0);
   }
@@ -122,7 +128,9 @@ writeAsset('graph/links-land.json', land);
 writeAsset('graph/links-road.json', graph.roadnet.edges.map(({ coords, u, v, distanceKm }) => ({ mode: 'road', coords, vertexFrom: u, vertexTo: v, distanceKm })));
 writeAsset('graph/links-fir.json', graph.firs);
 
-const laneGeometries = buildLaneGeometries(lanes, anchorsById, graph, sites);
+for (const { target, source } of engine) writeAtomic(target, source);
+const { scoreItinerary } = await import('../src/generated/router/via-router.mjs');
+const laneGeometries = buildLaneGeometries(lanes, anchorsById, graph, sites, scoreItinerary);
 writeAsset('lane-geometries.json', laneGeometries);
 console.log(`Precomputed geometries for ${Object.keys(laneGeometries).length} lane paths.`);
 

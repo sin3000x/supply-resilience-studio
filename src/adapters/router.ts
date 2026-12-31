@@ -18,7 +18,7 @@ async function routerJson<T>(path: string, options: RequestInit): Promise<T> {
 // Each endpoint owns its in-flight requests, even when the payloads are identical.
 function routeRequest<T>(path: string) {
   const pending = new Map<string, Promise<T>>()
-  return ({ from, to, modes, avoid, via }: RouteQuery): Promise<T> => {
+  return ({ from, to, modes, avoid, via, segmentModes }: RouteQuery): Promise<T> => {
     if (!modes.length) return Promise.reject(new Error('Select at least one transport mode'))
     const requestModes =
       modes.includes('sea') && modes.includes('air') ? [...new Set([...modes, 'sea-air'])] : modes
@@ -30,6 +30,7 @@ function routeRequest<T>(path: string) {
       modes: requestModes,
       avoid,
       via,
+      segmentModes,
       params,
       maxRoutes: 12,
       includeGeometry: true,

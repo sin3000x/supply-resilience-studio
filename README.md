@@ -107,15 +107,15 @@ npm run format
 
 ## Map and reference data
 
-Node pickers use the Router’s `GET /v1/nodes` search. Studio sends route queries to `POST /v1/routes/compare` on multimodal-router. The Router calculates the baseline, alternatives, land substitutions and ordered via itineraries. Studio displays the response and records decisions. If the Router is unavailable, Studio reports a request error.
+Studio uses `GET /v1/nodes` and `GET /v1/model/params` for search and parameters. The route lab calls `POST /v1/routes`; impact assessment and rechecks use `POST /v1/routes/compare`. Ordered `via` stops can include one `segmentModes` entry per segment. Switching between fastest (default) and lowest cost sorts the existing results locally.
 
-Vite dev and preview forward `/api/router/v1/nodes` and `/api/router/v1/routes/compare` to `http://127.0.0.1:4180` by default. Set `MULTIMODAL_ROUTER_URL` in the Studio server environment or its Vite `.env` file to use another upstream. When serving `dist` on a static host, forward both paths to the Router with the `/api/router` prefix removed, or build with `VITE_MULTIMODAL_ROUTER_BASE_URL` set to a browser-accessible Router base URL. Use HTTPS for a cross-origin Router when serving Studio over HTTPS.
+Vite proxies these paths under `/api/router` to `http://127.0.0.1:4180` by default. Set `MULTIMODAL_ROUTER_URL` to change the upstream. For static hosting, forward these paths without the prefix or set `VITE_MULTIMODAL_ROUTER_BASE_URL` at build time.
 
 The [data maintenance guide](data/README.md) describes the geographic baseline and the four independently selectable input groups.
 
 `npm run data:sync` generates the business reference and scenario bundles in `src/generated/` and publishes the country GeoJSON, Router node catalog, map layers, and MiroFish JSONs under `public/data/`. Both output directories are Git-ignored. Dev, typecheck, and build run the sync automatically. The sync reads local files, so the Router service only needs to run for live node search and route queries.
 
-Set `MULTIMODAL_ROUTER_DIR` to override the Router checkout or `MULTIMODAL_COMPILED_DIR` to use the compiled graph matching the deployed Router.
+Sync requires the matching Router checkout (default `../multimodal-router`, override with `MULTIMODAL_ROUTER_DIR`). It copies the Router scoring modules into `src/generated/router/` for both catalog generation and browser recalculation. Run sync again after changing Router code. `MULTIMODAL_COMPILED_DIR` overrides only the graph location. Catalog estimates use their own distances and endpoint countries when road crossing details are unavailable.
 
 Studio reads and writes `data/<CATALOG_SOURCE>/catalog/lanes.json`. Use Network Atlas to review an OD, edit ordered anchors and path roles, or add a Router candidate. Saving in Vite dev mode writes the catalog and refreshes Risk Intelligence. In a static build, saved edits stay in the current browser and can be exported as `lanes.json`.
 

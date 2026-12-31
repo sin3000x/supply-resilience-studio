@@ -82,7 +82,7 @@ it('uses the selected objective for system picks and same-mode comparisons witho
   const make = (id: string, transitDays: number, costIndex: number) =>
     makeRoute({ routeId: id, metrics: { transitDays, costIndex, distanceKm: 9000 } })
   const systemRoutes = [make('S1', 12, 20), make('S2', 3, 75), make('S3', 16, 10)]
-  for (const [objective, expected] of [['balanced', 'S1'], ['fastest', 'S2'], ['cheapest', 'S3']] as const) {
+  for (const [objective, expected] of [['fastest', 'S2'], ['cheapest', 'S3']] as const) {
     const result = evaluateBusinessLane({ query: baseQuery, lanes, nodes: [], systemRoutes, objective, language: 'zh' })
     expect(result.bestSystemRoute?.routeId).toBe(expected)
     expect(result.backups.find(item => item.mode === 'sea')?.systemComparisonRoute?.routeId).toBe(expected)

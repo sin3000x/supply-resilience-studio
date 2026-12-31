@@ -400,6 +400,33 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
               </label>
             ))}
           </div>
+          {query.via.length > 0 && query.modes.length > 0 && (
+            <>
+              <label className="network-check">
+                <input
+                  type="checkbox"
+                  checked={!!query.segmentModes}
+                  onChange={event => setRouteSelection({
+                    segmentModes: event.target.checked ? Array(query.via.length + 1).fill(query.modes[0]) : undefined,
+                  })}
+                />
+                指定各段运输方式
+              </label>
+              {query.segmentModes?.map((mode, i, modes) => (
+                <label key={i} className="route-field-label">
+                  第 {i + 1} 段
+                  <select
+                    value={mode}
+                    onChange={event => setRouteSelection({
+                      segmentModes: modes.map((m, j) => i === j ? event.target.value as RoutingMode : m),
+                    })}
+                  >
+                    {query.modes.map(m => <option key={m} value={m}>{modeTitle(m, language)}</option>)}
+                  </select>
+                </label>
+              ))}
+            </>
+          )}
           {zh && <small>系统搜索空海陆需勾选空运、海运和陆运，铁海陆需勾选海运和陆运。</small>}
         </section>
         <section className="side-section">
@@ -414,7 +441,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
               setHideCard(false)
             }}
           >
-            {(['balanced', 'fastest', 'cheapest'] as const).map((value) => (
+            {(['fastest', 'cheapest'] as const).map((value) => (
               <option key={value} value={value}>
                 {t(value)}
               </option>

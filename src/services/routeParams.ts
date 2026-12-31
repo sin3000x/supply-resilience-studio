@@ -1,3 +1,4 @@
+import { normalizeParamOverrides } from '../generated/router/params.mjs'
 import type { RouteParamOverrides } from '../map/types'
 
 const storageKey = 'resilflow.routeParams.v2'
@@ -6,14 +7,7 @@ const listeners = new Set<() => void>()
 function readOverrides(): RouteParamOverrides {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
-    if (
-      saved &&
-      typeof saved === 'object' &&
-      !Array.isArray(saved) &&
-      Object.values(saved).every(Number.isFinite)
-    ) {
-      return saved
-    }
+    return normalizeParamOverrides(saved)
   } catch {
     // Storage may be unavailable or contain invalid JSON.
   }

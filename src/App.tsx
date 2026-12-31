@@ -239,7 +239,14 @@ export default function App() {
         : [...current.avoidedAnchors, id],
     }))
   const setRouteSelection = (changes: Partial<AppState['routeSelection']>) =>
-    setState((current) => ({ ...current, routeSelection: { ...current.routeSelection, ...changes } }))
+    setState((current) => ({
+      ...current,
+      routeSelection: {
+        ...current.routeSelection,
+        ...((changes.via || changes.modes) && { segmentModes: undefined }),
+        ...changes,
+      },
+    }))
   const adopt = (query: RouteQuery, option: CompareRoute, force = false) => {
     if (!matchesRouteQuery(option, query)) return
     const lane = planKey(query, state.lanes)
@@ -314,7 +321,7 @@ export default function App() {
         adopt(query, option, true)
         openPlayground({
           view: 'routes',
-          routeSelection: { from: query.from, to: query.to, modes: query.modes, via: query.via },
+          routeSelection: { from: query.from, to: query.to, modes: query.modes, via: query.via, segmentModes: query.segmentModes },
         })
         return true
       }

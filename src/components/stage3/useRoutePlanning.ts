@@ -24,16 +24,15 @@ function routeMatchesModes(mode: RouteMode, modes: readonly RoutingMode[]): bool
 
 export function useRoutePlanning(state: AppState) {
   const { language } = state
-  const [objective, setObjective] = useState<RouteObjective>('balanced')
+  const [objective, setObjective] = useState<RouteObjective>('fastest')
   const { catalog, nodes, ids, byId, rememberNodes: remember } = useGraphNodes('search-first')
   const spaces = useMapResource(fetchSpaces)
   const laneGeometries = useMapResource(multimodalDataService.laneGeometries)
-  const modelParams = useMapResource(multimodalDataService.params)
   const query = useMemo(
     () => currentRouteQuery(state),
     [state.lanes, state.laneId, state.routeSelection, state.avoidedAnchors],
   )
-  const viewKey = `${query.from}/${query.to}/${query.via.join('/')}`
+  const viewKey = `${query.from}/${query.to}/${query.via.join('/')}/${query.segmentModes?.join('/') ?? ''}`
   const overrides = useRouteParamOverrides()
   const [attempt, setAttempt] = useState(0)
   const fetchRoutes = useMemo(() => () => multimodalDataService.routes(query), [query, attempt, overrides])
@@ -74,7 +73,6 @@ export function useRoutePlanning(state: AppState) {
         systemRoutes,
         avoidIds: routeAvoid,
         spaces: spaces?.data,
-        modelParams: modelParams?.data,
         overrides,
         language,
       }),
@@ -87,7 +85,6 @@ export function useRoutePlanning(state: AppState) {
       systemRoutes,
       routeAvoid,
       spaces?.data,
-      modelParams?.data,
       overrides,
       language,
     ],

@@ -268,7 +268,7 @@ export interface AppState {
   meaPlans?: { name: string; ids: string[] }[]
   meaHubs?: string[]
   decisionView: 'routes' | 'nodes'; laneId: string; avoidedAnchors: string[]; adoptedRoutes: Record<string, AdoptedRoute>; strategies: string[]
-  routeSelection: Partial<Pick<RouteQuery, 'from' | 'to'>> & Pick<RouteQuery, 'modes' | 'via'>
+  routeSelection: Partial<Pick<RouteQuery, 'from' | 'to'>> & Pick<RouteQuery, 'modes' | 'via' | 'segmentModes'>
   messages: CopilotMessage[]
 }
 

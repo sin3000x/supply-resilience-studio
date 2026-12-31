@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "pretypecheck": "npm run data:sync",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "pretest": "npm run data:sync",
     "test": "vitest run",
     "format": "prettier --write src scripts",
     "service:start": "bash scripts/service.sh start",

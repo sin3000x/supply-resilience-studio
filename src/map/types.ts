@@ -79,6 +79,10 @@ export interface Leg {
   geometry?: Coordinates[]
   passages?: string[]
   detouredAround?: string[]
+  segmentIndex?: number
+  borderTypes?: string[]
+  isTechStop?: boolean
+  isSeaAirTransfer?: boolean
   detourEstimated?: boolean
 }
 export type MapLeg = Omit<Leg, 'distanceKm'> & { distanceKm?: number; schematicArrow?: boolean }
@@ -142,6 +146,7 @@ export interface Route<M extends RouteMode = Mode> {
   destGateway?: NamedNode
   viaHub?: NamedNode
   detouredAround?: string[]
+  detourEstimated?: boolean
   segments?: { mode: Mode }[]
   transfers?: { at: string; fromMode: Mode; toMode: Mode; dwellDays: number; costIndex: number }[]
   deltaDays?: number | null
@@ -203,6 +208,7 @@ export interface RouteQuery {
   to: string
   modes: RoutingMode[]
   via: string[]
+  segmentModes?: RoutingMode[]
   avoid: string[]
 }
 export interface WorldGeometry {

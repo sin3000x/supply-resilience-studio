@@ -95,9 +95,10 @@ describe('businessBackupEvaluation', () => {
     const baseMetrics = scoreBusinessLegs(seaLegs)
     expect(baseMetrics.costIndex).toBeGreaterThan(5)
     expect(baseMetrics.costIndex).toBeLessThan(30)
-    expect(baseMetrics.breakdown?.legs.length).toBe(seaLegs.length)
+    expect(baseMetrics.breakdown?.legs.filter(leg => leg.kind !== 'transfer')).toHaveLength(seaLegs.length)
+    expect(baseMetrics.transferCount).toBe(2)
 
-    const overriddenMetrics = scoreBusinessLegs(seaLegs, undefined, {
+    const overriddenMetrics = scoreBusinessLegs(seaLegs, {
       'mode.sea.costPer1000Km': 2.0,
       'mode.sea.speedKmh': 20,
     })
@@ -120,4 +121,25 @@ describe('businessBackupEvaluation', () => {
       recheckBusinessRoute(air4.route, lanes, nodes, [...avoidanceIds, 'airport:MCT'], airspaces, 'zh'),
     ).toBe('affected')
   })
+})
+
+it('keeps catalog backups only for matching ordered stops and segment modes', () => {
+  const query = queryFor('CNSNZ', 'AEDXB', [])
+  const paths = (extra: Partial<RouteQuery>) => evaluateBusinessLane({
+    query: { ...query, ...extra }, lanes, nodes, precomputed, language: 'zh',
+  }).backups.map(item => item.path.id)
+  const id = 'CNSNZ-AEDXB.air.4'
+  expect(paths({ modes: [] })).toContain(id)
+  expect(paths({ modes: ['sea'] })).not.toContain(id)
+  expect(paths({ via: ['SZX', 'MCT'], segmentModes: ['road', 'air', 'road'] })).toContain(id)
+  expect(paths({ via: ['MCT', 'SZX'] })).not.toContain(id)
+  expect(paths({ via: ['MCT'], segmentModes: ['air', 'sea'] })).not.toContain(id)
+})
+
+it('charges handling and two transfers on an explicit road–sea–road itinerary', () => {
+  const legs = precomputed['CNSNZ-AEDXB.sea.1'].legs
+  const base = scoreBusinessLegs(legs)
+  const custom = scoreBusinessLegs(legs, { 'transfer.costIndex': 2.5, 'mode.sea.baseCost': 2.5 })
+  expect(custom.costIndex - base.costIndex).toBeCloseTo(3)
+  expect(custom.breakdown?.legs.map(leg => leg.kind)).toEqual(['drayage', 'transfer', 'trunk', 'transfer', 'drayage'])
 })

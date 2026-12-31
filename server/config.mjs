@@ -51,6 +51,7 @@ export function resolveStudioConfig(root, env) {
     env,
     sources,
     mirofishDir: join(data, sources.mirofish, 'mirofish'),
+    router,
     compiled,
     catalogSource,
     routerTarget: env.MULTIMODAL_ROUTER_URL?.trim() || 'http://127.0.0.1:4180',
