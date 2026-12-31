@@ -1,4 +1,4 @@
-import { transportChain } from '../map/mode-labels'
+import { transportChain, trunkModes } from '../map/mode-labels'
 import { legDistance, resolveCountry, scoreBusinessLegs } from './businessRouteMetrics'
 import { anchors, countryDestinationName, endpointAnchor } from './scenarioCatalog'
 import { type GraphNodeIndex, catalogRoutes, extractPathResourceSlots, laneRouteNodes, routeRoleLabel } from './laneRoutes'
@@ -44,7 +44,6 @@ export interface EvaluatedBusinessRoute {
   systemComparisonScope?: 'same-mode' | 'overall'
   deltaDaysVsSystem: number | null
   deltaKmVsSystem: number | null
-  costRatioVsSystem: number | null
 }
 
 export type BusinessBackupVerdict =
@@ -56,19 +55,15 @@ export type BusinessBackupVerdict =
 
 export interface BusinessBackupEvaluation {
   lane?: ReferenceLane
-  items: EvaluatedBusinessRoute[]
+  rankedSystemRoutes: CompareRoute[]
   backups: EvaluatedBusinessRoute[]
   primaries: EvaluatedBusinessRoute[]
   totalBackups: number
   availableBackups: number
   blockedBackups: number
-  totalPrimaries: number
-  availablePrimaries: number
-  blockedPrimaries: number
   bestAvailableBackup?: EvaluatedBusinessRoute
   bestSystemRoute?: CompareRoute
   verdict: BusinessBackupVerdict
-  backupStatusByMode: Map<string, { total: number; available: number; blocked: number }>
   matchedBusinessBySystemRouteId: Map<string, { pathId: string; role: RouteRole }>
 }
 
@@ -216,12 +211,6 @@ function gatewayKey(route: { nodeSequence: string[] }, laneNodes: GraphNodeIndex
   return route.nodeSequence.map(laneNodes.router).join('|')
 }
 
-const ROLE_ORDER: Record<RouteRole, number> = {
-  alternate: 0,
-  secondary_alternate: 1,
-  primary: 2,
-}
-
 export type RouteObjective = 'fastest' | 'cheapest'
 
 export function compareMetrics(a: CompareRoute, b: CompareRoute, objective: RouteObjective) {
@@ -233,10 +222,9 @@ export function compareMetrics(a: CompareRoute, b: CompareRoute, objective: Rout
 // The catalog remains browsable before any modes are selected.
 function matchesItinerary(legs: MapLeg[], query: RouteQuery, nodes: GraphNodeIndex) {
   const matchesMode = (part: MapLeg[], modes: string[]) => {
-    const trunks = part.filter(leg => leg.mode !== 'road' && leg.mode !== 'local')
+    const trunks = trunkModes(part)
     if (!trunks.length) return modes.includes('road')
-    return trunks.every(leg => modes.includes(leg.mode)) &&
-      (new Set(trunks.map(leg => leg.mode)).size === 1 || modes.includes('road'))
+    return trunks.every(mode => modes.includes(mode)) && (trunks.length === 1 || modes.includes('road'))
   }
   let start = 0
   for (const [i, id] of [...query.via, query.to].entries()) {
@@ -286,18 +274,14 @@ export function evaluateBusinessLane({
   if (!lane) {
     return {
       lane: undefined,
-      items: [],
+      rankedSystemRoutes: ranked,
       backups: [],
       primaries: [],
       totalBackups: 0,
       availableBackups: 0,
       blockedBackups: 0,
-      totalPrimaries: 0,
-      availablePrimaries: 0,
-      blockedPrimaries: 0,
       bestSystemRoute,
       verdict: 'no-lane',
-      backupStatusByMode: new Map(),
       matchedBusinessBySystemRouteId: new Map(),
     }
   }
@@ -425,11 +409,6 @@ export function evaluateBusinessLane({
       const deltaKmVsSystem = systemComparisonRoute
         ? +(metrics.distanceKm - systemComparisonRoute.metrics.distanceKm).toFixed(1)
         : null
-      const costRatioVsSystem =
-        systemComparisonRoute && systemComparisonRoute.metrics.costIndex > 0
-          ? +(metrics.costIndex / systemComparisonRoute.metrics.costIndex).toFixed(2)
-          : null
-
       items.push({
         path,
         laneId: lane.id,
@@ -445,38 +424,18 @@ export function evaluateBusinessLane({
         systemComparisonScope,
         deltaDaysVsSystem,
         deltaKmVsSystem,
-        costRatioVsSystem,
       })
     }
   }
 
-  items.sort(
-    (a, b) =>
-      ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
-      Number(a.availability === 'blocked') - Number(b.availability === 'blocked') ||
-      a.route.metrics.transitDays - b.route.metrics.transitDays ||
-      a.route.metrics.costIndex - b.route.metrics.costIndex,
-  )
-
-  const backups = items.filter((item) => item.role !== 'primary')
-  const primaries = items.filter((item) => item.role === 'primary')
-  const availableBackups = backups.filter((item) => item.availability === 'available').length
+  const backups = items.filter(item => item.role !== 'primary').sort((a, b) =>
+    Number(a.availability === 'blocked') - Number(b.availability === 'blocked') ||
+    compareMetrics(a.route, b.route, objective))
+  const primaries = items.filter(item => item.role === 'primary')
+    .sort((a, b) => compareMetrics(a.route, b.route, objective))
+  const availableBackups = backups.filter(item => item.availability === 'available').length
   const blockedBackups = backups.length - availableBackups
-  const availablePrimaries = primaries.filter((item) => item.availability === 'available').length
-  const blockedPrimaries = primaries.length - availablePrimaries
-  const bestAvailableBackup = [...backups]
-    .filter((item) => item.availability === 'available')
-    .sort((a, b) => compareMetrics(a.route, b.route, objective))[0]
-
-  const backupStatusByMode = new Map<string, { total: number; available: number; blocked: number }>()
-  for (const item of backups) {
-    const chain = transportChain(item.route).key
-    const entry = backupStatusByMode.get(chain) ?? { total: 0, available: 0, blocked: 0 }
-    entry.total++
-    if (item.availability === 'available') entry.available++
-    else entry.blocked++
-    backupStatusByMode.set(chain, entry)
-  }
+  const bestAvailableBackup = availableBackups ? backups[0] : undefined
 
   const verdict: BusinessBackupVerdict =
     backups.length === 0
@@ -489,19 +448,15 @@ export function evaluateBusinessLane({
 
   return {
     lane,
-    items,
+    rankedSystemRoutes: ranked,
     backups,
     primaries,
     totalBackups: backups.length,
     availableBackups,
     blockedBackups,
-    totalPrimaries: primaries.length,
-    availablePrimaries,
-    blockedPrimaries,
     bestAvailableBackup,
     bestSystemRoute,
     verdict,
-    backupStatusByMode,
     matchedBusinessBySystemRouteId,
   }
 }

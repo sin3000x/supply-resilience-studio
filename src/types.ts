@@ -1,4 +1,4 @@
-import type { CompareRoute, RouteQuery } from './map/types'
+import type { CompareRoute, RouteParamOverrides, RouteQuery } from './map/types'
 import type {
   MirofishAgentEntityType,
   MirofishEdgeType,
@@ -272,4 +272,4 @@ export interface AppState {
   messages: CopilotMessage[]
 }
 
-export interface AdoptedRoute { query: RouteQuery; option: CompareRoute }
+export interface AdoptedRoute { query: RouteQuery; option: CompareRoute; overrides: RouteParamOverrides }

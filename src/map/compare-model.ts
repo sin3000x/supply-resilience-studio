@@ -39,6 +39,7 @@ export function routeSignature(route: Omit<Route<RouteMode>, 'metrics' | 'legs'>
     (route.nodeSequence ?? []).join(','),
     route.metrics?.distanceKm ?? '',
     route.metrics?.transitDays ?? '',
+    route.metrics?.costIndex ?? '',
   ].join('|');
 }
 

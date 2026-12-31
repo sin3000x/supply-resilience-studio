@@ -5,7 +5,7 @@ import { planNetwork, presets, markets } from '../../domain/meaPlanning'
 import { multimodalDataService } from '../../services/multimodalDataService'
 import { useMapResource, useRouteParamOverrides } from '../../hooks/useMapResource'
 import { activeBranch } from '../../services/simulationContext'
-import { decisionSignature } from '../../services/routeDecisions'
+import { decisionSignature, sameParams } from '../../services/routeDecisions'
 import { recheckBusinessRoute } from '../../services/businessBackupEvaluation'
 import { translator } from '../../i18n'
 import { routeSignature } from '../../map/compare-model'
@@ -71,42 +71,25 @@ export function DecisionLabView({
   const airspaces = useMapResource(fetchAirspaces)
   const entries = useMemo(() => Object.entries(state.adoptedRoutes), [state.adoptedRoutes])
   const avoid = state.avoidedAnchors
-  const loadChecks = useMemo(
-    () =>
-      entries.some(([, decision]) => !sameAvoidance(decision.query.avoid, avoid))
-        ? async () =>
-            new Map(
-              await Promise.all(
-                entries.map(
-                  async ([lane, { query, option }]) =>
-                    [
-                      lane,
-                      sameAvoidance(query.avoid, avoid)
-                        ? 'available'
-                        : await recheckRoute(
-                            query,
-                            option,
-                            avoid,
-                            state.lanes,
-                            graphNodes?.data ?? emptyGraphNodes,
-                            airspaces?.data ?? emptyAirspaces,
-                            lang,
-                          ),
-                    ] as const,
-                ),
-              ),
-            )
-        : undefined,
-    [entries, avoid, overrides, state.lanes, graphNodes?.data, airspaces?.data, lang],
-  )
+  const loadChecks = useMemo(() => {
+    const changed = entries.filter(([, saved]) =>
+      sameParams(saved, overrides) && !sameAvoidance(saved.query.avoid, avoid))
+    if (!changed.length) return undefined
+    return async () => new Map(await Promise.all(changed.map(async ([lane, { query, option }]) => {
+      const status = await recheckRoute(query, option, avoid, state.lanes,
+        graphNodes?.data ?? emptyGraphNodes, airspaces?.data ?? emptyAirspaces, lang)
+      return [lane, status] as const
+    })))
+  }, [entries, avoid, overrides, state.lanes, graphNodes?.data, airspaces?.data, lang])
   const checks = useMapResource(loadChecks)
   const allAdopted = entries.map(([lane, decision]) => ({
     lane,
     ...decision,
-    status: sameAvoidance(decision.query.avoid, avoid)
-      ? 'available'
+    status: !sameParams(decision, overrides) ? 'needs-confirmation'
+      : sameAvoidance(decision.query.avoid, avoid) ? 'available'
       : (checks?.data?.get(lane) ?? 'checking'),
   }))
+  const pending = allAdopted.filter(route => route.status === 'needs-confirmation').length
   const checkingRoutes = allAdopted.some((route) => route.status === 'checking')
   const exportPackage = () => {
     const payload = {
@@ -123,6 +106,7 @@ export function DecisionLabView({
         dailyPlan: plan,
       },
       avoidedAnchors: state.avoidedAnchors,
+      currentRouteOverrides: overrides,
       routes: allAdopted,
     }
     const url = URL.createObjectURL(
@@ -166,7 +150,7 @@ export function DecisionLabView({
         <span className="muted" role="status">
           {view === 'nodes'
             ? '独立 Mock 场景 · 未接入实时库存或路由'
-            : `本次试算 · 已采纳 ${entries.length} 条线路`}
+            : `本次试算 · 已采纳 ${entries.length - pending} 条线路${pending ? ` · 参数已变，${pending} 条待重新确认` : ''}`}
         </span>
       </div>
       {view === 'routes' && (

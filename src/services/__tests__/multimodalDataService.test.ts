@@ -77,3 +77,8 @@ it('keeps ordered segment modes in both endpoints and separates pending itinerar
   ])
   expect(bodies.map(body => body.segmentModes)).toEqual([['road', 'air'], ['air', 'road'], ['road', 'air']])
 })
+
+it('does not compare routes scored with a different Router model', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ meta: { modelVersion: 'old' }, routes: [] }))
+  await expect(multimodalDataService.routes(query)).rejects.toThrow('计价版本不一致')
+})

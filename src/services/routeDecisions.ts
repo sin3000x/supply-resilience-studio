@@ -3,8 +3,8 @@ import { pair } from '../i18n'
 import { routeModeTitle, transportChain } from '../map/mode-labels'
 import { routeSignature } from '../map/compare-model'
 import { routeRoleLabel } from './laneRoutes'
-import { routingModes, type CompareRoute, type RouteQuery, type RouteMode } from '../map/types'
-import type { AppState, Language, ReferenceLane } from '../types'
+import { routingModes, type CompareRoute, type RouteParamOverrides, type RouteQuery, type RouteMode } from '../map/types'
+import type { AdoptedRoute, AppState, Language, ReferenceLane } from '../types'
 
 // A lane handoff replaces any custom endpoints and stops from the previous trial.
 export function laneSelection(modes: RouteMode[]): AppState['routeSelection'] {
@@ -14,6 +14,17 @@ export function laneSelection(modes: RouteMode[]): AppState['routeSelection'] {
     requested.add('road')
   }
   return { modes: routingModes.filter(mode => requested.has(mode)), via: [] }
+}
+
+type Selection = AppState['routeSelection']
+
+export function updateRouteSelection(current: Selection, changes: Partial<Selection>): Selection {
+  const next = { ...current, ...changes }
+  if (next.segmentModes && (next.segmentModes.length !== next.via.length + 1 ||
+      next.segmentModes.some(mode => !next.modes.includes(mode)))) {
+    delete next.segmentModes
+  }
+  return next
 }
 
 export function currentRouteQuery(state: AppState, laneId = state.laneId): RouteQuery {
@@ -36,7 +47,16 @@ export function planKey(query:Pick<RouteQuery,'from'|'to'>, lanes:ReferenceLane[
   return lanes.find(lane=>matches(lane.origin,query.from)&&matches(lane.destination,query.to))?.id ?? `${query.from} → ${query.to}`
 }
 export const planLabel = (query:RouteQuery, language:Language, lanes:ReferenceLane[] = bundledLanes) => laneLabel(planKey(query,lanes),language,lanes)
-export const decisionSignature = (route:CompareRoute) => routeSignature(route)
+export const decisionSignature = (route: CompareRoute) => routeSignature(route)
+
+export function sameParams(saved: AdoptedRoute, current: RouteParamOverrides) {
+  return Object.keys(saved.overrides).length === Object.keys(current).length &&
+    Object.entries(saved.overrides).every(([key, value]) => current[key] === value)
+}
+
+export function isCurrentAdoption(saved: AdoptedRoute | undefined, option: CompareRoute, current: RouteParamOverrides) {
+  return !!saved && sameParams(saved, current) && decisionSignature(saved.option) === decisionSignature(option)
+}
 
 export function routeNodeLabel(route: CompareRoute, id: string, language: Language) {
   const node = route.waypoints.find(point => point.id === id) ?? route.chokepoints.find(point => point.id === id)

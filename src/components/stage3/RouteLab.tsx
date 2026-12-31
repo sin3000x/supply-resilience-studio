@@ -1,4 +1,3 @@
-import { compareMetrics } from '../../services/businessBackupEvaluation'
 import { groupRouteCorridors } from '../../map/routeCorridors'
 import { useRoutePlanning } from './useRoutePlanning'
 import { useRiskSelection } from '../../hooks/useRiskSelection'
@@ -8,7 +7,7 @@ import { useMemo, useState } from 'react'
 import { Globe2, Plus, Route as RouteIcon, Shield, X } from 'lucide-react'
 import { anchors, countryDestinationName, laneLabel } from '../../services/scenarioCatalog'
 import { nodeName } from '../../services/multimodalDataService'
-import { decisionSignature, matchesRouteQuery, planLabel, routeTitle } from '../../services/routeDecisions'
+import { isCurrentAdoption, matchesRouteQuery, planLabel, routeTitle, sameParams } from '../../services/routeDecisions'
 import { translator } from '../../i18n'
 import { modeTitle, transportChain } from '../../map/mode-labels'
 import { type CompareRoute, type RouteQuery, routingModes, type RoutingMode } from '../../map/types'
@@ -73,7 +72,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
   const [showAirspaces, setShowAirspaces] = useState(false)
   const [active, setActive] = useState<{ key: string; id: string } | undefined>(() => {
     const saved = state.adoptedRoutes[current]
-    return saved ? { key: viewKey, id: saved.option.routeId } : undefined
+    return saved && sameParams(saved, overrides) ? { key: viewKey, id: saved.option.routeId } : undefined
   })
   const [activeLeg, setActiveLeg] = useState<MapHit['leg']>()
   const [viaOpen, setViaOpen] = useState(false)
@@ -98,7 +97,6 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
     visibleBusinessRoutes[0]
   const primaries = businessEval.primaries
     .filter((item) => item.route.legs.length)
-    .sort((a, b) => a.route.metrics.transitDays - b.route.metrics.transitDays)
   const selectedChain = selected && transportChain(selected).key
   const primary =
     selected && !query.via.length
@@ -118,11 +116,11 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
     const system = systemRoutes.find((route) => route.routeId === focusedId)
     if (!system) return undefined
     const chain = transportChain(system).key
-    const sameChain = businessEval.backups
-      .filter((item) => item.availability === 'available' && transportChain(item.route).key === chain)
-      .sort((a, b) => compareMetrics(a.route, b.route, objective))[0]
+    const sameChain = businessEval.backups.find(
+      item => item.availability === 'available' && transportChain(item.route).key === chain,
+    )
     return (sameChain ?? businessEval.bestAvailableBackup)?.route.routeId
-  }, [focusedId, businessEval, systemRoutes, objective])
+  }, [focusedId, businessEval, systemRoutes])
   const { renderedMapRoutes, repIdByMemberId, membersByRep, hoveredRouteIds } = useMemo(
     () =>
       groupRouteCorridors(mapRoutes, {
@@ -694,10 +692,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
                 leg={selected.legs.find((leg) => leg === activeLeg)}
                 language={language}
                 names={byId}
-                adopted={Boolean(
-                  state.adoptedRoutes[current] &&
-                  decisionSignature(state.adoptedRoutes[current].option) === decisionSignature(selected),
-                )}
+                adopted={isCurrentAdoption(state.adoptedRoutes[current], selected, overrides)}
                 close={() => setHideCard(true)}
                 adopt={
                   !isFetchingRoutes && matchesRouteQuery(selected, query)
@@ -780,7 +775,6 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
           <RouteComparison
             objective={objective}
             updating={isFetchingRoutes}
-            systemRoutes={systemRoutes}
             businessEval={businessEval}
             hasModesSelected={query.modes.length > 0}
             language={language}

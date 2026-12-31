@@ -1,3 +1,4 @@
+import { MODEL_VERSION } from '../generated/router/params.mjs'
 import { clientConfig } from '../app/config'
 import type { CompareData, GraphNode, RouteModelParams, RouteQuery, RoutesData } from '../map/types'
 import { getRouteParamOverrides } from '../services/routeParams'
@@ -12,7 +13,12 @@ async function routerJson<T>(path: string, options: RequestInit): Promise<T> {
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new Error('multimodal-router: expected a JSON response')
   }
-  return response.json()
+  const data = await response.json()
+  const version = data.meta?.modelVersion ?? data.modelVersion
+  if (version && version !== MODEL_VERSION) {
+    throw new Error('Router 与 Studio 计价版本不一致，请同步 Router 代码并重新构建 Studio')
+  }
+  return data
 }
 
 // Each endpoint owns its in-flight requests, even when the payloads are identical.

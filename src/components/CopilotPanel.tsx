@@ -11,7 +11,8 @@ import {
 } from 'lucide-react'
 import { planNetwork, presets } from '../domain/meaPlanning'
 import { multimodalDataService } from '../services/multimodalDataService'
-import { currentRouteQuery, decisionSignature, planLabel, routeTitle } from '../services/routeDecisions'
+import { getRouteParamOverrides } from '../services/routeParams'
+import { currentRouteQuery, sameParams, decisionSignature, planLabel, routeTitle } from '../services/routeDecisions'
 import { buildCompareModel, formatCostMultiplier, formatDeltaDays } from '../map/compare-model'
 import { deriveRiskSelection } from '../services/riskSelection'
 import {
@@ -143,6 +144,8 @@ export async function buildCopilotReply(
     : pair('当前没有可用的推演结果。', 'No simulation result is available yet.')
   const highest = selected[0] ?? state.events[0]
   const topThree = state.events.slice(0, 3)
+  const overrides = getRouteParamOverrides()
+  const adopted = Object.entries(state.adoptedRoutes).filter(([, saved]) => sameParams(saved, overrides))
   const outcomes = {
     risks: {
       answer: mentionedEvent
@@ -220,13 +223,11 @@ export async function buildCopilotReply(
     },
     selection: {
       answer: pair(
-        `已采纳线路 · ${Object.values(state.adoptedRoutes).map(({query, option}) => planLabel(query, 'zh', state.lanes) + '（' + routeTitle(option).zh + '）').join('、') || '暂无'}。中东非试算选仓 · ${chosen.join('、') || '暂无'}。`,
-        `${Object.keys(state.adoptedRoutes).length} adopted routes and ${chosen.length} trial hubs.`,
+        `已采纳线路 · ${adopted.map(([, {query, option}]) => planLabel(query, 'zh', state.lanes) + '（' + routeTitle(option).zh + '）').join('、') || '暂无'}。中东非试算选仓 · ${chosen.join('、') || '暂无'}。`,
+        `${adopted.length} adopted routes and ${chosen.length} trial hubs.`,
       ),
       actions: [next('playground')],
-      entities: [
-        ...Object.keys(state.adoptedRoutes),
-      ],
+      entities: adopted.map(([id]) => id),
     },
     context: {
       answer: pair(

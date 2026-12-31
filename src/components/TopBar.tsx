@@ -1,3 +1,5 @@
+import { useRouteParamOverrides } from '../hooks/useMapResource'
+import { sameParams } from '../services/routeDecisions'
 import { presets } from '../domain/meaPlanning'
 import {
   Activity,
@@ -42,7 +44,8 @@ export function TopBar({
   toggleCopilot: () => void
 }) {
   const t = translator(state.language)
-  const adoptedCount = Object.keys(state.adoptedRoutes).length
+  const overrides = useRouteParamOverrides()
+  const adoptedCount = Object.values(state.adoptedRoutes).filter(saved => sameParams(saved, overrides)).length
   const strategyCount = state.meaHubs?.length ?? (state.decisionView === 'nodes' ? presets[2].ids.length : 0)
   const playgroundCount = adoptedCount + strategyCount
   const progress = state.runProgress ?? state.simulation?.rounds.length ?? 0

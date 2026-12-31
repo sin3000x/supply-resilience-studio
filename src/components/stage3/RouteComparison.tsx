@@ -9,7 +9,6 @@ import { routeNodeLabel, routeTitle } from '../../services/routeDecisions'
 import { routeRoleLabel } from '../../services/laneRoutes'
 import {
   resourcesPending,
-  compareMetrics,
   type BusinessBackupEvaluation,
   type EvaluatedBusinessRoute,
   type RouteObjective,
@@ -194,7 +193,6 @@ function headToHeadNote(
 
 export function RouteComparison({
   objective,
-  systemRoutes,
   businessEval,
   updating,
   hasModesSelected = true,
@@ -210,8 +208,7 @@ export function RouteComparison({
   onHover,
 }: {
   objective: RouteObjective
-  systemRoutes: CompareRoute[]
-  businessEval?: BusinessBackupEvaluation
+  businessEval: BusinessBackupEvaluation
   updating: boolean
   hasModesSelected?: boolean
   language: Language
@@ -247,12 +244,8 @@ export function RouteComparison({
       '—'
     )
 
-  const businessRows = [...(businessEval?.backups ?? [])].sort(
-    (a, b) =>
-      Number(a.availability === 'blocked') - Number(b.availability === 'blocked') ||
-      compareMetrics(a.route, b.route, objective),
-  )
-  const badge = businessEval ? verdictBadge(businessEval, zh) : undefined
+  const { backups: businessRows, rankedSystemRoutes: systemRoutes } = businessEval
+  const badge = verdictBadge(businessEval, zh)
 
   return (
     <section className="route-comparison surface">
@@ -281,7 +274,7 @@ export function RouteComparison({
           {zh ? '正在重新计算路线…' : 'Updating routes…'}
         </div>
       )}
-      {open && !updating && businessEval && badge && (
+      {open && !updating && (
         <div className="business-eval-banner">
           <div className="business-eval-status">
             <div className="chip-row">
@@ -382,7 +375,7 @@ export function RouteComparison({
 
       {open && !updating && (
         <>
-          {tab === 'business' && businessEval?.lane && businessEval.totalBackups > 0 && (
+          {tab === 'business' && businessEval.lane && businessEval.totalBackups > 0 && (
             <div className="business-eval-toolbar">
               <small className="muted">
                 {zh
@@ -394,7 +387,7 @@ export function RouteComparison({
 
           <div className="route-table-scroll">
             {tab === 'business' ? (
-              businessEval?.lane && businessRows.length > 0 ? (
+              businessEval.lane && businessRows.length > 0 ? (
                 <table className="route-compare-table">
                   <thead>
                     <tr>
@@ -583,7 +576,7 @@ export function RouteComparison({
                 </table>
               ) : (
                 <p className="route-empty muted">
-                  {!businessEval?.lane
+                  {!businessEval.lane
                     ? zh
                       ? '当前起终点未匹配到业务配置线路，可切换至「系统推演路径」查看算法推荐结果。'
                       : 'No business lane matches this origin and destination.'
@@ -615,62 +608,60 @@ export function RouteComparison({
                   </tr>
                 </thead>
                 <tbody>
-                  {[...systemRoutes]
-                    .sort((a, b) => compareMetrics(a, b, objective))
-                    .map((route) => {
-                      const matchedBiz = businessEval?.matchedBusinessBySystemRouteId.get(route.routeId)
-                      const sysBadge = badgeByRouteId?.get(route.routeId)
-                      const isHovered = Boolean(hoveredIds?.has(route.routeId) || hoveredId === route.routeId)
-                      return (
-                        <tr
-                          key={route.routeId}
-                          className={`${active === route.routeId ? 'selected ' : ''}${isHovered ? 'hovered' : ''}`}
-                          onClick={() => select(route.routeId)}
-                          onMouseEnter={() => onHover?.(route.routeId)}
-                          onMouseLeave={() => onHover?.(null)}
-                        >
-                          <td>
-                            <button
-                              type="button"
-                              className="text-button compare-row-action"
-                              aria-pressed={active === route.routeId}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                select(route.routeId)
-                              }}
-                            >
-                              {sysBadge && (
-                                <span className="route-code-badge system" style={{ marginRight: 4 }}>
-                                  {sysBadge}
-                                </span>
-                              )}
-                              {routeTitle(route)[language]}
-                              <ArrowUpRight size={12} />
-                            </button>
-                            {pairedId === route.routeId && <Badge tone="plain">对照</Badge>}
-                            <small title={route.nodeSequence.join(' → ')}>
-                              {route.nodeSequence
-                                .map((id) => routeNodeLabel(route, id, language))
-                                .join(' → ')}
-                            </small>
-                            {matchedBiz && (
-                              <div style={{ marginTop: 3 }}>
-                                <Badge tone="violet">{zh ? '匹配业务备选' : 'Matches business backup'}</Badge>
-                              </div>
+                  {systemRoutes.map((route) => {
+                    const matchedBiz = businessEval.matchedBusinessBySystemRouteId.get(route.routeId)
+                    const sysBadge = badgeByRouteId?.get(route.routeId)
+                    const isHovered = Boolean(hoveredIds?.has(route.routeId) || hoveredId === route.routeId)
+                    return (
+                      <tr
+                        key={route.routeId}
+                        className={`${active === route.routeId ? 'selected ' : ''}${isHovered ? 'hovered' : ''}`}
+                        onClick={() => select(route.routeId)}
+                        onMouseEnter={() => onHover?.(route.routeId)}
+                        onMouseLeave={() => onHover?.(null)}
+                      >
+                        <td>
+                          <button
+                            type="button"
+                            className="text-button compare-row-action"
+                            aria-pressed={active === route.routeId}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              select(route.routeId)
+                            }}
+                          >
+                            {sysBadge && (
+                              <span className="route-code-badge system" style={{ marginRight: 4 }}>
+                                {sysBadge}
+                              </span>
                             )}
-                          </td>
-                          <td>
-                            <Badge tone="guarded">{routeModeTitle(route, language)}</Badge>
-                          </td>
-                          <td>{metrics(route)}</td>
-                          <td>
-                            <span className="business-compare-delta">
-                              {compareAgainstBestBackup(route, businessEval?.bestAvailableBackup, zh)}
-                            </span>
-                          </td>
-                        </tr>
-                      )
-                    })}
+                            {routeTitle(route)[language]}
+                            <ArrowUpRight size={12} />
+                          </button>
+                          {pairedId === route.routeId && <Badge tone="plain">对照</Badge>}
+                          <small title={route.nodeSequence.join(' → ')}>
+                            {route.nodeSequence
+                              .map((id) => routeNodeLabel(route, id, language))
+                              .join(' → ')}
+                          </small>
+                          {matchedBiz && (
+                            <div style={{ marginTop: 3 }}>
+                              <Badge tone="violet">{zh ? '匹配业务备选' : 'Matches business backup'}</Badge>
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <Badge tone="guarded">{routeModeTitle(route, language)}</Badge>
+                        </td>
+                        <td>{metrics(route)}</td>
+                        <td>
+                          <span className="business-compare-delta">
+                            {compareAgainstBestBackup(route, businessEval.bestAvailableBackup, zh)}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             )}

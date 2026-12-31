@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { lanes, avoidanceIds } from '../scenarioCatalog'
 import { evaluateBusinessLane, recheckBusinessRoute, scoreBusinessLegs } from '../businessBackupEvaluation'
 import type { PrecomputedLaneRoute } from '../multimodalDataService'
-import type { AirspaceGeometry, GraphNode, RouteQuery } from '../../map/types'
+import type { AirspaceGeometry, CompareRoute, GraphNode, RouteQuery } from '../../map/types'
 import fixture from './fixtures/backup-routes.json'
 
 const nodes = fixture.nodes as GraphNode[]
@@ -142,4 +142,19 @@ it('charges handling and two transfers on an explicit road–sea–road itinerar
   const custom = scoreBusinessLegs(legs, { 'transfer.costIndex': 2.5, 'mode.sea.baseCost': 2.5 })
   expect(custom.costIndex - base.costIndex).toBeCloseTo(3)
   expect(custom.breakdown?.legs.map(leg => leg.kind)).toEqual(['drayage', 'transfer', 'trunk', 'transfer', 'drayage'])
+})
+
+it('pairs a constrained road–air–road itinerary with its air backup, not the overall winner', () => {
+  const query: RouteQuery = { ...queryFor('CNSNZ', 'AEDXB', []), via: ['SZX', 'MCT'], segmentModes: ['road', 'air', 'road'] }
+  const evaluate = (systemRoutes: CompareRoute[]) =>
+    evaluateBusinessLane({ query, lanes, nodes, precomputed, language: 'zh', systemRoutes })
+  const backup = evaluate([]).backups.find(b => b.path.id === 'CNSNZ-AEDXB.air.4')!.route
+  const via = { ...backup, businessMeta: undefined, gatewayChain: undefined, mode: 'land-air-land' as const,
+    segments: query.segmentModes!.map(mode => ({ mode })), routeId: 'via' }
+  const faster = { ...via, routeId: 'other', gatewayChain: 'sea' as const, metrics: { ...via.metrics, transitDays: 1 } }
+  const result = evaluate([via, faster])
+  expect(result.rankedSystemRoutes).toEqual([faster, via])
+  expect(result.bestSystemRoute).toBe(faster)
+  expect(result.bestAvailableBackup?.systemComparisonScope).toBe('same-mode')
+  expect(result.bestAvailableBackup?.systemComparisonRoute).toBe(via)
 })

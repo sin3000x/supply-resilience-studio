@@ -2,7 +2,7 @@ import { groupRouteCorridors } from '../../map/routeCorridors'
 import { describe, expect, it } from 'vitest'
 import { evaluateBusinessLane } from '../businessBackupEvaluation'
 import { lanes } from '../scenarioCatalog'
-import { laneSelection, matchesRouteQuery, planKey } from '../routeDecisions'
+import { laneSelection, matchesRouteQuery, planKey, updateRouteSelection, isCurrentAdoption } from '../routeDecisions'
 import type { CompareRoute, RouteQuery } from '../../map/types'
 
 const baseQuery: RouteQuery = {
@@ -124,4 +124,19 @@ it('keeps selection and pairing visible during preview and identifies the timed 
   expect(preview.renderedMapRoutes[1].routeBadgeDetail).toBe('对照 S4 18.0天')
   const all = groupRouteCorridors(routes, { ...options, focusMode: false })
   expect(all.renderedMapRoutes.some(r => r.muted || r.pairedFocus)).toBe(false)
+})
+
+it('retains valid segment constraints when toggling unrelated modes', () => {
+  const selection = { ...baseQuery, modes: ['sea', 'air', 'road'], via: ['SZX', 'MCT'], segmentModes: ['road', 'air', 'road'] } satisfies RouteQuery
+  expect(updateRouteSelection(selection, { modes: ['air', 'road'] }).segmentModes).toEqual(selection.segmentModes)
+  expect(updateRouteSelection(selection, { modes: ['road'] }).segmentModes).toBeUndefined()
+  expect(updateRouteSelection(selection, { via: ['SZX'] }).segmentModes).toBeUndefined()
+})
+
+it('keeps adoption snapshots distinct after a cost-only change and accepts restored settings', () => {
+  const saved = { query: baseQuery, option: makeRoute(), overrides: {} }
+  const changed = { 'mode.sea.baseCost': 4 }
+  expect(isCurrentAdoption(saved, saved.option, changed)).toBe(false)
+  expect(isCurrentAdoption(saved, saved.option, {})).toBe(true)
+  expect(isCurrentAdoption(saved, makeRoute({ metrics: { ...saved.option.metrics, costIndex: 4 } }), {})).toBe(false)
 })

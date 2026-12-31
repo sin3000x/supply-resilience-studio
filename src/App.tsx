@@ -11,7 +11,8 @@ import { avoidanceCounts, deriveRiskSelection, reconcileAvoidance } from './serv
 import { useSimulation } from './hooks/useSimulation'
 import { multimodalDataService } from './services/multimodalDataService'
 import { buildCompareModel } from './map/compare-model'
-import { decisionSignature, laneSelection, matchesRouteQuery, planKey } from './services/routeDecisions'
+import { getRouteParamOverrides } from './services/routeParams'
+import { decisionSignature, isCurrentAdoption, laneSelection, matchesRouteQuery, planKey, updateRouteSelection } from './services/routeDecisions'
 import type { CompareRoute, RouteMode, RouteQuery } from './map/types'
 import { translator } from './i18n'
 import { createId } from './id'
@@ -241,24 +242,16 @@ export default function App() {
   const setRouteSelection = (changes: Partial<AppState['routeSelection']>) =>
     setState((current) => ({
       ...current,
-      routeSelection: {
-        ...current.routeSelection,
-        ...((changes.via || changes.modes) && { segmentModes: undefined }),
-        ...changes,
-      },
+      routeSelection: updateRouteSelection(current.routeSelection, changes),
     }))
   const adopt = (query: RouteQuery, option: CompareRoute, force = false) => {
     if (!matchesRouteQuery(option, query)) return
     const lane = planKey(query, state.lanes)
+    const overrides = getRouteParamOverrides()
     setState((current) => {
       const adoptedRoutes = { ...current.adoptedRoutes }
-      if (
-        !force &&
-        adoptedRoutes[lane] &&
-        decisionSignature(adoptedRoutes[lane].option) === decisionSignature(option)
-      )
-        delete adoptedRoutes[lane]
-      else adoptedRoutes[lane] = { query, option }
+      if (!force && isCurrentAdoption(adoptedRoutes[lane], option, overrides)) delete adoptedRoutes[lane]
+      else adoptedRoutes[lane] = { query, option, overrides }
       return { ...current, adoptedRoutes }
     })
   }
@@ -311,13 +304,14 @@ export default function App() {
         return run()
       case 'route': {
         const avoid = latest.current.avoidedAnchors
+        const overrides = getRouteParamOverrides()
         const query = { ...action.query, avoid }
         const comparison = await multimodalDataService.compare(query).catch(() => undefined)
         if (!comparison) return false
         const option = buildCompareModel(comparison).disruptedRoutes.find(
           (route) => matchesRouteQuery(route, query) && decisionSignature(route) === action.option,
         )
-        if (!option || latest.current.avoidedAnchors !== avoid) return false
+        if (!option || latest.current.avoidedAnchors !== avoid || getRouteParamOverrides() !== overrides) return false
         adopt(query, option, true)
         openPlayground({
           view: 'routes',
