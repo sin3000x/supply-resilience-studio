@@ -69,50 +69,55 @@ function verdictBadge(
   }
 }
 
+type DeltaTone = 'better' | 'worse' | 'neutral'
+
+function formatSystemDayDelta(
+  deltaDaysVsSystem: number | null,
+  zh: boolean,
+): { text: string; tone: DeltaTone } | null {
+  if (deltaDaysVsSystem === null) return null
+  // deltaDaysVsSystem = business - system; negative sysDelta means system is faster.
+  const sysDelta = +(-deltaDaysVsSystem).toFixed(1)
+  if (Math.abs(sysDelta) < 0.05) {
+    return { text: zh ? '(0 天)' : '(0d)', tone: 'neutral' }
+  }
+  const sign = sysDelta > 0 ? '+' : ''
+  return {
+    text: zh ? `(${sign}${sysDelta.toFixed(1)} 天)` : `(${sign}${sysDelta.toFixed(1)}d)`,
+    tone: sysDelta < 0 ? 'better' : 'worse',
+  }
+}
+
+function formatSystemKmDelta(
+  deltaKmVsSystem: number | null,
+): { text: string; tone: DeltaTone } | null {
+  if (deltaKmVsSystem === null) return null
+  const sysDeltaKm = -deltaKmVsSystem
+  if (Math.round(sysDeltaKm) === 0) {
+    return { text: '(0 km)', tone: 'neutral' }
+  }
+  return {
+    text: `(${formatDeltaKm(sysDeltaKm)})`,
+    tone: sysDeltaKm < 0 ? 'better' : 'neutral',
+  }
+}
+
+function formatSystemCostDelta(
+  system: CompareRoute,
+  business: CompareRoute,
+): { text: string; tone: DeltaTone } | null {
+  if (business.metrics.costIndex <= 0) return null
+  const ratio = system.metrics.costIndex / business.metrics.costIndex
+  return {
+    text: `(${ratio.toFixed(2)}×)`,
+    tone: ratio < 0.995 ? 'better' : ratio > 1.005 ? 'worse' : 'neutral',
+  }
+}
+
 function costComparison(system: CompareRoute, business: CompareRoute, zh: boolean) {
   if (business.metrics.costIndex <= 0) return ''
   const ratio = (system.metrics.costIndex / business.metrics.costIndex).toFixed(2)
   return zh ? `系统/业务成本比 ${ratio}×` : `System/business cost ${ratio}×`
-}
-
-function compareConclusion(item: EvaluatedBusinessRoute, zh: boolean, hasModesSelected: boolean) {
-  if (item.availability === 'blocked') {
-    if (!hasModesSelected && !item.systemComparisonRoute) {
-      return zh ? '业务路径受阻，勾选方式后对比系统方案' : 'Business blocked; select modes to compare'
-    }
-    return item.systemComparisonRoute
-      ? zh
-        ? '业务路径受阻，可参考系统方案'
-        : 'Business blocked; system viable'
-      : zh
-        ? '业务路径受阻，暂无系统替代'
-        : 'Business blocked; no system route'
-  }
-  if (!item.systemComparisonRoute || item.deltaDaysVsSystem === null) {
-    return !hasModesSelected
-      ? zh
-        ? '勾选左侧方式后对比'
-        : 'Select modes to compare'
-      : zh
-        ? '暂无系统对照方案'
-        : 'No system comparison'
-  }
-  // deltaDaysVsSystem = business - system; positive means system is faster.
-  const sysDeltaDays = +(-item.deltaDaysVsSystem).toFixed(1)
-  const dayText =
-    Math.abs(sysDeltaDays) < 0.05
-      ? zh
-        ? '时效相当'
-        : 'Same transit time'
-      : sysDeltaDays < 0
-        ? zh
-          ? `系统快 ${Math.abs(sysDeltaDays)} 天`
-          : `System ${Math.abs(sysDeltaDays)}d faster`
-        : zh
-          ? `业务快 ${sysDeltaDays} 天`
-          : `Business ${sysDeltaDays}d faster`
-  const costText = costComparison(item.systemComparisonRoute, item.route, zh)
-  return [dayText, costText].filter(Boolean).join(' / ')
 }
 
 function compareAgainstBestBackup(
@@ -396,8 +401,7 @@ export function RouteComparison({
                       <th>{zh ? '业务路线' : 'Business route'}</th>
                       <th>{zh ? '路径与资源' : 'Availability'}</th>
                       <th>{zh ? '业务路线指标' : 'Business metrics'}</th>
-                      <th>{zh ? '系统推荐对照' : 'System comparison'}</th>
-                      <th>{zh ? '对比结论 (系统 vs 业务)' : 'Conclusion (system vs business)'}</th>
+                      <th>{zh ? '系统推荐对照 (vs 业务)' : 'System comparison (vs business)'}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -476,62 +480,100 @@ export function RouteComparison({
                           <td>{metrics(item.route)}</td>
                           <td>
                             {sys ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className={`text-button compare-row-action system-link${hoveredId === sys.routeId ? ' hovered' : ''}`}
-                                  aria-pressed={active === sys.routeId}
-                                  onMouseEnter={() => onHover?.(sys.routeId)}
-                                  onMouseLeave={(event) => {
-                                    const row = event.currentTarget.closest('tr')
-                                    onHover?.(
-                                      event.relatedTarget instanceof Node &&
-                                        row?.contains(event.relatedTarget)
-                                        ? item.route.routeId
-                                        : null,
-                                    )
-                                  }}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    select(sys.routeId)
-                                  }}
-                                >
-                                  {sysBadge && (
-                                    <span className="route-code-badge system" style={{ marginRight: 4 }}>
-                                      {sysBadge}
-                                    </span>
-                                  )}
-                                  {pairedId === sys.routeId && isSelected && <Badge tone="plain">对照</Badge>}
-                                  {routeModeTitle(sys, language)}
-                                  <ArrowUpRight size={12} />
-                                </button>
-                                <small>
-                                  {sys.metrics.transitDays.toFixed(1)} {zh ? '天' : 'd'} ·{' '}
-                                  {formatKm(sys.metrics.distanceKm)} · {sys.metrics.costIndex.toFixed(2)}
-                                </small>
-                                {item.systemComparisonScope === 'overall' && (
-                                  <small>
-                                    {zh
-                                      ? `未返回同类运输链，对比推荐的${routeModeTitle(sys, language)}`
-                                      : `Same mode unavailable; vs best ${routeModeTitle(sys, language)}`}
-                                  </small>
-                                )}
-                              </>
+                              (() => {
+                                const showDelta = item.availability === 'available'
+                                const dayDelta = showDelta
+                                  ? formatSystemDayDelta(item.deltaDaysVsSystem, zh)
+                                  : null
+                                const kmDelta = showDelta
+                                  ? formatSystemKmDelta(item.deltaKmVsSystem)
+                                  : null
+                                const costDelta = showDelta
+                                  ? formatSystemCostDelta(sys, item.route)
+                                  : null
+                                return (
+                                  <div className="system-compare-cell">
+                                    <button
+                                      type="button"
+                                      className={`text-button compare-row-action system-link${hoveredId === sys.routeId ? ' hovered' : ''}`}
+                                      aria-pressed={active === sys.routeId}
+                                      onMouseEnter={() => onHover?.(sys.routeId)}
+                                      onMouseLeave={(event) => {
+                                        const row = event.currentTarget.closest('tr')
+                                        onHover?.(
+                                          event.relatedTarget instanceof Node &&
+                                            row?.contains(event.relatedTarget)
+                                            ? item.route.routeId
+                                            : null,
+                                        )
+                                      }}
+                                      onClick={(event) => {
+                                        event.stopPropagation()
+                                        select(sys.routeId)
+                                      }}
+                                    >
+                                      {sysBadge && (
+                                        <span className="route-code-badge system" style={{ marginRight: 4 }}>
+                                          {sysBadge}
+                                        </span>
+                                      )}
+                                      {pairedId === sys.routeId && isSelected && <Badge tone="plain">对照</Badge>}
+                                      {routeModeTitle(sys, language)}
+                                      <ArrowUpRight size={12} />
+                                    </button>
+                                    <div className="system-compare-metrics">
+                                      <div className="system-compare-metric">
+                                        <span>
+                                          {sys.metrics.transitDays.toFixed(1)} {zh ? '天' : 'd'}
+                                        </span>
+                                        {dayDelta && (
+                                          <small className={`metric-delta ${dayDelta.tone}`}>{dayDelta.text}</small>
+                                        )}
+                                      </div>
+                                      <div className="system-compare-metric">
+                                        <span>{formatKm(sys.metrics.distanceKm)}</span>
+                                        {kmDelta && (
+                                          <small className={`metric-delta ${kmDelta.tone}`}>{kmDelta.text}</small>
+                                        )}
+                                      </div>
+                                      <div className="system-compare-metric">
+                                        <span>{sys.metrics.costIndex.toFixed(2)}</span>
+                                        {costDelta && (
+                                          <small className={`metric-delta ${costDelta.tone}`}>{costDelta.text}</small>
+                                        )}
+                                      </div>
+                                    </div>
+                                    {item.availability === 'blocked' && (
+                                      <small>{zh ? '业务受阻，可参考此方案' : 'Business blocked; system viable'}</small>
+                                    )}
+                                    {item.systemComparisonScope === 'overall' && (
+                                      <small>
+                                        {zh
+                                          ? `未返回同类运输链，对比推荐的${routeModeTitle(sys, language)}`
+                                          : `Same mode unavailable; vs best ${routeModeTitle(sys, language)}`}
+                                      </small>
+                                    )}
+                                  </div>
+                                )
+                              })()
                             ) : (
                               <span className="muted">
-                                {!hasModesSelected ? (zh ? '未勾选运输方式' : 'No modes selected') : '—'}
+                                {item.availability === 'blocked'
+                                  ? !hasModesSelected
+                                    ? zh
+                                      ? '业务受阻，勾选方式后对比'
+                                      : 'Business blocked; select modes to compare'
+                                    : zh
+                                      ? '业务受阻，暂无系统替代'
+                                      : 'Business blocked; no system route'
+                                  : !hasModesSelected
+                                    ? zh
+                                      ? '勾选左侧方式后对比'
+                                      : 'Select modes to compare'
+                                    : zh
+                                      ? '暂无系统对照'
+                                      : 'No system comparison'}
                               </span>
-                            )}
-                          </td>
-                          <td>
-                            <span className="business-compare-delta">
-                              {compareConclusion(item, zh, hasModesSelected)}
-                            </span>
-                            {item.availability === 'available' && item.deltaKmVsSystem !== null && (
-                              <small>
-                                {zh ? '里程差 ' : 'Dist delta '}
-                                {formatDeltaKm(-item.deltaKmVsSystem)}
-                              </small>
                             )}
                           </td>
                         </tr>
