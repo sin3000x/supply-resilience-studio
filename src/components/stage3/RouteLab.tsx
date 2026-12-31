@@ -585,6 +585,10 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
               hoveredId={hoveredRouteId ? (repIdByMemberId.get(hoveredRouteId) ?? hoveredRouteId) : null}
               onHover={(id) => setHoveredRouteId(id && badgeByRouteId.has(id) ? id : null)}
               spaces={visibleSpaces}
+              airspaceName={(id) => {
+                const space = spaces?.data?.find((item) => item.id === id || item.id === ids.router(id))
+                return space ? nodeName(space, language) : avoidedName(id)
+              }}
               showSpaces={showAirspaces}
               avoid={routeAvoid}
               height={462}
@@ -764,12 +768,12 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
                       {modeTitle(mode, language)}
                     </span>
                   ))}
-                <span>
-                  <i className="legend-line estimated" />
-                  {zh ? '估算线' : 'Estimated line'}
-                </span>
               </>
             )}
+            <span title={zh ? '里程已计入绕行估算，图上仍显示原航线' : 'Distance includes the estimated detour. The original path is shown.'}>
+              <i className="legend-line estimated" />
+              {zh ? '绕行估算' : 'Estimated detour'}
+            </span>
           </div>
         </section>
         {(routesResult?.data || businessEval.lane) && (

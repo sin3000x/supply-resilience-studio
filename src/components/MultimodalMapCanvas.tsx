@@ -6,6 +6,7 @@ import { drawScene, hitTest, prepareLinks, prepareRoutes, prepareSpaces, prepare
 import { GRAPH_MAX_ZOOM, GRAPH_ZOOM_INPUT, ROUTE_MAX_ZOOM } from '../map/map-config'
 import { defaultView, fitRoutesToView, latToMy, toMercator, wrapUnit, type MapView } from '../map/mercator'
 import { multimodalDataService, nodeName } from '../services/multimodalDataService'
+import { detourTooltip } from '../map/detour-labels'
 import { useMapResource } from '../hooks/useMapResource'
 
 export type { MapHit, MapRoute }
@@ -22,6 +23,7 @@ interface Props {
   links?: LineLayers
   nodes?: GraphNode[]
   spaces?: AirspaceGeometry[]
+  airspaceName?: (id: string) => string | undefined
   fir?: AirspaceGeometry[]
   showSpaces?: boolean
   avoid?: string[]
@@ -68,7 +70,7 @@ function MapNodeDetails({node,kind,language}:{node:GraphNode;kind?:MapMarker['ki
 }
 
 export function MultimodalMapCanvas({
-  language, height=400, responsiveFit=false, className='', routes=empty, markers=empty, links, nodes=empty, spaces=empty, fir=empty, showSpaces=false,
+  language, height=400, responsiveFit=false, className='', routes=empty, markers=empty, links, nodes=empty, spaces=empty, airspaceName, fir=empty, showSpaces=false,
   avoid=empty, selectedRoute, popupRoute, onPopupClose, selectedNode, hoveredId, focus, fitPoints, fitKey, children, onHit, onHover, renderPopup,
 }:Props) {
   const zh = language === 'zh'
@@ -375,6 +377,7 @@ export function MultimodalMapCanvas({
   const popup=clicked?.content ?? (picked && (!picked.marker || picked.marker.kind==='waypoint') ? renderPopup?.(picked) : undefined)
   const displayName=clicked?.label ?? currentRoute?.label ?? picked?.title
   const tooltip=hover && (!popup || hover.hit.node) ? hover : undefined
+  const detour = tooltip?.hit.leg && detourTooltip(tooltip.hit.leg, language, airspaceName)
   const tooltipPosition=tooltip && (tooltip.point[1] <= dimensions.current.height/2
     ? {top:tooltip.point[1]+13}
     : {bottom:dimensions.current.height-tooltip.point[1]+13})
@@ -394,7 +397,7 @@ export function MultimodalMapCanvas({
       ...tooltipPosition,
     }}>{tooltip.hit.node
       ? <><strong>{tooltip.hit.title}</strong><MapNodeDetails node={tooltip.hit.node} kind={tooltip.hit.marker?.kind} language={language}/></>
-      : tooltip.hit.title}</div>}
+      : <>{tooltip.hit.title}{detour && <div><strong>{detour}</strong></div>}</>}</div>}
     {popup&&<div className="map-popup"><div className="map-popup-title"><strong>{displayName}</strong><button className="icon-button" aria-label={zh?'关闭':'Close'} onClick={closePopup}><X size={14}/></button></div>{popup}</div>}
     {worldResource?.error&&<span className="map-error" role="alert">{zh?'底图加载失败':'Basemap failed to load'} · {worldResource.error}</span>}
     {children}

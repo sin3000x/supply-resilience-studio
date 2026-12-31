@@ -299,6 +299,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
       : (route.emphasis === 'focus' ? 2 : 0) + (route.routeRole === 'secondary_alternate' ? 2 : route.routeRole === 'alternate' ? 1 : 0)
   }
   interface RouteBadgeCandidate {
+    leg: MapLeg
     route: MapRoute
     badge: string
     text: string
@@ -488,6 +489,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
             const text = showDetail ? `${route.routeBadge} · ${route.routeBadgeDetail}` : route.routeBadge
             const priority = selected ? 5 : isHovered ? 4 : route.pairedFocus ? 3 : isBusiness ? 2 : 1
             badgeCandidates.set(route.routeId, {
+              leg,
               route,
               badge: route.routeBadge,
               text,
@@ -710,6 +712,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene) {
         id: item.route.routeId,
         point: [slot.x + slot.w / 2, slot.y + slot.h / 2],
         title: item.title,
+        leg: item.leg,
         route: item.route,
         box: slot,
       })
