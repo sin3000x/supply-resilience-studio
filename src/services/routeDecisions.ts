@@ -1,6 +1,6 @@
 import { endpointAnchor, laneLabel, lanes as bundledLanes, sites } from './scenarioCatalog'
 import { pair } from '../i18n'
-import { routeModeTitle } from '../map/mode-labels'
+import { routeModeTitle, transportChain } from '../map/mode-labels'
 import { routeSignature } from '../map/compare-model'
 import { routeRoleLabel } from './laneRoutes'
 import { routingModes, type CompareRoute, type RouteQuery, type RouteMode } from '../map/types'
@@ -38,7 +38,9 @@ export const planLabel = (query:RouteQuery, language:Language, lanes:ReferenceLa
 export const decisionSignature = (route:CompareRoute) => routeSignature(route)
 
 export function routeTitle(route:CompareRoute) {
-  const gateway=route.viaHub?.id ?? [route.originGateway?.id,route.destGateway?.id].filter(Boolean).join(' → ')
+  const { stops } = transportChain(route)
+  const gateway = route.viaHub?.id ?? (stops.slice(1, -1).join(' → ') ||
+    [route.originGateway?.id, route.destGateway?.id].filter(Boolean).join(' → '))
   if (route.businessMeta) {
     const chain = gateway || [route.nodeSequence[0], route.nodeSequence.at(-1)].filter(Boolean).join(' → ')
     return pair(

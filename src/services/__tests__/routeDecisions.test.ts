@@ -89,3 +89,15 @@ it('uses the selected objective for system picks and same-mode comparisons witho
     expect(systemRoutes.map(route => route.routeId)).toEqual(['S1', 'S2', 'S3'])
   }
 })
+
+it('compares mixed business backups against the same chain even without precomputed geometry', () => {
+  const air = makeRoute({ mode: 'air', routeId: 'direct', metrics: { distanceKm: 5000, transitDays: 2, costIndex: 20 } })
+  const mixed = makeRoute({ mode: 'air', gatewayChain: 'air-sea', routeId: 'mixed' })
+  const evaluate = (systemRoutes: CompareRoute[]) => evaluateBusinessLane({
+    query: { ...baseQuery, modes: ['air', 'sea', 'road'] }, lanes, nodes: [], systemRoutes, objective: 'fastest', language: 'zh',
+  }).backups
+  const backups = evaluate([air, mixed])
+  expect(backups.find(b => b.route.gatewayChain === 'air-sea')?.systemComparisonRoute).toBe(mixed)
+  expect(backups.find(b => b.route.gatewayChain === 'air')?.systemComparisonRoute).toBe(air)
+  expect(evaluate([air]).find(b => b.route.gatewayChain === 'air-sea')?.systemComparisonScope).toBe('overall')
+})

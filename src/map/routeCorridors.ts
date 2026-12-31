@@ -1,7 +1,7 @@
 import type { CompareRoute } from './types'
 import type { MapRoute } from './canvas-renderer'
 import type { Language } from '../types'
-import { modeTitle } from './mode-labels'
+import { routeModeTitle, transportChain } from './mode-labels'
 
 function mapCorridorKey(route: CompareRoute): string {
   const source = route.businessMeta ? 'business' : 'system'
@@ -39,7 +39,7 @@ function mapCorridorKey(route: CompareRoute): string {
     return true
   })
   const cps = route.chokepoints.map((cp) => cp.id).join(',')
-  return `${source}|${route.mode}|${blocked}|${coreNodes.join(',')}|${cps}`
+  return `${source}|${transportChain(route).key}|${blocked}|${coreNodes.join(',')}|${cps}`
 }
 
 export function groupRouteCorridors(
@@ -86,7 +86,7 @@ export function groupRouteCorridors(
     const isBusiness = Boolean(rep.businessMeta)
     const isFocused = Boolean(focusedId && memberIds.includes(focusedId))
     const isPaired = Boolean(pairedRouteId && memberIds.includes(pairedRouteId) && !isFocused)
-    const modeText = modeTitle(rep.mode, language)
+    const modeText = routeModeTitle(rep, language)
     const daysText = `${rep.metrics.transitDays.toFixed(1)}${zh ? '天' : 'd'}`
     const combinedBadge = members
       .map((r) => badgeByRouteId.get(r.routeId))

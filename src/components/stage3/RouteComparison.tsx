@@ -2,7 +2,7 @@ import { RouteCalculation } from './RouteCalculation'
 import { useState } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react'
 import { formatDeltaKm, formatKm } from '../../map/compare-model'
-import { modeTitle, routeModeTitle } from '../../map/mode-labels'
+import { routeModeTitle } from '../../map/mode-labels'
 import type { CompareRole, CompareRoute } from '../../map/types'
 import type { Language } from '../../types'
 import { routeTitle } from '../../services/routeDecisions'
@@ -253,7 +253,7 @@ export function RouteComparison({
                         </span>
                       )}
                       {routeRoleLabel(businessEval.bestAvailableBackup.role, language)} ·{' '}
-                      {modeTitle(businessEval.bestAvailableBackup.mode, language)} ·{' '}
+                      {routeModeTitle(businessEval.bestAvailableBackup.route, language)} ·{' '}
                       {businessEval.bestAvailableBackup.route.metrics.transitDays.toFixed(1)} {zh ? '天' : 'd'}
                     </strong>
                     <span className="muted">
@@ -373,7 +373,7 @@ export function RouteComparison({
                                   select(item.route.routeId)
                                 }}
                               >
-                                {modeTitle(item.mode, language)}
+                                {routeModeTitle(item.route, language)}
                                 <ArrowUpRight size={12} />
                               </button>
                             </div>
@@ -390,7 +390,7 @@ export function RouteComparison({
                                 {item.availability === 'available' ? (zh ? '可用' : 'Available') : (zh ? '不可用' : 'Blocked')}
                               </Badge>
                               {item.matchedSystemRouteId && (
-                                <Badge tone="violet">{zh ? '与系统推荐一致' : 'Matches system'}</Badge>
+                                <Badge tone="violet">{zh ? '与系统路线节点一致' : 'Matches system'}</Badge>
                               )}
                             </div>
                             {item.availability === 'blocked' ? (
@@ -429,7 +429,7 @@ export function RouteComparison({
                                 {item.systemComparisonScope === 'overall' && (
                                   <small>
                                     {zh
-                                      ? `同方式无可用路径，对照推荐${routeModeTitle(sys, language)}`
+                                      ? `未返回同类运输链，对比推荐的${routeModeTitle(sys, language)}`
                                       : `Same mode unavailable; vs best ${routeModeTitle(sys, language)}`}
                                   </small>
                                 )}

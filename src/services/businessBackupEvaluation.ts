@@ -1,3 +1,4 @@
+import { transportChain } from '../map/mode-labels'
 import { legDistance, resolveCountry, scoreBusinessLegs } from './businessRouteMetrics'
 import { anchors, countryDestinationName, endpointAnchor } from './scenarioCatalog'
 import { type GraphNodeIndex, catalogRoutes, extractPathResourceSlots, laneRouteNodes, routeRoleLabel } from './laneRoutes'
@@ -219,7 +220,7 @@ const ROLE_ORDER: Record<RouteRole, number> = {
 
 export type RouteObjective = 'balanced' | 'fastest' | 'cheapest'
 
-function compareMetrics(a: CompareRoute, b: CompareRoute, objective: RouteObjective) {
+export function compareMetrics(a: CompareRoute, b: CompareRoute, objective: RouteObjective) {
   const time = a.metrics.transitDays - b.metrics.transitDays
   const cost = a.metrics.costIndex - b.metrics.costIndex
   return objective === 'cheapest' ? cost || time : time || cost
@@ -296,8 +297,9 @@ export function evaluateBusinessLane({
   const bestByMode = new Map<string, CompareRoute>()
   const systemByGatewayKey = new Map<string, CompareRoute>()
   for (const sysRoute of ranked) {
-    if (!bestByMode.has(sysRoute.mode)) bestByMode.set(sysRoute.mode, sysRoute)
-    const key = `${sysRoute.mode}|${gatewayKey(sysRoute, laneNodes)}`
+    const chain = transportChain(sysRoute).key
+    if (!bestByMode.has(chain)) bestByMode.set(chain, sysRoute)
+    const key = `${chain}|${gatewayKey(sysRoute, laneNodes)}`
     if (!systemByGatewayKey.has(key)) systemByGatewayKey.set(key, sysRoute)
   }
 
@@ -309,7 +311,13 @@ export function evaluateBusinessLane({
     const mode = modeKey as Mode
     for (const path of modeData.paths) {
       const rendered = renderedByPathId.get(path.id)
-      const legs: MapLeg[] = rendered?.legs ?? []
+      const slots = extractPathResourceSlots(path, lane, mode, laneNodes)
+      const legs: MapLeg[] = (rendered?.legs ?? []).map(leg => {
+        if (leg.kind !== 'catalog') return leg
+        const segment = slots.segments.find(s => laneNodes.router(s.fromId) === laneNodes.router(leg.from) &&
+          laneNodes.router(s.toId) === laneNodes.router(leg.to))
+        return segment ? { ...leg, mode: segment.mode } : leg
+      })
       const nodeSequence = rendered?.nodeSequence ?? []
       const waypoints = rendered?.waypoints ?? []
       const chokepoints = rendered?.chokepoints ?? []
@@ -318,7 +326,6 @@ export function evaluateBusinessLane({
       const blockedBy = detectPathBlockers(path, legs, chokepoints, nodeSequence, avoidance, language)
       const availability: 'available' | 'blocked' = blockedBy.length > 0 ? 'blocked' : 'available'
 
-      const slots = extractPathResourceSlots(path, lane, mode, laneNodes)
       const filledCustoms = slots.gateways.filter(
         (gw) => (path.resources?.customs?.[gw.anchorId]?.length ?? 0) > 0,
       ).length
@@ -373,13 +380,17 @@ export function evaluateBusinessLane({
       }
       baseCompareRoute.signature = routeSignature(baseCompareRoute)
 
-      const gKey = `${mode}|${gatewayKey(baseCompareRoute, laneNodes)}`
+      const chain = transportChain(rendered?.modeled || !legs.length
+        ? { mode, legs: slots.segments.map(s => ({ mode: s.mode, from: s.fromId, to: s.toId })) }
+        : baseCompareRoute).key
+      baseCompareRoute.gatewayChain = chain
+      const gKey = `${chain}|${gatewayKey(baseCompareRoute, laneNodes)}`
       const matchedSys = systemByGatewayKey.get(gKey)
       if (path.role !== 'primary' && matchedSys && !matchedBusinessBySystemRouteId.has(matchedSys.routeId)) {
         matchedBusinessBySystemRouteId.set(matchedSys.routeId, { pathId: path.id, role: path.role })
       }
 
-      const sameModeBest = bestByMode.get(mode)
+      const sameModeBest = bestByMode.get(chain)
       const systemComparisonRoute = sameModeBest ?? bestSystemRoute
       const systemComparisonScope = sameModeBest
         ? 'same-mode'
@@ -438,11 +449,12 @@ export function evaluateBusinessLane({
 
   const backupStatusByMode = new Map<string, { total: number; available: number; blocked: number }>()
   for (const item of backups) {
-    const entry = backupStatusByMode.get(item.mode) ?? { total: 0, available: 0, blocked: 0 }
+    const chain = transportChain(item.route).key
+    const entry = backupStatusByMode.get(chain) ?? { total: 0, available: 0, blocked: 0 }
     entry.total++
     if (item.availability === 'available') entry.available++
     else entry.blocked++
-    backupStatusByMode.set(item.mode, entry)
+    backupStatusByMode.set(chain, entry)
   }
 
   const verdict: BusinessBackupVerdict =

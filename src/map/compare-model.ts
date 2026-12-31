@@ -1,12 +1,15 @@
+import { transportChain } from './mode-labels'
 import type { Language } from '../types'
 import type { CompareData, CompareLayer, CompareRole, CompareRoute, Route, RouteMode } from './types'
 
-export const MODE_ORDER: string[] = ['sea', 'air', 'sea-air', 'rail', 'road', 'local'];
+export const MODE_ORDER: string[] = ['sea', 'air', 'sea-air', 'air-sea', 'rail-sea', 'rail', 'road', 'local'];
 
 export const MODE_LABELS: Record<string, string> = {
   sea: '海运',
   air: '空运',
   'sea-air': '海空联运',
+  'air-sea': '空海陆联运',
+  'rail-sea': '铁海陆联运',
   rail: '铁路',
   road: '公路',
   local: '本地接驳',
@@ -22,7 +25,7 @@ export const COMPARE_ROLE_META = {
 };
 
 export function compareModeKey(route: CompareRoute) {
-  return route.compareRole === 'via' ? `via:${route.mode}` : route.mode;
+  return route.compareRole === 'via' ? `via:${route.mode}` : transportChain(route).key;
 }
 
 export function routeSignature(route: Omit<Route<RouteMode>, 'metrics' | 'legs'> & { metrics?: Route['metrics'] }) {
@@ -115,8 +118,9 @@ export function buildCompareModel(compareData: CompareData, avoidNameById = new 
   // Per-mode baseline facts
   const baseByMode = new Map<string, CompareRoute[]>();
   for (const r of baselineRoutes) {
-    if (!baseByMode.has(r.mode)) baseByMode.set(r.mode, []);
-    baseByMode.get(r.mode)!.push(r);
+    const key = compareModeKey(r);
+    if (!baseByMode.has(key)) baseByMode.set(key, []);
+    baseByMode.get(key)!.push(r);
   }
 
   const bestBaselineByMode = new Map<string, CompareRoute>();
@@ -142,18 +146,19 @@ export function buildCompareModel(compareData: CompareData, avoidNameById = new 
 
   const disruptedRoutes = disruptedPool.map((r): CompareRoute => {
     const sig = routeSignature(r);
+    const chain = transportChain(r).key;
     let compareRole: CompareRole = 'unchanged';
     if (!hasAvoid) {
       compareRole = 'unchanged';
-    } else if (primaryAffectedModes.has(r.mode)) {
+    } else if (primaryAffectedModes.has(chain)) {
       compareRole = 'detour';
-    } else if (affectedModes.has(r.mode) && !unaffectedBaselineSigs.has(sig)) {
+    } else if (affectedModes.has(chain) && !unaffectedBaselineSigs.has(sig)) {
       compareRole = 'detour';
-    } else if ((r.mode === 'rail' || r.mode === 'road') && seaImpacted) {
+    } else if ((chain === 'rail' || chain === 'road') && seaImpacted) {
       compareRole = 'land-sub';
     }
 
-    const base = bestBaselineByMode.get(r.mode) ?? null;
+    const base = bestBaselineByMode.get(chain) ?? null;
     const deltaDays = r.deltaDays ?? null;
     const deltaKm = base
       ? +(r.metrics.distanceKm - base.metrics.distanceKm).toFixed(1)
@@ -208,7 +213,7 @@ export function buildCompareModel(compareData: CompareData, avoidNameById = new 
       sortByFastest(modeBase.filter((r) => r.isAffected))[0] ?? null;
     const bestDisrupted = sortByFastest(modeDisp)[0] ?? null;
     const via = bestDisrupted?.compareRole === 'via';
-    const mode = bestDisrupted?.mode ?? key;
+    const mode = via ? bestDisrupted.mode : key;
     const affectedCount = modeBase.filter((r) => r.isAffected).length;
 
     let status = 'unchanged';
@@ -299,12 +304,12 @@ export function buildCompareModel(compareData: CompareData, avoidNameById = new 
 
   for (const r of disruptedRoutes) {
     if (r.compareRole === 'detour') {
-      r.pairedRouteId = summaryByMode.get(r.mode)?.pairBaselineId ?? null;
+      r.pairedRouteId = summaryByMode.get(compareModeKey(r))?.pairBaselineId ?? null;
     }
   }
   for (const r of baselineRoutes) {
     if (r.compareRole === 'baseline-affected') {
-      r.pairedRouteId = summaryByMode.get(r.mode)?.pairDisruptedId ?? null;
+      r.pairedRouteId = summaryByMode.get(compareModeKey(r))?.pairDisruptedId ?? null;
     }
   }
 

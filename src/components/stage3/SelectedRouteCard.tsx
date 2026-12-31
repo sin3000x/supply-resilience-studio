@@ -3,7 +3,7 @@ import { ArrowRight, Check, Grip, Minus, Plus, X } from 'lucide-react'
 import { translator } from '../../i18n'
 import { formatCostMultiplier, formatDeltaDays, formatKm } from '../../map/compare-model'
 import { detourChipLabels, withDetourEstimate } from '../../map/detour-labels'
-import { modeTitle } from '../../map/mode-labels'
+import { modeTitle, routeModeTitle, transportChain } from '../../map/mode-labels'
 import type { CompareRoute, GraphNode, Leg } from '../../map/types'
 import { routeRoleLabel } from '../../services/laneRoutes'
 import { nodeName } from '../../services/multimodalDataService'
@@ -137,6 +137,11 @@ export function SelectedRouteCard({
           </Badge>
         ))}
       </div>
+      {route.legs.length > 0 && (
+        <div className="transport-chain" aria-label={zh ? '运输链' : 'Transport chain'}>
+          {transportChain(route).steps.map(mode => modeTitle(mode, language)).join(' → ')}
+        </div>
+      )}
       {route.businessMeta && (
         <div className="route-checkpoints" style={{ marginTop: 4 }}>
           {route.businessMeta.availability === 'blocked' ? (
@@ -175,7 +180,7 @@ export function SelectedRouteCard({
       </div>
       {baseline && deltaDays !== undefined && (
         <div className="route-reference">
-          <small>{zh ? '同方式最快主线' : 'Fastest primary of this mode'} · {baseline.metrics.transitDays.toFixed(1)} {t('days')}
+          <small>{zh ? `对比${routeModeTitle(baseline, language)}主线` : 'Primary reference'} · {baseline.metrics.transitDays.toFixed(1)} {t('days')}
             {baseline.isAffected && (zh ? '（受阻）' : ' (blocked)')}
           </small>
           <div>{zh ? '相比主线' : 'Difference'} · {deltaDays > 0 ? '+' : ''}{deltaDays} {t('days')}

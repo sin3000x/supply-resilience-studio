@@ -130,6 +130,8 @@ export interface Waypoint extends GraphNode { role?: string }
 export interface Route<M extends RouteMode = Mode> {
   routeId: string
   mode: M
+  gatewayChain?: RouteMode
+  gatewayPath?: string[]
   modeLabel?: string
   metrics: { distanceKm: number; transitDays: number; costIndex: number; transferCount?: number; breakdown?: RouteBreakdown }
   nodeSequence: string[]

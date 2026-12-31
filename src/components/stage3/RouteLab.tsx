@@ -1,3 +1,4 @@
+import { compareMetrics } from '../../services/businessBackupEvaluation'
 import { groupRouteCorridors } from '../../map/routeCorridors'
 import { useRoutePlanning } from './useRoutePlanning'
 import { useRiskSelection } from '../../hooks/useRiskSelection'
@@ -20,7 +21,7 @@ import {
   routeTitle,
 } from '../../services/routeDecisions'
 import { translator } from '../../i18n'
-import { modeTitle } from '../../map/mode-labels'
+import { modeTitle, transportChain } from '../../map/mode-labels'
 import {
   type CompareRoute,
   type RouteQuery,
@@ -93,9 +94,12 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
     recommended ??
     (showBusiness ? businessEval.bestAvailableBackup?.route : undefined) ??
     visibleBusinessRoutes[0]
+  const primaries = businessEval.primaries.filter(item => item.route.legs.length)
+    .sort((a, b) => a.route.metrics.transitDays - b.route.metrics.transitDays)
+  const selectedChain = selected && transportChain(selected).key
   const primary = selected && !query.via.length
-    ? businessEval.primaries.filter(item => item.mode === selected.mode && item.route.legs.length)
-        .sort((a, b) => a.route.metrics.transitDays - b.route.metrics.transitDays)[0]
+    ? primaries.find(item => transportChain(item.route).key === selectedChain) ??
+      primaries.find(item => item.mode === selected.mode)
     : undefined
   const focusedId = hoveredRouteId ?? selected?.routeId
   const pairedRouteId = useMemo(() => {
@@ -107,11 +111,14 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
       const target = businessEval.backups.find((item) => item.path.id === matchedBiz.pathId)
       if (target) return target.route.routeId
     }
-    if (systemRoutes.some((route) => route.routeId === focusedId)) {
-      return businessEval.bestAvailableBackup?.route.routeId
-    }
-    return undefined
-  }, [focusedId, businessEval, systemRoutes])
+    const system = systemRoutes.find(route => route.routeId === focusedId)
+    if (!system) return undefined
+    const chain = transportChain(system).key
+    const sameChain = businessEval.backups
+      .filter(item => item.availability === 'available' && transportChain(item.route).key === chain)
+      .sort((a, b) => compareMetrics(a.route, b.route, objective))[0]
+    return (sameChain ?? businessEval.bestAvailableBackup)?.route.routeId
+  }, [focusedId, businessEval, systemRoutes, objective])
   const { renderedMapRoutes, repIdByMemberId, hoveredRouteIds } = useMemo(
     () => groupRouteCorridors(mapRoutes, {
       focusedId, pairedRouteId, selectedId: selected?.routeId, hoveredRouteId,
@@ -392,6 +399,7 @@ export function RouteLab({ state, setLane, setRouteSelection, toggleAvoid, adopt
               </label>
             ))}
           </div>
+          {zh && <small>系统搜索空海陆需勾选空运、海运和陆运，铁海陆需勾选海运和陆运。</small>}
         </section>
         <section className="side-section">
           <h2>{t('objective')}</h2>

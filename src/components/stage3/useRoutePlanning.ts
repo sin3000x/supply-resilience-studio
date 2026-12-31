@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useGraphNodes } from '../../hooks/useGraphNodes'
 import type { AppState } from '../../types'
+import { transportChain } from '../../map/mode-labels'
 import type { CompareRoute, RouteMode, RoutingMode } from '../../map/types'
 import { routeSignature } from '../../map/compare-model'
 import { currentRouteQuery, planKey } from '../../services/routeDecisions'
@@ -13,6 +14,9 @@ const fetchSpaces = () => multimodalDataService.layer('airspace')
 
 function routeMatchesModes(mode: RouteMode, modes: readonly RoutingMode[]): boolean {
   if (modes.includes(mode as RoutingMode)) return true
+  if (mode === 'air-sea' || mode === 'rail-sea') {
+    return modes.includes('sea') && modes.includes('road') && modes.includes(mode === 'air-sea' ? 'air' : 'rail')
+  }
   if (mode === 'sea-air') return modes.includes('sea') && modes.includes('air')
   if (mode === 'sea-land') return modes.includes('sea') && (modes.includes('rail') || modes.includes('road'))
   return false
@@ -46,7 +50,7 @@ export function useRoutePlanning(state: AppState) {
   const systemRoutes = useMemo<CompareRoute[]>(() => {
     const raw = routesResult?.error ? empty : routesResult?.data?.routes ?? empty
     const filtered = isFetchingRoutes
-      ? raw.filter((route) => routeMatchesModes(route.mode, query.modes))
+      ? raw.filter((route) => routeMatchesModes(transportChain(route).key, query.modes))
       : raw
     const hasVia = query.via.length > 0
     const hasAvoid = routeAvoid.length > 0
